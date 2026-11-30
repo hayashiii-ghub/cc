@@ -47,8 +47,9 @@ test("renders the standalone cc: site at the root", async () => {
   assert.match(html, /github\.com\/hayashiii-ghub\/cc\/releases/);
   assert.match(html, /releases\/latest\/download\/cc-macos\.dmg/);
   assert.match(text, /Open source/);
-  assert.match(text, /v0\.5\.4 · macOS 26\+ · Apple Silicon &amp; Intel/);
-  assert.match(text, /cc: is not yet notarized by Apple/);
+  assert.match(text, /macOS 26\+ · Apple Silicon &amp; Intel/);
+  assert.doesNotMatch(text, /v\d+\.\d+\.\d+ · macOS/);
+  assert.match(text, /Not notarized by Apple/);
   assert.doesNotMatch(html, /v1\.1\.4|Chrome Web Store|CodexIsland/);
   assert.match(text, /Copies stay on your Mac/);
   assert.doesNotMatch(text, /On Screen|remain references|in memory|temporary copies are cleared/);

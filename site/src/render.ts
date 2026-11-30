@@ -129,7 +129,6 @@ function renderWorkflow(language: SiteLanguage): string {
         ${arrow}<div class="journeyStop"><div class="resultScene"><div class="miniWindowBar"><i></i><i></i><i></i><span>${escapeHtml(preview.receivedItems[0].title)}</span></div><div class="documentPreview" aria-hidden="true"><div class="documentHeading"></div><div></div><div></div><div class="documentShort"></div><div class="documentHeading"></div><div></div><div></div></div><div class="floatingFile">${renderItemIcon("file")}<svg viewBox="0 0 24 28" aria-hidden="true"><path d="M4 2v21l5-5 4 8 4-2-4-8h8Z"/></svg></div></div><p class="stopLabel">${escapeHtml(flow.openDrag)}</p></div>
       </div>
     </article>
-    <p class="workflowNote">${escapeHtml(flow.sample)}</p>
     <ul class="storageFacts">${flow.storage.map((label) => `<li><span aria-hidden="true">✓</span>${escapeHtml(label)}</li>`).join("")}</ul>
   </section>`;
 }
@@ -167,7 +166,7 @@ function renderAgentSetup(language: SiteLanguage): string {
   const copy = siteCopy[language];
   return [
     '<div class="setupActions">',
-    `<button class="setupCopyButton" type="button" data-action="copy-setup">${escapeHtml(copy.copySetupPrompt)} <span aria-hidden="true">↗</span></button>`,
+    `<button class="setupCopyButton" type="button" data-action="copy-setup">${escapeHtml(copy.copySetupPrompt)}</button>`,
     '<p class="copyStatus" role="status" data-copy-status></p>',
     '</div>',
   ].join("");
