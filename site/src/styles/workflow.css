@@ -48,7 +48,6 @@
 .floatingFile { position: absolute; right: -14px; bottom: 13px; width: 59px; height: 69px; display: grid; place-items: center; border: 1px solid #6b6e72; border-radius: 8px; background: #2c3034; transform: rotate(8deg); box-shadow: 0 8px 18px #0008; }
 .floatingFile .itemIcon { width: 32px; height: 36px; }
 .floatingFile > svg:last-child { position: absolute; width: 24px; height: 28px; right: -10px; bottom: -12px; fill: white; stroke: #141414; stroke-width: 1.5; }
-.workflowNote { text-align: center; color: var(--dim); font-size: 12px; line-height: 1.7; margin: 0; }
 .storageFacts { display: flex; justify-content: center; gap: 30px; flex-wrap: wrap; padding: 28px 0 0; margin: 28px 0 0; border-top: 1px solid var(--line); list-style: none; color: #aaa9a4; font-size: 13px; }
 .storageFacts li { display: flex; align-items: center; gap: 8px; }
 .storageFacts li > span { color: #d3d1cb; }
@@ -100,7 +99,6 @@
 }
 @media (max-width: 600px) {
   .journey h2, .installSection h2, .page:lang(ja) .installSection h2 { font-size: 28px; }
-  .workflowNote { font-size: 11px; }
   .visualSetup h3 { font-size: 14px; line-height: 1.8; }
 }
 @media (max-width: 360px) {
