@@ -5,11 +5,14 @@ import { siteCopy, type SiteLanguage } from "./copy.ts";
 import { escapeHtml, renderPage } from "./render.ts";
 
 const siteURL = "https://cc.shigoto.dev";
-const imageHash = createHash("sha256")
-  .update(readFileSync(join(import.meta.dirname, "../public/cc/cc-og.png")))
-  .digest("hex")
-  .slice(0, 12);
-const imageURL = `${siteURL}/cc/cc-og.png?v=${imageHash}`;
+// 画像を差し替えたときに SNS の古い表示を使わせないよう、中身のハッシュを URL に付ける。
+function ogImageURL(publicDirectory: string): string {
+  const hash = createHash("sha256")
+    .update(readFileSync(join(publicDirectory, "cc/cc-og.png")))
+    .digest("hex")
+    .slice(0, 12);
+  return `${siteURL}/cc/cc-og.png?v=${hash}`;
+}
 
 type Assets = { scripts: string[]; styles: string[] };
 
@@ -17,6 +20,7 @@ export function renderDocument(
   body: string,
   assets: Assets,
   language: SiteLanguage = "en",
+  imageURL = `${siteURL}/cc/cc-og.png`,
 ): string {
   const meta = siteCopy[language].meta;
   const title = escapeHtml(meta.title);
@@ -62,6 +66,11 @@ ${scripts}
 }
 
 // Vite の入口。client.ts が読む CSS は、Vite がビルド時に <link> として差し込む。
-export function renderSiteDocument(): string {
-  return renderDocument(renderPage("en"), { scripts: ["/src/client.ts"], styles: [] });
+export function renderSiteDocument(publicDirectory: string): string {
+  return renderDocument(
+    renderPage("en"),
+    { scripts: ["/src/client.ts"], styles: [] },
+    "en",
+    ogImageURL(publicDirectory),
+  );
 }
