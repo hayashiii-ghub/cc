@@ -49,7 +49,7 @@ docker compose run --rm --service-ports dev bun run cf:dev
 
 本番は`docker compose run --rm dev bun run cf:check:production`でbuild・dry-runします。本番への適用前に、既存DNSの引継ぎ、zoneの有効化、HTTPSの準備完了を確認します。`cf deploy`も設定済みの独自ドメインを適用するため、この確認前には実行しません。
 
-準備とレビューが済んだら、`docker compose run --rm dev node node_modules/cf/bin/cf deploy --prebuilt --mode production --worker cc-site --no-provision`でコードとドメイン設定を更新します。`--no-provision`は不足するbindingリソースの作成を止めるだけで、ドメイン適用は止めません。アップロード済みWorkerのドメイン設定だけを更新する場合は、同じ前提を確認してから`docker compose run --rm dev node node_modules/cf/bin/cf workers triggers deploy --prebuilt --mode production --worker cc-site`を代わりに使います。適用後に[workers.devの確認先](https://cc-site.hayashigoto.workers.dev/)と`https://cc.shigoto.dev`を両方確認します。
+準備とレビューが済んだら、`docker compose run --rm dev node node_modules/cf/bin/cf deploy --prebuilt --mode production --worker cc-site --no-provision`でコードとドメイン設定を更新します。`--no-provision`は不足するbindingリソースの作成を止めるだけで、ドメイン適用は止めません。アップロード済みWorkerのドメイン設定だけを更新する場合は、同じ前提を確認してから`docker compose run --rm dev node node_modules/cf/bin/cf workers triggers deploy --prebuilt --mode production --worker cc-site`を代わりに使います。適用後に`https://cc.shigoto.dev`を確認します。本番の workers.dev は閉じています。
 
 Cloudflare Buildsの本番自動公開は、上の準備確認後に`main`だけを対象として有効にします。root directoryは`site/`、Node.jsとBunは`site/.node-version`と`packageManager`から決まり（26.13.1・1.4.5）、buildは`bun run check && bun run test && bun run cf:build:production`、deployは`node node_modules/cf/bin/cf deploy --prebuilt --mode production --worker cc-site`です。有効化後はmainへのpushで検査・公開し、他branchからは本番公開しません。上のMacからの手動コマンドも引き続き使えます。
 
