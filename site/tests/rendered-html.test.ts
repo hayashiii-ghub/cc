@@ -1,25 +1,30 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { test } from "bun:test";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "vite-plus/test";
 import { siteCopy } from "../src/copy.ts";
-import { escapeHtml, renderInteractivePreview, renderPage, type PreviewState } from "../src/render.ts";
-import { distRoot, renderDocument } from "../scripts/build.ts";
+import {
+  escapeHtml,
+  renderInteractivePreview,
+  renderPage,
+  type PreviewState,
+} from "../src/render.ts";
+import { renderDocument } from "../src/document.ts";
+
+const distRoot = join(import.meta.dirname, "../.cloudflare/output/v1/workers/default/assets");
 
 function withoutBreakHints(html: string) {
-  return html
-    .replace(/<wbr\s*\/?\s*>/g, "")
-    .replace(/<\/?span\b[^>]*>/g, "");
+  return html.replace(/<wbr\s*\/?\s*>/g, "").replace(/<\/?span\b[^>]*>/g, "");
 }
 
 test("renders the standalone cc: site at the root", async () => {
-  const html = await Bun.file(join(distRoot, "index.html")).text();
+  const html = readFileSync(join(distRoot, "index.html"), "utf8");
   const text = withoutBreakHints(html);
-  const ogImage = await Bun.file(join(distRoot, "cc/cc-og.png")).arrayBuffer();
-  const ogBytes = Buffer.from(ogImage);
+  const ogBytes = readFileSync(join(distRoot, "cc/cc-og.png"));
   assert.equal(ogBytes.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
   assert.deepEqual([ogBytes.readUInt32BE(16), ogBytes.readUInt32BE(20)], [1200, 630]);
-  const ogHash = createHash("sha256").update(Buffer.from(ogImage)).digest("hex").slice(0, 12);
+  const ogHash = createHash("sha256").update(ogBytes).digest("hex").slice(0, 12);
   const ogURL = `https://cc.shigoto.dev/cc/cc-og.png?v=${ogHash}`;
 
   assert.match(html, /<html lang="en">/);
@@ -55,7 +60,6 @@ test("renders the standalone cc: site at the root", async () => {
   assert.doesNotMatch(text, /On Screen|remain references|in memory|temporary copies are cleared/);
 });
 
-
 for (const language of ["en", "ja"] as const) {
   test(`renders complete ${language} copy without a framework runtime`, () => {
     const html = renderPage(language);
@@ -68,11 +72,16 @@ for (const language of ["en", "ja"] as const) {
     assert.equal((html.match(/<h1\b/g) ?? []).length, 1);
     assert.equal((html.match(/<main\b/g) ?? []).length, 1);
     for (const phrase of copy.heroTitle.flat()) assert.ok(html.includes(escapeHtml(phrase)));
-    assert.match(html, new RegExp(`aria-pressed="true" data-action="language" data-language="${language}"`));
+    assert.match(
+      html,
+      new RegExp(`aria-pressed="true" data-action="language" data-language="${language}"`),
+    );
     assert.doesNotMatch(html, /_next\/|vinext|data-rsc|<video\b/);
     const document = renderDocument(html, { styles: [], scripts: [] }, language);
     assert.ok(document.startsWith(`<!DOCTYPE html>\n<html lang="${language}">`));
-    assert.ok(document.includes(`<meta name="description" content="${escapeHtml(copy.meta.description)}">`));
+    assert.ok(
+      document.includes(`<meta name="description" content="${escapeHtml(copy.meta.description)}">`),
+    );
   });
 
   for (const light of [false, true]) {
@@ -90,14 +99,17 @@ for (const language of ["en", "ja"] as const) {
         assert.doesNotMatch(html, /preview-mode|preview-notch|notchStatus/);
         assert.ok(html.includes('data-action="preview-theme"'));
         assert.equal(html.includes(escapeHtml(copy.emptyMessage)), empty);
-        assert.match(html, new RegExp(`aria-pressed="true" data-action="preview-content" data-empty="${empty}"`));
+        assert.match(
+          html,
+          new RegExp(`aria-pressed="true" data-action="preview-content" data-empty="${empty}"`),
+        );
       });
     }
   }
 }
 
 test("escapes translated text, HTML attributes, and generated asset URLs", () => {
-  assert.equal(escapeHtml('&<>"\''), "&amp;&lt;&gt;&quot;&#x27;");
+  assert.equal(escapeHtml("&<>\"'"), "&amp;&lt;&gt;&quot;&#x27;");
   const payload = '<img src=x onerror="alert(1)"> & "quoted"';
   const mutable = siteCopy.en as unknown as { home: string; heroSubtitle: string[] };
   const previous = { home: mutable.home, heroSubtitle: mutable.heroSubtitle };
@@ -113,33 +125,41 @@ test("escapes translated text, HTML attributes, and generated asset URLs", () =>
     mutable.home = previous.home;
     mutable.heroSubtitle = previous.heroSubtitle;
   }
-  const document = renderDocument("<main></main>", { scripts: ['/assets/a"><img>.js'], styles: ['/assets/a" onload="x.css'] });
+  const document = renderDocument("<main></main>", {
+    scripts: ['/assets/a"><img>.js'],
+    styles: ['/assets/a" onload="x.css'],
+  });
   assert.ok(document.includes('src="/assets/a&quot;&gt;&lt;img&gt;.js"'));
   assert.ok(document.includes('href="/assets/a&quot; onload=&quot;x.css"'));
   assert.doesNotMatch(document, /<img>|href="[^"\n]*" onload=/);
 });
 
 test("build emits hashed browser assets and preserves local image, font, and OGP links", async () => {
-  const html = await Bun.file(join(distRoot, "index.html")).text();
+  const html = readFileSync(join(distRoot, "index.html"), "utf8");
   assert.ok(html.startsWith("<!DOCTYPE html>"));
   assert.match(html, /<meta charset="utf-8">/);
   assert.match(html, /<meta name="viewport" content="width=device-width, initial-scale=1">/);
-  const scripts = [...html.matchAll(/<script type="module" src="([^"]+)"/g)].map((match) => match[1]!);
-  const styles = [...html.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map((match) => match[1]!);
+  const scripts = [...html.matchAll(/<script type="module"(?: crossorigin)? src="([^"]+)"/g)].map(
+    (match) => match[1]!,
+  );
+  const styles = [...html.matchAll(/<link rel="stylesheet"(?: crossorigin)? href="([^"]+)"/g)].map(
+    (match) => match[1]!,
+  );
   assert.equal(scripts.length, 1);
   assert.ok(styles.length > 0);
-  for (const url of [...scripts, ...styles]) assert.match(url, /^\/assets\/[^/]+-[a-zA-Z0-9_-]+\.(?:js|css)$/);
+  for (const url of [...scripts, ...styles])
+    assert.match(url, /^\/assets\/[^/]+-[a-zA-Z0-9_-]+\.(?:js|css)$/);
   for (const match of html.matchAll(/(?:src|href|content)="([^"]+)"/g)) {
     const value = match[1]!;
     if (!value.startsWith("/") && !value.startsWith("https://cc.shigoto.dev/")) continue;
     const pathname = new URL(value, "https://cc.shigoto.dev").pathname;
     if (pathname === "/") continue;
-    assert.ok(await Bun.file(join(distRoot, pathname.slice(1))).exists(), `Missing built asset: ${pathname}`);
+    assert.ok(existsSync(join(distRoot, pathname.slice(1))), `Missing built asset: ${pathname}`);
   }
   for (const style of styles) {
-    const css = await Bun.file(join(distRoot, style.slice(1))).text();
+    const css = readFileSync(join(distRoot, style.slice(1)), "utf8");
     for (const match of css.matchAll(/url\(["']?(\/cc\/[^"')]+)["']?\)/g)) {
-      assert.ok(await Bun.file(join(distRoot, match[1]!.slice(1))).exists(), `Missing font/image: ${match[1]}`);
+      assert.ok(existsSync(join(distRoot, match[1]!.slice(1))), `Missing font/image: ${match[1]}`);
     }
   }
   assert.doesNotMatch(html, /_next\/|vinext|data-rsc/);

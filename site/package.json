@@ -3,26 +3,28 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "packageManager": "bun@1.4.5",
-  "engines": {
-    "bun": "1.4.5"
-  },
   "scripts": {
-    "dev": "bun scripts/dev.ts",
-    "build": "bun scripts/build.ts",
-    "start": "bun scripts/serve.ts",
-    "check": "tsc --noEmit",
-    "test": "bun run build && bun test",
-    "cf:build": "bun run build && node node_modules/cf/bin/cf build",
-    "cf:check": "bun run cf:build && node node_modules/cf/bin/cf deploy --prebuilt --worker cc-site-preview --dry-run",
-    "cf:build:production": "bun run build && node node_modules/cf/bin/cf build --mode production",
-    "cf:check:production": "bun run cf:build:production && node node_modules/cf/bin/cf deploy --prebuilt --mode production --worker cc-site --dry-run",
-    "cf:dev": "bun run build && node node_modules/cf/bin/cf dev"
+    "dev": "node node_modules/cf/bin/cf dev",
+    "build": "node node_modules/cf/bin/cf build",
+    "check": "vp check",
+    "test": "bun run build && vp test run",
+    "cf:build:production": "node node_modules/cf/bin/cf build --mode production",
+    "cf:check": "node node_modules/cf/bin/cf build --mode preview && node node_modules/cf/bin/cf deploy --prebuilt --mode preview --worker cc-site-preview --dry-run",
+    "cf:check:production": "bun run cf:build:production && node node_modules/cf/bin/cf deploy --prebuilt --mode production --worker cc-site --dry-run"
   },
   "devDependencies": {
+    "@cloudflare/vite-plugin": "2.0.0-rc.6",
     "@types/bun": "1.4.5",
     "cf": "1.0.0-rc.6",
     "typescript": "7.0.2",
-    "wrangler": "4.168.0"
-  }
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.3.8001",
+    "vite-plus": "1.8.0"
+  },
+  "overrides": {
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.3.8001"
+  },
+  "engines": {
+    "bun": "1.4.5"
+  },
+  "packageManager": "bun@1.4.5"
 }
