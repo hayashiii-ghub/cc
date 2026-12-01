@@ -18,7 +18,9 @@ function preferredLanguage(): SiteLanguage {
   } catch {
     // Browser language remains available when storage is blocked.
   }
-  return (navigator.languages[0] || navigator.language || "en").toLowerCase().startsWith("ja") ? "ja" : "en";
+  return (navigator.languages[0] || navigator.language || "en").toLowerCase().startsWith("ja")
+    ? "ja"
+    : "en";
 }
 
 function updateMetadata() {
@@ -57,22 +59,28 @@ function focusedControl(): FocusTarget | undefined {
   if (active instanceof HTMLAnchorElement) {
     const href = active.getAttribute("href") ?? "";
     const links = Array.from(document.querySelectorAll<HTMLAnchorElement>("[data-page] a"));
-    return { kind: "link", href, index: links.filter(link => link.getAttribute("href") === href).indexOf(active) };
+    return {
+      kind: "link",
+      href,
+      index: links.filter((link) => link.getAttribute("href") === href).indexOf(active),
+    };
   }
-
 }
 
 function restoreFocus(target: FocusTarget | undefined) {
   if (!target) return;
   let element: HTMLElement | undefined | null;
   if (target.kind === "control") {
-    element = Array.from(document.querySelectorAll<HTMLButtonElement>("button[data-action]")).find(button =>
-      button.dataset.action === target.action
-      && button.dataset.language === target.language
-      && button.dataset.empty === target.empty);
+    element = Array.from(document.querySelectorAll<HTMLButtonElement>("button[data-action]")).find(
+      (button) =>
+        button.dataset.action === target.action &&
+        button.dataset.language === target.language &&
+        button.dataset.empty === target.empty,
+    );
   } else if (target.kind === "link") {
-    element = Array.from(document.querySelectorAll<HTMLAnchorElement>("[data-page] a"))
-      .filter(link => link.getAttribute("href") === target.href)[target.index];
+    element = Array.from(document.querySelectorAll<HTMLAnchorElement>("[data-page] a")).filter(
+      (link) => link.getAttribute("href") === target.href,
+    )[target.index];
   }
   element?.focus({ preventScroll: true });
 }
@@ -113,9 +121,10 @@ async function copySetupRequest() {
   }
 }
 
-document.addEventListener("click", event => {
+document.addEventListener("click", (event) => {
   const target = event.target;
-  const button = target instanceof Element ? target.closest<HTMLButtonElement>("button[data-action]") : null;
+  const button =
+    target instanceof Element ? target.closest<HTMLButtonElement>("button[data-action]") : null;
   if (!button) return;
   switch (button.dataset.action) {
     case "language": {
@@ -146,7 +155,8 @@ document.addEventListener("click", event => {
 });
 
 window.addEventListener("cc-language-change", () => updateLanguage(preferredLanguage()));
-window.addEventListener("storage", event => {
-  if (event.key === null || event.key === siteLanguageStorageKey) updateLanguage(preferredLanguage());
+window.addEventListener("storage", (event) => {
+  if (event.key === null || event.key === siteLanguageStorageKey)
+    updateLanguage(preferredLanguage());
 });
 updateLanguage(preferredLanguage());

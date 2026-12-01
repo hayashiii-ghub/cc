@@ -1,8 +1,5 @@
 /node_modules/
-/dist/
-/.site-build-*/
 /coverage/
-/.wrangler/
 /.cloudflare/
 /outputs/
 /work/

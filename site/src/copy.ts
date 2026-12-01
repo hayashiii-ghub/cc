@@ -6,7 +6,8 @@ export const siteCopy = {
   en: {
     meta: {
       title: "cc:",
-      description: "Gather files, links, and long notes for your agent. Ask it to leave its work on the same shelf.",
+      description:
+        "Gather files, links, and long notes for your agent. Ask it to leave its work on the same shelf.",
       imageAlt: "cc:, a shared shelf for AI on your Mac. The shelf shows sample items.",
     },
     skip: "Skip to content",
@@ -37,7 +38,8 @@ export const siteCopy = {
     },
     installEyebrow: "— Install",
     installTitle: "Start using cc:",
-    agentSetupPrompt: "https://github.com/hayashiii-ghub/cc\nRead this repository's AGENTS.md and set up agent integration for the installed cc: app.",
+    agentSetupPrompt:
+      "https://github.com/hayashiii-ghub/cc\nRead this repository's AGENTS.md and set up agent integration for the installed cc: app.",
     copySetupPrompt: "Copy setup request",
     setupPromptCopied: "Copied",
     setupPromptCopyFailed: "Couldn’t copy. Follow the setup guide below.",
@@ -62,26 +64,57 @@ export const siteCopy = {
       dragFiles: "Drag All",
       demoNote: "Illustrative preview · Sample items. No local files are accessed.",
       referenceItems: [
-        {title: "Notes for the agent", source: "You", note: "Long text, kept together", kind: "text"},
-        {title: "Screen to review.png", source: "You", note: "Screenshot", kind: "file"},
-        {title: "Project brief.pdf", source: "You", note: "Reference material", kind: "file"},
+        {
+          title: "Notes for the agent",
+          source: "You",
+          note: "Long text, kept together",
+          kind: "text",
+        },
+        { title: "Screen to review.png", source: "You", note: "Screenshot", kind: "file" },
+        { title: "Project brief.pdf", source: "You", note: "Reference material", kind: "file" },
       ],
       receivedItems: [
-        {title: "Review summary.md", source: "Claude Code", note: "Ready for your review", kind: "file"},
-        {title: "Implementation plan.md", source: "Codex", note: "Work returned to you", kind: "file"},
-        {title: "Project brief.pdf", source: "You", note: "Shared reference", kind: "file"},
+        {
+          title: "Review summary.md",
+          source: "Claude Code",
+          note: "Ready for your review",
+          kind: "file",
+        },
+        {
+          title: "Implementation plan.md",
+          source: "Codex",
+          note: "Work returned to you",
+          kind: "file",
+        },
+        { title: "Project brief.pdf", source: "You", note: "Shared reference", kind: "file" },
       ],
       sampleItems: [
-        {title: "Notes for the agent", source: "You", note: "Context for this work", kind: "text"},
-        {title: "Review summary.md", source: "Claude Code", note: "Ready for your review", kind: "file"},
-        {title: "Implementation plan.md", source: "Codex", note: "Work returned to you", kind: "file"},
+        {
+          title: "Notes for the agent",
+          source: "You",
+          note: "Context for this work",
+          kind: "text",
+        },
+        {
+          title: "Review summary.md",
+          source: "Claude Code",
+          note: "Ready for your review",
+          kind: "file",
+        },
+        {
+          title: "Implementation plan.md",
+          source: "Codex",
+          note: "Work returned to you",
+          kind: "file",
+        },
       ],
     },
   },
   ja: {
     meta: {
       title: "cc:",
-      description: "資料やリンク、長いテキストを棚へ。エージェントに読むよう頼み、成果物も同じ棚で受け取れます。",
+      description:
+        "資料やリンク、長いテキストを棚へ。エージェントに読むよう頼み、成果物も同じ棚で受け取れます。",
       imageAlt: "cc:。Mac上でAIと資料や成果物を受け渡す棚。表示はサンプルです。",
     },
     skip: "本文へ移動",
@@ -112,7 +145,8 @@ export const siteCopy = {
     },
     installEyebrow: "— 導入",
     installTitle: "cc:を使い始める",
-    agentSetupPrompt: "https://github.com/hayashiii-ghub/cc\nこのリポジトリのAGENTS.mdを読んで、インストール済みのcc:のエージェント連携を設定して。",
+    agentSetupPrompt:
+      "https://github.com/hayashiii-ghub/cc\nこのリポジトリのAGENTS.mdを読んで、インストール済みのcc:のエージェント連携を設定して。",
     copySetupPrompt: "設定依頼文をコピー",
     setupPromptCopied: "コピーしました",
     setupPromptCopyFailed: "コピーできませんでした。下の設定手順をご確認ください。",
@@ -137,19 +171,29 @@ export const siteCopy = {
       dragFiles: "すべてドラッグ",
       demoNote: "表示イメージ · サンプルの項目。あなたのファイルにはアクセスしません。",
       referenceItems: [
-        {title: "作業のメモ", source: "あなた", note: "長いテキストもひとまとめに", kind: "text"},
-        {title: "確認画面.png", source: "あなた", note: "スクリーンショット", kind: "file"},
-        {title: "企画資料.pdf", source: "あなた", note: "参考にしてほしい資料", kind: "file"},
+        { title: "作業のメモ", source: "あなた", note: "長いテキストもひとまとめに", kind: "text" },
+        { title: "確認画面.png", source: "あなた", note: "スクリーンショット", kind: "file" },
+        { title: "企画資料.pdf", source: "あなた", note: "参考にしてほしい資料", kind: "file" },
       ],
       receivedItems: [
-        {title: "レビュー結果.md", source: "Claude Code", note: "確認の準備ができました", kind: "file"},
-        {title: "実装プラン.md", source: "Codex", note: "依頼した成果物", kind: "file"},
-        {title: "企画資料.pdf", source: "あなた", note: "共有した資料", kind: "file"},
+        {
+          title: "レビュー結果.md",
+          source: "Claude Code",
+          note: "確認の準備ができました",
+          kind: "file",
+        },
+        { title: "実装プラン.md", source: "Codex", note: "依頼した成果物", kind: "file" },
+        { title: "企画資料.pdf", source: "あなた", note: "共有した資料", kind: "file" },
       ],
       sampleItems: [
-        {title: "作業のメモ", source: "あなた", note: "今回の作業に使う情報", kind: "text"},
-        {title: "レビュー結果.md", source: "Claude Code", note: "確認の準備ができました", kind: "file"},
-        {title: "実装プラン.md", source: "Codex", note: "依頼した成果物", kind: "file"},
+        { title: "作業のメモ", source: "あなた", note: "今回の作業に使う情報", kind: "text" },
+        {
+          title: "レビュー結果.md",
+          source: "Claude Code",
+          note: "確認の準備ができました",
+          kind: "file",
+        },
+        { title: "実装プラン.md", source: "Codex", note: "依頼した成果物", kind: "file" },
       ],
     },
   },

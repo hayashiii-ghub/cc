@@ -31,26 +31,32 @@ function renderMark(width: number, height: number, alt: string, className?: stri
 }
 
 function renderHeadline(lines: readonly (readonly string[])[]): string {
-  return lines.map((line) =>
-    `<span class="heroLine">${line.map((phrase) => `<span class="heroPhrase">${escapeHtml(phrase)}</span>`).join("")}</span>`,
-  ).join("");
+  return lines
+    .map(
+      (line) =>
+        `<span class="heroLine">${line.map((phrase) => `<span class="heroPhrase">${escapeHtml(phrase)}</span>`).join("")}</span>`,
+    )
+    .join("");
 }
 
 function renderItemIcon(kind: ItemKind): string {
-  const paths = kind === "text"
-    ? '<path d="M4 7h19M4 12h13M4 17h19M4 22h9"></path>'
-    : kind === "folder"
-      ? '<path d="M3 8a2 2 0 0 1 2-2h6l3 3h9a2 2 0 0 1 2 2v11H3V8Z"></path>'
-      : '<path d="M7 3h10l6 6v16H7V3Z"></path><path d="M17 3v6h6M11 14h8M11 18h8M11 22h5"></path>';
+  const paths =
+    kind === "text"
+      ? '<path d="M4 7h19M4 12h13M4 17h19M4 22h9"></path>'
+      : kind === "folder"
+        ? '<path d="M3 8a2 2 0 0 1 2-2h6l3 3h9a2 2 0 0 1 2 2v11H3V8Z"></path>'
+        : '<path d="M7 3h10l6 6v16H7V3Z"></path><path d="M17 3v6h6M11 14h8M11 18h8M11 22h5"></path>';
   return `<svg class="itemIcon" viewBox="0 0 28 28" fill="none" aria-hidden="true">${paths}</svg>`;
 }
 
 const shelfGlyphs = {
   grid: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
-  select: '<circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="17" r="2.5"/><path d="M13 6h8M13 17h8"/>',
+  select:
+    '<circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="17" r="2.5"/><path d="M13 6h8M13 17h8"/>',
   done: '<path d="m4 12 5 5L20 6"/>',
   trash: '<path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/>',
-  settings: '<path d="m10 2-.8 2.5-2.2 1.3-2.6-.6-2 3.5 1.9 1.9v2.8l-1.9 1.9 2 3.5 2.6-.6 2.2 1.3L10 22h4l.8-2.6 2.2-1.3 2.6.6 2-3.5-1.9-1.9v-2.8l1.9-1.9-2-3.5-2.6.6-2.2-1.3L14 2Z"/><circle cx="12" cy="12" r="3.6"/>',
+  settings:
+    '<path d="m10 2-.8 2.5-2.2 1.3-2.6-.6-2 3.5 1.9 1.9v2.8l-1.9 1.9 2 3.5 2.6-.6 2.2 1.3L10 22h4l.8-2.6 2.2-1.3 2.6.6 2-3.5-1.9-1.9v-2.8l1.9-1.9-2-3.5-2.6.6-2.2-1.3L14 2Z"/><circle cx="12" cy="12" r="3.6"/>',
 };
 
 function shelfControl(icon: keyof typeof shelfGlyphs, dimmed = false): string {
@@ -77,16 +83,22 @@ function renderShelfWindow(
   const selectedCount = selected && hasItems ? Math.min(2, shelfItems.length) : 0;
   const content = empty
     ? `<div class="emptyShelf"><p>${escapeHtml(copy.emptyMessage)}</p></div>`
-    : `<ul class="itemList" role="list">${shelfItems.map((item, index) => [
-      `<li class="itemRow${index < selectedCount ? " isSelected" : ""}">`,
-      selected ? `<span class="selectionMark" aria-hidden="true">${index < selectedCount ? "✓" : ""}</span>` : "",
-      '<div class="itemCopy">',
-      `<p class="itemTitle">${escapeHtml(item.title)}</p>`,
-      `<p class="itemDetail"><span${emphasizeSource ? ' class="sourceEmphasis"' : ""}>${escapeHtml(item.source)}</span><span class="detailSeparator"> · </span>${escapeHtml(item.note)}</p>`,
-      '</div>',
-      selected ? "" : '<span class="itemMenu" aria-hidden="true">…</span>',
-      '</li>',
-    ].join("")).join("")}</ul>`;
+    : `<ul class="itemList" role="list">${shelfItems
+        .map((item, index) =>
+          [
+            `<li class="itemRow${index < selectedCount ? " isSelected" : ""}">`,
+            selected
+              ? `<span class="selectionMark" aria-hidden="true">${index < selectedCount ? "✓" : ""}</span>`
+              : "",
+            '<div class="itemCopy">',
+            `<p class="itemTitle">${escapeHtml(item.title)}</p>`,
+            `<p class="itemDetail"><span${emphasizeSource ? ' class="sourceEmphasis"' : ""}>${escapeHtml(item.source)}</span><span class="detailSeparator"> · </span>${escapeHtml(item.note)}</p>`,
+            "</div>",
+            selected ? "" : '<span class="itemMenu" aria-hidden="true">…</span>',
+            "</li>",
+          ].join(""),
+        )
+        .join("")}</ul>`;
 
   return [
     `<div class="shelf" data-shelf-state="${empty ? "empty" : "items"}" lang="${escapeHtml(language)}">`,
@@ -98,20 +110,24 @@ function renderShelfWindow(
     shelfControl(selected ? "done" : "select", !hasItems),
     shelfControl("trash", !hasItems),
     shelfControl("settings"),
-    '</div>',
-    '</div>',
+    "</div>",
+    "</div>",
     content,
     `<div class="shelfFooter"><span class="footerPrimary"><span><b aria-hidden="true">＋</b> ${escapeHtml(copy.addFiles)}</span></span>`,
-    hasItems ? `<span class="footerActions"><span class="dragLabel"><b aria-hidden="true">⠿</b> ${selected ? escapeHtml(copy.dragSelected) + ` (${selectedCount})` : escapeHtml(copy.dragFiles)}</span></span>` : "",
-    '</div></div>',
+    hasItems
+      ? `<span class="footerActions"><span class="dragLabel"><b aria-hidden="true">⠿</b> ${selected ? escapeHtml(copy.dragSelected) + ` (${selectedCount})` : escapeHtml(copy.dragFiles)}</span></span>`
+      : "",
+    "</div></div>",
   ].join("");
 }
 
 function renderWorkflow(language: SiteLanguage): string {
   const { flow, preview } = siteCopy[language];
   const arrow = '<span class="journeyArrow" aria-hidden="true">→</span>';
-  const agent = (prompt: string) => `<div class="agentScene"><div class="miniWindowBar"><i></i><i></i><i></i><span>AI</span></div><div class="requestBubble">${escapeHtml(prompt)}<span aria-hidden="true">↵</span></div><div class="agentNames">Codex · Claude Code<br>Antigravity</div></div>`;
-  const shelf = (received: boolean) => `<div class="journeyShelf">${renderShelfWindow(language, { emphasizeSource: true, items: received ? preview.receivedItems : preview.referenceItems })}</div>`;
+  const agent = (prompt: string) =>
+    `<div class="agentScene"><div class="miniWindowBar"><i></i><i></i><i></i><span>AI</span></div><div class="requestBubble">${escapeHtml(prompt)}<span aria-hidden="true">↵</span></div><div class="agentNames">Codex · Claude Code<br>Antigravity</div></div>`;
+  const shelf = (received: boolean) =>
+    `<div class="journeyShelf">${renderShelfWindow(language, { emphasizeSource: true, items: received ? preview.receivedItems : preview.referenceItems })}</div>`;
   return `<section class="section workflow" id="how" aria-label="${escapeHtml(siteCopy[language].howLabel)}">
     <article class="journey">
       <h2><span>01</span>${escapeHtml(flow.share)}</h2>
@@ -133,14 +149,17 @@ function renderWorkflow(language: SiteLanguage): string {
   </section>`;
 }
 
-export function renderDesktopPreview(language: SiteLanguage, state: PreviewState = defaultPreviewState): string {
+export function renderDesktopPreview(
+  language: SiteLanguage,
+  state: PreviewState = defaultPreviewState,
+): string {
   return [
     `<div class="stage macDesktop${state.light ? " light" : ""}">`,
     '<div class="desktopScreen">',
     '<img class="desktopBackdrop" src="/cc/mac-desktop-scene.jpg" width="1643" height="957" alt="" fetchpriority="high">',
     `<span class="desktopMenuMark" aria-hidden="true">${renderMark(25, 20, "")}</span>`,
     `<div class="desktopShelf">${renderShelfWindow(language, state)}</div>`,
-    '</div></div>',
+    "</div></div>",
   ].join("");
 }
 
@@ -154,11 +173,11 @@ export function renderInteractivePreview(language: SiteLanguage, state: PreviewS
     `<button type="button" aria-pressed="${state.empty || state.selected ? "false" : "true"}" data-action="preview-content" data-empty="false">${escapeHtml(copy.items)}</button>`,
     `<button type="button" aria-pressed="${state.selected && !state.empty ? "true" : "false"}" data-action="preview-selection">${escapeHtml(copy.selected)}</button>`,
     `<button type="button" aria-pressed="${state.empty ? "true" : "false"}" data-action="preview-content" data-empty="true">${escapeHtml(copy.empty)}</button>`,
-    '</div>',
+    "</div>",
     `<button class="quietButton" type="button" aria-pressed="${state.light ? "true" : "false"}" data-action="preview-theme">${escapeHtml(state.light ? copy.dark : copy.light)}</button>`,
-    '</div>',
+    "</div>",
     `<p class="demoNote">${escapeHtml(copy.demoNote)}</p>`,
-    '</div>',
+    "</div>",
   ].join("");
 }
 
@@ -168,11 +187,14 @@ function renderAgentSetup(language: SiteLanguage): string {
     '<div class="setupActions">',
     `<button class="setupCopyButton" type="button" data-action="copy-setup">${escapeHtml(copy.copySetupPrompt)}</button>`,
     '<p class="copyStatus" role="status" data-copy-status></p>',
-    '</div>',
+    "</div>",
   ].join("");
 }
 
-export function renderPage(language: SiteLanguage, state: PreviewState = defaultPreviewState): string {
+export function renderPage(
+  language: SiteLanguage,
+  state: PreviewState = defaultPreviewState,
+): string {
   const copy = siteCopy[language];
   const headline = renderHeadline(copy.heroTitle);
   return [
@@ -185,14 +207,14 @@ export function renderPage(language: SiteLanguage, state: PreviewState = default
     `<div class="languageSwitch" role="group" aria-label="${escapeHtml(copy.languageLabel)}">`,
     `<button class="languageButton" type="button" lang="ja" aria-label="日本語" aria-pressed="${language === "ja" ? "true" : "false"}" data-action="language" data-language="ja">JA</button>`,
     `<button class="languageButton" type="button" lang="en" aria-label="English" aria-pressed="${language === "en" ? "true" : "false"}" data-action="language" data-language="en">EN</button>`,
-    '</div></nav>',
+    "</div></nav>",
     '<main id="content"><section class="hero" id="top" aria-labelledby="cc-title">',
     `<div class="heroCopy"><h1 id="cc-title">${headline}</h1>`,
     `<p class="heroSubtitle">${copy.heroSubtitle.map((line) => `<span>${escapeHtml(line)}</span>`).join("")}</p>`,
     '</div><div class="heroDownload">',
     `<div class="heroActions"><a class="button buttonPrimary" href="#install">${escapeHtml(copy.downloadForMac)}</a></div>`,
     `<p class="heroMeta">${escapeHtml(copy.heroMeta)}</p></div>`,
-    '</section>',
+    "</section>",
     `<section class="showcaseSection" aria-label="${escapeHtml(copy.showcaseLabel)}"><div class="showcaseFrame">${renderInteractivePreview(language, state)}</div><p class="shelfTypes">${escapeHtml(copy.shelfTypes.join(" · "))}</p></section>`,
     renderWorkflow(language),
     '<section class="section installSection" id="install" aria-labelledby="install-title"><div class="sectionNarrow">',
@@ -201,11 +223,11 @@ export function renderPage(language: SiteLanguage, state: PreviewState = default
     `<div class="installBar"><div class="installName">${renderMark(40, 40, copy.markAlt)}<span>${escapeHtml(copy.installName)}</span></div><a class="button buttonPrimary" href="${escapeHtml(downloadUrl)}">${escapeHtml(copy.downloadDmg)}</a></div>`,
     `<p class="installMeta">${escapeHtml(copy.installMeta)}</p><p class="installNote">${escapeHtml(copy.installNote)}</p>`,
     renderAgentSetup(language),
-    `<a class="guideLink" href="${escapeHtml(repositoryUrl + '#使い方')}">${escapeHtml(copy.guideLabel)}</a>`,
-    '</div></section>',
-    '</main>',
+    `<a class="guideLink" href="${escapeHtml(repositoryUrl + "#使い方")}">${escapeHtml(copy.guideLabel)}</a>`,
+    "</div></section>",
+    "</main>",
     `<footer class="footer"><div class="footerMeta">${renderMark(30, 24, "cc:")}<span class="dot"></span><span>${escapeHtml(copy.openSource)}</span></div>`,
     `<div class="footerLinks"><a href="${escapeHtml(repositoryUrl)}">GitHub</a><a href="${escapeHtml(releasesUrl)}">${escapeHtml(copy.releases)}</a><a href="${escapeHtml(`${repositoryUrl}/issues`)}">${escapeHtml(copy.issues)}</a></div></footer>`,
-    '</div>',
+    "</div>",
   ].join("");
 }
