@@ -33,7 +33,7 @@ Appleの公証は未対応です。初回起動がブロックされた場合は
 
 `site/`の静的ビルドを使い、既定の`cc-site-preview`と`production` modeの`cc-site`を分けています。本番設定だけに`cc.shigoto.dev`を登録し、プレビューには独自ドメインを接続しません。設定・buildの成功と、実際のDNS・HTTPS切替完了は分けて確認します。アプリ・更新フィードは変更しません。
 
-Node.js 26.13.1（`site/.node-version`）/ Bun 1.4.5（`site/.bun-version`・`packageManager`）、Docker Compose の`dev`（[`compose.yaml`](compose.yaml)、image `dev-environment:0.4.1`。作り方は`hayashiii-ghub/dotfiles`の`dev-environment/`）を使います。cf `1.0.0-rc.6`・Vite+ `1.8.0`・`@cloudflare/vite-plugin`は`site/package.json`と`bun.lock`で固定しています。cfの実行はNodeです。Docker Desktopを起動し、リポジトリのルートから実行します。
+Node.js 26.13.1（`site/.node-version`）/ Bun 1.4.5（`site/.bun-version`・`packageManager`）、Docker Compose の`dev`（[`compose.yaml`](compose.yaml)、image `dev-environment:0.4.1`。作り方は`hayashiii-ghub/dotfiles`の`dev-environment/`）を使います。cf `1.0.0`・Vite+ `1.9.0`・`@cloudflare/vite-plugin` `2.0.1`は`site/package.json`と`bun.lock`で固定しています。cfの実行はNodeです。Docker Desktopを起動し、リポジトリのルートから実行します。
 
 ```sh
 docker compose run --rm dev bun install --frozen-lockfile
