@@ -51,6 +51,7 @@ final class ShelfStore: ObservableObject {
     private let inbox: ShelfInbox
     private let importer: ShelfItemImporter
     private let errorPresenter: @MainActor (Error) -> Void
+    private(set) var errorCount = 0
 
     init(
         repository: CCRepository = CCRepository(),
@@ -200,6 +201,27 @@ final class ShelfStore: ObservableObject {
         })
     }
 
+    func receive(_ payloads: [ShelfTransfer.Payload]) {
+        var files: [ShelfFileImport] = []
+        for payload in payloads {
+            switch payload {
+            case .text(let text):
+                addImportedResult(.text(text))
+            case .link(let url):
+                addLink(url)
+            case .file(let url):
+                files.append(ShelfFileImport(url: url, isManagedFile: false))
+            case .picture(let data, let ext):
+                do {
+                    let url = try inbox.directory().availableChildURL(named: "Image.\(ext)")
+                    try data.write(to: url, options: .withoutOverwriting)
+                    files.append(ShelfFileImport(url: url, isManagedFile: true))
+                } catch { present(error) }
+            }
+        }
+        if !files.isEmpty { enqueueFiles(files) }
+    }
+
     func canAddClipboardText(_ text: String?) -> Bool {
         guard let text,
               !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
@@ -214,6 +236,27 @@ final class ShelfStore: ObservableObject {
     func addClipboardText(_ text: String?) -> Bool {
         guard canAddClipboardText(text), let text else { return false }
         return addText(text)
+    }
+
+    func removeForUndo(_ ids: Set<UUID>) -> CCRepository.Removal? {
+        do {
+            let receipt = try repository.removeForUndo(ids)
+            refresh()
+            return receipt
+        } catch {
+            refresh()
+            present(error)
+            return nil
+        }
+    }
+
+    func restore(_ receipt: CCRepository.Removal) {
+        mutate { try repository.undoRemoval(receipt) }
+    }
+
+    func finishRemoval() {
+        do { try repository.finishRemoval() }
+        catch { present(error) }
     }
 
     func removeItem(_ id: UUID) {
@@ -297,23 +340,7 @@ final class ShelfStore: ObservableObject {
 
     func copyToPasteboard(_ item: ShelfItem) {
         guard canRead(item) else { return }
-        let pasteboard = NSPasteboard.general
-        pasteboard.clearContents()
-
-        if let url = item.url {
-            pasteboard.writeObjects([url as NSURL])
-        } else if let text = item.text {
-            pasteboard.setString(text, forType: .string)
-        }
-    }
-
-    @discardableResult
-    func addItemsFromOpenPanel() -> Bool {
-        guard !isImporting, !isExporting else { return false }
-        let urls = fileActions.chooseSourceItems()
-        guard !urls.isEmpty else { return false }
-        addFileURLs(urls)
-        return true
+        _ = ShelfTransfer.copy([item], to: .general)
     }
 
     func copyItemsToChosenFolder() {
@@ -349,7 +376,8 @@ final class ShelfStore: ObservableObject {
         case let .link(url):
             addLink(url)
         case let .text(text):
-            addText(text)
+            if let url = ShelfTransfer.webAddress(text) { addLink(url) }
+            else { addClipboardText(text) }
         case let .failure(error):
             present(error)
         }
@@ -431,6 +459,7 @@ final class ShelfStore: ObservableObject {
     }
 
     private func present(_ error: Error) {
+        errorCount += 1
         errorPresenter(error)
     }
 

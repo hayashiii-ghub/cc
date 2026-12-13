@@ -9,19 +9,23 @@ macOS 26以降・Apple Silicon / Intel対応。無料・オープンソース。
 ## 使い方
 
 1. DMGまたはZIPの`cc.app`をApplicationsへ入れて起動します。
-2. **Settings → AI Tools → Set Up**でCodex・Claude Code・Antigravity向けのCLIとスキルを設定します。更新は同じ画面の**Update**から。
-3. メニューバーの`cc:`から棚を開き、ドラッグや **Add Files** で資料を追加します。コピーしたテキストは、メニューバーの `cc:` を右クリックして **Add Clipboard Text** で追加できます。
+2. 棚右上の **… → Settings → AI Tools → Set Up** でCodex・Claude Code・Antigravity向けのCLIとスキルを設定します。更新は同じ画面の **Update** から。
+3. メニューバーの`cc:`をクリックして棚を開きます。**Paste**（⌘V）でコピーしたファイル・画像・リンク・テキストを、**Files…**（⌘O）でファイルやフォルダを追加します。棚全体またはメニューバーの`cc:`にもドロップできます。
 
-棚の上部にある格子／リストボタンで表示を切り替えられます。各項目の **…** から操作メニューを開けます。リスト表示・アイコン表示ともに右クリックでも開けます。項目の **Remove** はその1件をすぐ棚から外します。複数選択して右クリックしたときの **Remove Selected…** は、棚の下部で件数を確認してから外します。
+項目をクリックするたびに選択・解除できます。Shift＋クリックで範囲選択、⌘A で全選択。選んだ項目をドラッグするか **Copy**（⌘C）で取り出します。テキストとリンクだけをまとめてコピーすると改行でつながります。ダブルクリックでファイルやリンクを開き、テキストはコピーします。
 
-棚の一部をまとめて取り出すには、上部のチェックリストボタンで選択モードに入り、項目にチェックを入れ、下の**Drag (件数)**をドラッグします。選択中にゴミ箱を押し、棚の下部で件数を確認して **Remove** を押すと、選んだ項目だけを棚から外せます。上部のチェックマークで選択を終了します。
+**Remove**（⌘⌫）で選択した項目をすぐ棚から外します。直後の **Undo**（⌘Z）で7秒以内に戻せます。次の追加・削除やアプリ終了で取り消しは終了します。Esc で選択を解除し、選択がないときは棚を閉じます。
 
-初期ショートカットは、Finderの選択項目を追加する**Option + Tab**と、棚を開閉する**Option + Shift + Tab**。
+**…** でリストとアイコンの表示切り替え、**Keep Open**（棚を開いたままにする）、まとめてフォルダへ書き出す操作ができます。全件を消す場合はメニューバーの`cc:`を右クリックし、**Clear All** で件数を確認します。クリップボードを読むのは貼り付けを実行したときだけです。`cc://clipboard` を開いた場合も、棚で ⌘V を押して追加します。
+
+**Option + C** を短く押すと棚が開閉します。Finderで項目を選び、同じキーを0.35秒以上押して離すと、選択した項目を棚に追加します。
+**Settings** のキー表示を押すと変更でき、Escで取り消せます。旧版で個別に変更した2つのキーは引き継がれ、**Reset to ⌥C** で短押し・長押しに切り替えられます。
 開くアプリは**Settings → Open with**で選べます。AIにも棚の項目を開く・削除するよう頼めます。
+設定の一番下にある **Help** でこの手順を開き、**Quit cc:** で終了します。メニューバーの「cc:」を右クリックしても選べます。
 
 資料はMac内にコピーして保存し、棚から削除しても元ファイルは残ります。
 アカウント登録・クラウド同期・利用状況の収集はありません。
-アプリの更新は**Settings → Updates…**から。歯車の先の**Open at login**で、ログイン時に自動で起動できます。v0.4.0より前の版は手動導入とデータ・設定の移行が必要です。
+**Settings → Updates**でバージョンを確認し、**Check for Updates…**で更新を確認できます。**Open at login**で、ログイン時に自動で起動できます。v0.4.0より前の版は手動導入とデータ・設定の移行が必要です。
 
 Appleの公証は未対応です。初回起動がブロックされた場合は、信頼できる配布版か確かめて、macOSの**プライバシーとセキュリティ → このまま開く**を使います。
 セットアップ・開発・公開手順は[AGENTS.md](AGENTS.md)へ。
@@ -29,28 +33,15 @@ Appleの公証は未対応です。初回起動がブロックされた場合は
 サイトの表現は[CodexIsland](https://github.com/ericjypark/codex-island)を参考にしています。独立したプロジェクトです。
 [MIT](LICENSE) · [第三者ライセンス](THIRD_PARTY_NOTICES.md)
 
-## サイトのCloudflare公開
+## サイトを開発する
 
-`site/`の静的ビルドを使い、既定の`cc-site-preview`と`production` modeの`cc-site`を分けています。本番設定だけに`cc.shigoto.dev`を登録し、プレビューには独自ドメインを接続しません。設定・buildの成功と、実際のDNS・HTTPS切替完了は分けて確認します。アプリ・更新フィードは変更しません。
-
-Node.js 26.13.1（`site/.node-version`）/ Bun 1.4.5（`site/.bun-version`・`packageManager`）、Docker Compose の`dev`（[`compose.yaml`](compose.yaml)、image `dev-environment:0.4.1`。作り方は`hayashiii-ghub/dotfiles`の`dev-environment/`）を使います。cf `1.0.0`・Vite+ `1.9.0`・`@cloudflare/vite-plugin` `2.0.1`は`site/package.json`と`bun.lock`で固定しています。cfの実行はNodeです。Docker Desktopを起動し、リポジトリのルートから実行します。
+共通のDockerイメージ `dev-environment` を使い、リポジトリのルートで実行します。Node.js は [`site/.node-version`](site/.node-version)、Bun とビルドツールは [`site/package.json`](site/package.json) に固定しています。
 
 ```sh
 docker compose run --rm dev bun install --frozen-lockfile
 docker compose run --rm dev bun run check
 docker compose run --rm dev bun run test
-docker compose run --rm dev bun run cf:check
 docker compose run --rm --service-ports dev bun run dev
 ```
 
-確認先は`http://localhost:8795`。build出力（CFの公開用出力）は`site/.cloudflare/output/v1/`、依存とcacheは名前付きvolume（`node_modules`・`home`）に保存します。開発サーバーはCtrl+Cで止まり、containerも消えます。
-
-手動の公開もDockerの中のcf（`site/`の依存に入っている版）で行います。初回は`docker compose run --rm dev node node_modules/cf/bin/cf auth login --no-browser`で表示されるコードをブラウザで承認します（ログイン情報はこの案件の`home` volumeだけに残ります）。プレビュー公開は`docker compose run --rm dev node node_modules/cf/bin/cf build --mode preview`のあと`docker compose run --rm dev node node_modules/cf/bin/cf deploy --prebuilt --mode preview --worker cc-site-preview`です。
-
-本番は`docker compose run --rm dev bun run cf:check:production`でbuild・dry-runします。本番への適用前に、既存DNSの引継ぎ、zoneの有効化、HTTPSの準備完了を確認します。`cf deploy`も設定済みの独自ドメインを適用するため、この確認前には実行しません。
-
-準備とレビューが済んだら、`docker compose run --rm dev node node_modules/cf/bin/cf deploy --prebuilt --mode production --worker cc-site --no-provision`でコードとドメイン設定を更新します。`--no-provision`は不足するbindingリソースの作成を止めるだけで、ドメイン適用は止めません。アップロード済みWorkerのドメイン設定だけを更新する場合は、同じ前提を確認してから`docker compose run --rm dev node node_modules/cf/bin/cf workers triggers deploy --prebuilt --mode production --worker cc-site`を代わりに使います。適用後に`https://cc.shigoto.dev`を確認します。本番の workers.dev は閉じています。
-
-Cloudflare Buildsの本番自動公開は、上の準備確認後に`main`だけを対象として有効にします。root directoryは`site/`、Node.jsとBunは`site/.node-version`と`packageManager`から決まり（26.13.1・1.4.5）、buildは`bun run check && bun run test && bun run cf:build:production`、deployは`node node_modules/cf/bin/cf deploy --prebuilt --mode production --worker cc-site`です。有効化後はmainへのpushで検査・公開し、他branchからは本番公開しません。上のMacからの手動コマンドも引き続き使えます。
-
-Build Outputはmodeごとに保存されず、最後のbuildで置き換わります。Viteは`--mode`を省くとproductionとして組むため、プレビューには`--mode preview`を付けます。実行前に`.cloudflare/output/v1/config.json`の`buildContext.mode`と`.cloudflare/output/v1/workers/default/worker.config.json`の`name`・`domains`を確認し、本番出力には`--mode production --worker cc-site`を付けます。プレビューへ戻る場合は`cf:check`で作り直します。
+[プレビュー](http://localhost:8795)を確認したら、Control + Cで終了します。同じコンテナで `bun run cf:check` と `bun run cf:check:production` を実行すると、公開せずに検査できます。公開手順は [AGENTS.md](AGENTS.md#site) にあります。

@@ -5,11 +5,16 @@ html {
 body {
   margin: 0;
   overflow-x: clip;
-  background: #030304;
+  background: #090809;
 }
 
 a,
-button,
-summary {
+button {
   -webkit-tap-highlight-color: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
 }

@@ -1,6 +1,3 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="-1.5 -1.3 31 26.6" shape-rendering="geometricPrecision">
-  <title>cc: colon</title>
-  <circle cx="25" cy="8" r="1.4" fill="#e8eeee"/>
-  <circle cx="25" cy="16" r="1.4" fill="#e8eeee"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <g fill="#76b4ff"><circle cx="853" cy="405" r="58"/><circle cx="853" cy="619" r="58"/></g>
 </svg>

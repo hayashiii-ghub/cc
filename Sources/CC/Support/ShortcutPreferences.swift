@@ -43,13 +43,21 @@ struct ShortcutBinding: Codable, Equatable {
         return nil
     }
 
-    var displayString: String {
+    private var modifierSymbols: String {
         var symbols = ""
         if modifiers & UInt32(controlKey) != 0 { symbols += "⌃" }
         if modifiers & UInt32(optionKey) != 0 { symbols += "⌥" }
         if modifiers & UInt32(shiftKey) != 0 { symbols += "⇧" }
         if modifiers & UInt32(cmdKey) != 0 { symbols += "⌘" }
-        return symbols.isEmpty ? keyName : "\(symbols) \(keyName)"
+        return symbols
+    }
+
+    var displayString: String {
+        modifierSymbols.isEmpty ? keyName : "\(modifierSymbols) \(keyName)"
+    }
+
+    var keycaps: [String] {
+        modifierSymbols.map(String.init) + [keyCode == UInt32(kVK_Tab) ? "⇥" : keyName]
     }
 
     var accessibilityString: String {
@@ -104,17 +112,25 @@ struct ShortcutBinding: Codable, Equatable {
 }
 
 struct ShortcutConfiguration: Codable, Equatable {
-    var addFinderSelection: ShortcutBinding
+    // Keep two independent keys only for people who customized the old shortcuts.
+    var addFinderSelection: ShortcutBinding?
     var toggleShelf: ShortcutBinding
 
     static let defaults = ShortcutConfiguration(
+        toggleShelf: ShortcutBinding(keyCode: UInt32(kVK_ANSI_C), modifiers: UInt32(optionKey))
+    )
+    static let previousDefaults = ShortcutConfiguration(
         addFinderSelection: ShortcutBinding(keyCode: UInt32(kVK_Tab), modifiers: UInt32(optionKey)),
         toggleShelf: ShortcutBinding(keyCode: UInt32(kVK_Tab), modifiers: UInt32(optionKey | shiftKey))
     )
 
+    var actions: [ShelfShortcut] {
+        addFinderSelection == nil ? [.toggleShelf] : [.toggleShelf, .addFinderSelection]
+    }
+
     func binding(for action: ShelfShortcut) -> ShortcutBinding {
         switch action {
-        case .addFinderSelection: addFinderSelection
+        case .addFinderSelection: addFinderSelection ?? toggleShelf
         case .toggleShelf: toggleShelf
         }
     }
@@ -129,14 +145,14 @@ struct ShortcutConfiguration: Codable, Equatable {
     }
 
     var validationMessage: String? {
-        if let message = addFinderSelection.validationMessage ?? toggleShelf.validationMessage { return message }
+        if let message = addFinderSelection?.validationMessage ?? toggleShelf.validationMessage { return message }
         return addFinderSelection == toggleShelf ? "Choose a different shortcut for each action." : nil
     }
 }
 
 @MainActor
 final class ShortcutPreferences: ObservableObject {
-    private static let storageKey = "shelfShortcuts"
+    private static let storageKey = "shelfShortcuts.v2"
     private let defaults: UserDefaults
 
     @Published private(set) var values: ShortcutConfiguration
@@ -145,8 +161,10 @@ final class ShortcutPreferences: ObservableObject {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        if let data = defaults.data(forKey: Self.storageKey),
+        let current = defaults.data(forKey: Self.storageKey)
+        if let data = current ?? defaults.data(forKey: "shelfShortcuts"),
            let saved = try? JSONDecoder().decode(ShortcutConfiguration.self, from: data),
+           current != nil || saved != .previousDefaults,
            saved.validationMessage == nil {
             values = saved
         } else {

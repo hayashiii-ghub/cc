@@ -190,6 +190,79 @@ public struct CCRepository: Sendable {
         try remove(ids: [id])
     }
 
+    package struct Removal {
+        fileprivate let token: UUID
+        fileprivate let order: [UUID]
+        fileprivate let records: [CCRecord]
+
+        package var ids: Set<UUID> { Set(records.map(\.id)) }
+    }
+
+    private struct PendingCleanup: Codable {
+        let token: UUID
+        let files: Set<UUID>
+    }
+
+    private var cleanupURL: URL { rootURL.appendingPathComponent(".pending-removal.json") }
+
+    // The CLI must stop seeing removed items immediately. Only the app retains the
+    // metadata for Undo. On a restart the ID-only journal lets us reclaim leftover copies.
+    package func removeForUndo(_ ids: Set<UUID>) throws -> Removal {
+        try transaction {
+            var database = try readDatabase()
+            let records = database.records.filter { ids.contains($0.id) }
+            guard !ids.isEmpty, records.count == ids.count else {
+                throw failure("not_found", "The shelf changed. Select the items again.")
+            }
+            try finishCleanup(keeping: database.records)
+            let receipt = Removal(token: UUID(), order: database.records.map(\.id), records: records)
+            let files = Set(records.filter { $0.relativePath != nil }.map(\.id))
+            let cleanup = PendingCleanup(token: receipt.token, files: files)
+            try JSONEncoder().encode(cleanup).write(to: cleanupURL, options: .atomic)
+            database.records.removeAll { ids.contains($0.id) }
+            try writeDatabase(database)
+            return receipt
+        }
+    }
+
+    package func undoRemoval(_ receipt: Removal) throws {
+        try transaction {
+            guard try pendingCleanup()?.token == receipt.token else {
+                throw failure("expired", "This removal can no longer be undone.")
+            }
+            let current = try readDatabase().records
+            var byID = Dictionary(uniqueKeysWithValues: current.map { ($0.id, $0) })
+            for record in receipt.records {
+                guard byID[record.id] == nil else { throw failure("conflict", "That item is already on the shelf.") }
+                byID[record.id] = record
+            }
+            // Never resurrect items separately removed by an agent or lose later arrivals.
+            let previous = receipt.order.compactMap { byID.removeValue(forKey: $0) }
+            try writeDatabase(Database(records: previous + current.filter { byID[$0.id] != nil }))
+            try? FileManager.default.removeItem(at: cleanupURL)
+        }
+    }
+
+    package func finishRemoval() throws {
+        guard FileManager.default.fileExists(atPath: cleanupURL.path) else { return }
+        try transaction { try finishCleanup(keeping: readDatabase().records) }
+    }
+
+    private func pendingCleanup() throws -> PendingCleanup? {
+        guard let attributes = try attributesIfPresent(cleanupURL) else { return nil }
+        guard attributes[.type] as? FileAttributeType == .typeRegular else {
+            throw failure("invalid_store", "The pending removal file is not a regular file.")
+        }
+        return try JSONDecoder().decode(PendingCleanup.self, from: Data(contentsOf: cleanupURL))
+    }
+
+    private func finishCleanup(keeping records: [CCRecord]) throws {
+        guard let cleanup = try pendingCleanup() else { return }
+        // A crash between writing the journal and the index leaves registered files intact.
+        try removeAssets(cleanup.files.subtracting(records.map(\.id)))
+        try FileManager.default.removeItem(at: cleanupURL)
+    }
+
     public func remove(ids: Set<UUID>) throws {
         guard !ids.isEmpty else { return }
         try transaction {
@@ -440,9 +513,13 @@ public struct CCRepository: Sendable {
 
     private func deleting(records: [CCRecord], commit: () throws -> Void) throws {
         try commit()
+        try removeAssets(Set(records.filter { $0.relativePath != nil }.map(\.id)))
+    }
+
+    private func removeAssets(_ ids: Set<UUID>) throws {
         var failedCleanup = false
-        for record in records where record.relativePath != nil {
-            let directory = assetDirectory(record.id)
+        for id in ids {
+            let directory = assetDirectory(id)
             do {
                 guard try attributesIfPresent(directory) != nil else { continue }
                 try FileManager.default.removeItem(at: directory)

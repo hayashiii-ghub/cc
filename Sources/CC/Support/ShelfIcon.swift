@@ -8,7 +8,7 @@ enum ShelfIcon {
         let badgedImage = NSImage(size: image.size, flipped: false) { rect in
             image.draw(in: rect)
             NSColor.black.setFill()
-            NSBezierPath(ovalIn: NSRect(x: rect.minX + 0.5, y: rect.maxY - 3.5, width: 2.5, height: 2.5)).fill()
+            NSBezierPath(ovalIn: NSRect(x: rect.minX, y: rect.maxY - 5, width: 4, height: 4)).fill()
             return true
         }
         badgedImage.isTemplate = true

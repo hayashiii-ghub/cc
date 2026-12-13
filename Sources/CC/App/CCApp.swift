@@ -43,7 +43,7 @@ final class CCApplication: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let agentTools = AgentToolsStatusController()
     private lazy var settingsPanel = PanelController(
         title: "cc:",
-        size: NSSize(width: 400, height: 476),
+        size: NSSize(width: 400, height: 385),
         onClose: { [unowned self] in updateController.clearResult() }
     ) { [unowned self] close in
         SettingsView(
@@ -56,14 +56,16 @@ final class CCApplication: NSObject, NSApplicationDelegate, NSMenuDelegate {
             onClose: close
         )
     }
-    private lazy var menuBarShelfController = MenuBarShelfController(
-        store: store,
-        onShowSettings: { [weak self] in
-            self?.showSettings()
-        }
-    )
+    private lazy var shelfSession: ShelfSession = {
+        let session = ShelfSession(store: store)
+        session.present = { [weak self] in self?.showShelf() }
+        session.close = { [weak self] in self?.menuBarShelfController.hideShelf() }
+        session.showSettings = { [weak self] in self?.showSettings() }
+        return session
+    }()
+    private lazy var menuBarShelfController = MenuBarShelfController(model: shelfSession)
     private var statusItem: NSStatusItem?
-    private var statusMenu: NSMenu?
+    private var statusMenu: StatusMenu?
     private var unreadItemsObserver: AnyCancellable?
     private var agentToolsObserver: AnyCancellable?
     private var agentToolsMenuItem: NSMenuItem?
@@ -107,6 +109,7 @@ final class CCApplication: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        store.finishRemoval()
         store.startObserving()
 
         configureStatusItem()
@@ -185,6 +188,7 @@ final class CCApplication: NSObject, NSApplicationDelegate, NSMenuDelegate {
         )
 #endif
         menuBarShelfController.hideShelf()
+        shelfSession.commitRemoval()
         shortcutController.stop()
         unreadItemsObserver = nil
         agentToolsObserver = nil
@@ -197,7 +201,10 @@ final class CCApplication: NSObject, NSApplicationDelegate, NSMenuDelegate {
             store.refresh()
             switch link {
             case .shelf: showShelf()
-            case .clipboard: addClipboardText()
+            case .clipboard:
+                // A URL can come from another app. Require an explicit paste inside cc:.
+                showShelf()
+                shelfSession.announce("Press ⌘V to paste")
             case .settings: showSettings()
             case .item(let id):
                 if let item = store.items.first(where: { $0.id == id }) {
@@ -214,9 +221,8 @@ final class CCApplication: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let canManageItems = hasItems && !store.isExporting && !store.isImporting
         copyMenuItem?.isEnabled = canManageItems
         clearMenuItem?.isEnabled = canManageItems
-        menu.items.first { $0.action == #selector(addFiles) }?.isEnabled = !store.isExporting && !store.isImporting
-        let clipboard = NSPasteboard.general.string(forType: .string)
-        addClipboardMenuItem?.isEnabled = !store.isExporting && store.canAddClipboardText(clipboard)
+        menu.items.first { $0.action == #selector(addFiles) }?.isEnabled = !shelfSession.busy
+        addClipboardMenuItem?.isEnabled = !shelfSession.busy
     }
 
     private func configureStatusItem() {
@@ -227,13 +233,21 @@ final class CCApplication: NSObject, NSApplicationDelegate, NSMenuDelegate {
             button.target = self
             button.action = #selector(statusItemButtonPressed(_:))
             button.sendAction(on: [.leftMouseUp, .rightMouseUp])
+            let drop = ShelfDropView(model: shelfSession, frame: button.bounds)
+            drop.autoresizingMask = [.width, .height]
+            drop.showOnEntry = true
+            drop.onClick = { [weak self, weak button] event in
+                guard let button else { return }
+                self?.handleStatusClick(button, event: event)
+            }
+            button.addSubview(drop)
         }
 
         let menu = NSMenu(title: "cc:")
         menu.delegate = self
         menu.autoenablesItems = false
         menu.addItem(NSMenuItem(title: "Add Files", action: #selector(addFiles), keyEquivalent: "o"))
-        let clipboardItem = NSMenuItem(title: "Add Clipboard Text", action: #selector(addClipboardText), keyEquivalent: "")
+        let clipboardItem = NSMenuItem(title: "Paste", action: #selector(pasteToShelf), keyEquivalent: "")
         addClipboardMenuItem = clipboardItem
         menu.addItem(clipboardItem)
         menu.addItem(.separator())
@@ -255,12 +269,12 @@ final class CCApplication: NSObject, NSApplicationDelegate, NSMenuDelegate {
         toolsItem.isHidden = agentTools.report?.menuNotice == nil
         agentToolsMenuItem = toolsItem
         menu.addItem(toolsItem)
-        menu.addItem(NSMenuItem(title: "Settings", action: #selector(showSettings), keyEquivalent: ","))
-        menu.addItem(NSMenuItem(title: "Quit cc:", action: #selector(quit), keyEquivalent: "q"))
         for entry in menu.items where entry.action != nil {
             entry.target = self
         }
-        statusMenu = menu
+        statusMenu = StatusMenu(appName: "cc:", helpURL: SettingsView.helpURL, menu: menu) { [weak self] in
+            self?.showSettings()
+        }
         statusItem = item
     }
 
@@ -309,10 +323,15 @@ final class CCApplication: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func statusItemButtonPressed(_ sender: NSStatusBarButton) {
-        if NSApp.currentEvent?.type == .rightMouseUp {
-            showStatusMenu()
+        handleStatusClick(sender, event: NSApp.currentEvent)
+    }
+
+    private func handleStatusClick(_ sender: NSStatusBarButton, event: NSEvent?) {
+        if StatusMenu.isMenuClick(event) {
+            guard let statusItem else { return }
+            menuBarShelfController.hideShelf()
+            statusMenu?.show(on: statusItem)
         } else {
-            let event = NSApp.currentEvent
             let eventWindow = event?.window
             let eventLocation = event.flatMap { event in
                 eventWindow?.convertPoint(toScreen: event.locationInWindow)
@@ -326,16 +345,13 @@ final class CCApplication: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func addFiles() {
-        DispatchQueue.main.async { [weak self] in
-            guard let self, !self.store.isImporting, self.store.addItemsFromOpenPanel() else { return }
-            self.showShelf()
-        }
+        DispatchQueue.main.async { [weak self] in self?.shelfSession.chooseFiles() }
     }
 
-    @objc private func addClipboardText() {
-        guard store.addClipboardText(NSPasteboard.general.string(forType: .string)) else { return }
+    @objc private func pasteToShelf() {
         DispatchQueue.main.async { [weak self] in
             self?.showShelf()
+            self?.shelfSession.paste()
         }
     }
 
@@ -372,7 +388,7 @@ final class CCApplication: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 finderImportLogger.info("Finder selection was empty")
                 return false
             }
-            store.addFileURLs(urls)
+            guard shelfSession.add(urls.map(ShelfTransfer.Payload.file)) else { return false }
             finderImportLogger.info("Added \(urls.count) Finder selection item(s)")
             return true
         } catch {
@@ -433,7 +449,7 @@ final class CCApplication: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func copyItems() {
         DispatchQueue.main.async { [weak self] in
-            self?.store.copyItemsToChosenFolder()
+            self?.shelfSession.exportAll()
         }
     }
 
@@ -442,6 +458,8 @@ final class CCApplication: NSObject, NSApplicationDelegate, NSMenuDelegate {
             guard let self else { return }
             self.showShelf()
             if self.menuBarShelfController.isShelfVisible {
+                self.shelfSession.commitRemoval()
+                self.shelfSession.clearSelection()
                 self.store.requestRemoval()
             }
         }
@@ -475,6 +493,7 @@ final class CCApplication: NSObject, NSApplicationDelegate, NSMenuDelegate {
         clickLocation: NSPoint? = nil,
         clickScreen: NSScreen? = nil
     ) {
+        guard !shelfSession.isChoosing else { return }
         let location = clickLocation ?? NSEvent.mouseLocation
         guard let screen = targetScreen(location: location, preferredScreen: clickScreen) else { return }
         guard let button = clickedButton ?? statusItem?.button else { return }
@@ -509,15 +528,6 @@ final class CCApplication: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func screenParametersDidChange() {
         menuBarShelfController.handleScreenChanges()
-    }
-
-    private func showStatusMenu() {
-        guard let statusItem, let statusMenu else { return }
-
-        menuBarShelfController.hideShelf()
-        statusItem.menu = statusMenu
-        statusItem.button?.performClick(nil)
-        statusItem.menu = nil
     }
 
     @objc private func menuTrackingDidBegin() {

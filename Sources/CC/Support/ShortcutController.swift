@@ -1,5 +1,10 @@
 import Foundation
 
+enum ShortcutEvent {
+    case pressed(TimeInterval)
+    case released(TimeInterval)
+}
+
 protocol ShortcutRegistration: AnyObject {
     func invalidate()
 }
@@ -9,7 +14,7 @@ protocol ShortcutRegistering {
     func register(
         _ action: ShelfShortcut,
         binding: ShortcutBinding,
-        handler: @escaping () -> Void
+        handler: @escaping (ShortcutEvent) -> Void
     ) -> (any ShortcutRegistration)?
     func isReserved(_ binding: ShortcutBinding) -> Bool
 }
@@ -24,6 +29,8 @@ final class ShortcutController {
     private var isStarted = false
     private var finderIsFrontmost = false
     private var registrationGeneration = 0
+    private var pressStart: TimeInterval?
+    private static let holdThreshold: TimeInterval = 0.35
 
     init(
         preferences: ShortcutPreferences,
@@ -50,10 +57,12 @@ final class ShortcutController {
     }
 
     func updateFinderAvailability(_ isFrontmost: Bool) {
+        if finderIsFrontmost != isFrontmost { pressStart = nil }
         finderIsFrontmost = isFrontmost
-        guard isStarted, preferences.recordingAction == nil else { return }
+        guard isStarted, preferences.recordingAction == nil,
+              let binding = preferences.values.addFinderSelection else { return }
         if isFrontmost, registrations[.addFinderSelection] == nil {
-            if let registration = register(.addFinderSelection, binding: preferences.values.addFinderSelection) {
+            if let registration = register(.addFinderSelection, binding: binding) {
                 registrations[.addFinderSelection] = registration
             } else {
                 preferences.setError("Add Finder Selection is unavailable. Choose another shortcut.")
@@ -95,13 +104,13 @@ final class ShortcutController {
         if let message = candidate.validationMessage {
             return reject(message)
         }
-        for action in ShelfShortcut.allCases where registrar.isReserved(candidate.binding(for: action)) {
+        for action in candidate.actions where registrar.isReserved(candidate.binding(for: action)) {
             return reject("That shortcut is used by macOS. Choose another.")
         }
 
         suspendShortcuts()
         var staged: [ShelfShortcut: any ShortcutRegistration] = [:]
-        for action in ShelfShortcut.allCases {
+        for action in candidate.actions {
             guard let registration = register(action, binding: candidate.binding(for: action)) else {
                 for registration in staged.values { registration.invalidate() }
                 return reject("That shortcut is unavailable. Choose another.")
@@ -133,15 +142,33 @@ final class ShortcutController {
 
     private func register(_ action: ShelfShortcut, binding: ShortcutBinding) -> (any ShortcutRegistration)? {
         let generation = registrationGeneration
-        return registrar.register(action, binding: binding) { [weak self] in
+        return registrar.register(action, binding: binding) { [weak self] event in
             guard let self, self.isStarted, self.preferences.recordingAction == nil,
                   self.registrationGeneration == generation else { return }
-            switch action {
-            case .addFinderSelection:
-                guard self.finderIsFrontmost else { return }
-                self.onAddFinderSelection()
-            case .toggleShelf:
-                self.onToggleShelf()
+            if self.preferences.values.addFinderSelection == nil {
+                self.handlePress(event)
+            } else if case .pressed = event {
+                switch action {
+                case .addFinderSelection:
+                    if self.finderIsFrontmost { self.onAddFinderSelection() }
+                case .toggleShelf:
+                    self.onToggleShelf()
+                }
+            }
+        }
+    }
+
+    private func handlePress(_ event: ShortcutEvent) {
+        switch event {
+        case .pressed(let time):
+            if pressStart == nil { pressStart = time }
+        case .released(let time):
+            guard let start = pressStart else { return }
+            pressStart = nil
+            if time < start + Self.holdThreshold {
+                onToggleShelf()
+            } else if finderIsFrontmost {
+                onAddFinderSelection()
             }
         }
     }
@@ -159,6 +186,7 @@ final class ShortcutController {
     }
 
     private func suspendShortcuts() {
+        pressStart = nil
         registrationGeneration += 1
         for registration in registrations.values { registration.invalidate() }
         registrations.removeAll()

@@ -56,21 +56,27 @@ final class ShelfItemDragWriter: NSObject, NSPasteboardWriting {
 }
 
 struct ShelfItemsDragSource: NSViewRepresentable {
-    let items: [ShelfItem]
-    var isEnabled = true
+    let item: ShelfItem
+    let session: ShelfSession
 
     func makeNSView(context: NSViewRepresentableContext<Self>) -> NSView {
-        ShelfItemsDragSourceView(items: items, isEnabled: isEnabled)
+        let source = ShelfItemsDragSourceView(items: [item], isEnabled: true)
+        source.session = session
+        return source
     }
 
     func updateNSView(_ nsView: NSView, context: NSViewRepresentableContext<Self>) {
         guard let dragSourceView = nsView as? ShelfItemsDragSourceView else { return }
-        dragSourceView.items = items
-        dragSourceView.allowsDragging = isEnabled
+        dragSourceView.items = session.dragItems(for: item)
+        dragSourceView.allowsDragging = !session.busy
+        dragSourceView.row = item
+        dragSourceView.toolTip = ShelfItemAppearance(item: item).help
     }
 }
 
-private final class ShelfItemsDragSourceView: NSImageView, NSDraggingSource {
+final class ShelfItemsDragSourceView: NSImageView, NSDraggingSource {
+    weak var session: ShelfSession?
+    var row: ShelfItem?
     var items: [ShelfItem] {
         didSet { updateState() }
     }
@@ -97,16 +103,49 @@ private final class ShelfItemsDragSourceView: NSImageView, NSDraggingSource {
 
     override func mouseDown(with event: NSEvent) {
         guard isEnabled else { return }
+        if event.modifierFlags.contains(.control) { rightMouseDown(with: event); return }
         mouseDownEvent = event
     }
 
     override func mouseUp(with event: NSEvent) {
-        mouseDownEvent = nil
+        defer { mouseDownEvent = nil }
+        guard let row, let session, let down = mouseDownEvent, !isDraggingItems,
+              bounds.contains(convert(event.locationInWindow, from: nil)) else { return }
+        if down.clickCount == 2 {
+            session.open(row)
+        } else {
+            session.toggle(row.id, range: down.modifierFlags.contains(.shift))
+        }
+    }
+
+    override func rightMouseDown(with event: NSEvent) {
+        guard let row, let session else { return }
+        let multiple = session.dragItems(for: row).count > 1
+        let menu = NSMenu()
+        func append(_ title: String, _ selector: Selector) {
+            menu.addItem(withTitle: title, action: selector, keyEquivalent: "").target = self
+        }
+        if !multiple && row.kind != .text { append("Open", #selector(openItem)) }
+        append(multiple ? "Copy Selected" : "Copy", #selector(copyItems))
+        if !multiple && row.url?.isFileURL == true { append("Show in Finder", #selector(revealItem)) }
+        menu.addItem(.separator())
+        append(multiple ? "Remove Selected" : "Remove", #selector(removeItems))
+        NSMenu.popUpContextMenu(menu, with: event, for: self)
+    }
+
+    @objc private func openItem() { if let row { session?.open(row) } }
+    @objc private func revealItem() { if let row { session?.store.reveal(row) } }
+    @objc private func copyItems() {
+        if let row, let session { session.copy(session.dragItems(for: row)) }
+    }
+    @objc private func removeItems() {
+        if let row, let session { session.remove(Set(session.dragItems(for: row).map(\.id))) }
     }
 
     override func mouseDragged(with event: NSEvent) {
         guard isEnabled, !isDraggingItems, let mouseDownEvent else { return }
-
+        let a = event.locationInWindow, b = mouseDownEvent.locationInWindow
+        guard hypot(a.x - b.x, a.y - b.y) >= 3 else { return }
         isDraggingItems = true
         let location = convert(mouseDownEvent.locationInWindow, from: nil)
         let draggingItems = items.enumerated().map { index, shelfItem in
@@ -128,7 +167,7 @@ private final class ShelfItemsDragSourceView: NSImageView, NSDraggingSource {
             return item
         }
 
-        let session = beginDraggingSession(with: draggingItems, event: mouseDownEvent, source: self)
+        let session = beginDraggingSession(with: draggingItems, event: event, source: self)
         session.draggingFormation = .stack
     }
 
@@ -154,13 +193,6 @@ private final class ShelfItemsDragSourceView: NSImageView, NSDraggingSource {
     private func updateState() {
         isEnabled = allowsDragging && !items.isEmpty
         alphaValue = isEnabled ? 1 : 0.35
-        if items.isEmpty {
-            toolTip = "Add an Item to Drag"
-        } else if !allowsDragging {
-            toolTip = "Wait for the Current Operation"
-        } else {
-            toolTip = "Drag \(items.count) \(items.count == 1 ? "Item" : "Items")"
-        }
         if !isEnabled { mouseDownEvent = nil }
         window?.invalidateCursorRects(for: self)
     }
