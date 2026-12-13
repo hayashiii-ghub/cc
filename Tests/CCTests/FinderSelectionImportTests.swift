@@ -78,14 +78,10 @@ struct FinderSelectionImportTests {
         #expect(!FinderShortcutAvailability.isEnabled(frontmostBundleIdentifier: nil))
     }
 
-    @Test func definesSeparateAddAndToggleShelfShortcuts() {
+    @Test func matchesOnlyTheRegisteredShortcutIdentifier() {
         let addSelection = ShelfShortcut.addFinderSelection
         let toggleShelf = ShelfShortcut.toggleShelf
 
-        #expect(addSelection.keyCode == UInt32(kVK_Tab))
-        #expect(addSelection.modifiers == UInt32(optionKey))
-        #expect(toggleShelf.keyCode == UInt32(kVK_Tab))
-        #expect(toggleShelf.modifiers == UInt32(optionKey | shiftKey))
         #expect(addSelection.identifier.id != toggleShelf.identifier.id)
         #expect(addSelection.matches(addSelection.identifier))
         #expect(!addSelection.matches(toggleShelf.identifier))

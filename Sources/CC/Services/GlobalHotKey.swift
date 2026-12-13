@@ -7,19 +7,11 @@ private let shortcutLogger = Logger(
     category: "Shortcuts"
 )
 
-enum ShelfShortcut: CaseIterable, Hashable {
+enum ShelfShortcut: Hashable {
     case addFinderSelection
     case toggleShelf
 
     private static let signature: OSType = 0x53484450
-
-    var keyCode: UInt32 {
-        ShortcutConfiguration.defaults.binding(for: self).keyCode
-    }
-
-    var modifiers: UInt32 {
-        ShortcutConfiguration.defaults.binding(for: self).modifiers
-    }
 
     var identifier: EventHotKeyID {
         switch self {
@@ -27,15 +19,6 @@ enum ShelfShortcut: CaseIterable, Hashable {
             EventHotKeyID(signature: Self.signature, id: 1)
         case .toggleShelf:
             EventHotKeyID(signature: Self.signature, id: 2)
-        }
-    }
-
-    var logName: String {
-        switch self {
-        case .addFinderSelection:
-            "Option-Tab"
-        case .toggleShelf:
-            "Option-Shift-Tab"
         }
     }
 
@@ -50,17 +33,17 @@ final class GlobalHotKey: ShortcutRegistration {
     private var eventHandlerReference: EventHandlerRef?
     private let shortcut: ShelfShortcut
     private let binding: ShortcutBinding
-    private let action: () -> Void
+    private let action: (ShortcutEvent) -> Void
 
-    init?(shortcut: ShelfShortcut, binding: ShortcutBinding? = nil, action: @escaping () -> Void) {
+    init?(shortcut: ShelfShortcut, binding: ShortcutBinding, action: @escaping (ShortcutEvent) -> Void) {
         self.shortcut = shortcut
-        self.binding = binding ?? ShortcutConfiguration.defaults.binding(for: shortcut)
+        self.binding = binding
         self.action = action
 
-        var eventType = EventTypeSpec(
-            eventClass: OSType(kEventClassKeyboard),
-            eventKind: UInt32(kEventHotKeyPressed)
-        )
+        var eventTypes = [
+            EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed)),
+            EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyReleased))
+        ]
         let context = Unmanaged.passUnretained(self).toOpaque()
         let handlerStatus = InstallEventHandler(
             GetApplicationEventTarget(),
@@ -84,11 +67,12 @@ final class GlobalHotKey: ShortcutRegistration {
                     return OSStatus(eventNotHandledErr)
                 }
 
-                hotKey.performAction()
+                let time = GetEventTime(event)
+                hotKey.performAction(GetEventKind(event) == kEventHotKeyPressed ? .pressed(time) : .released(time))
                 return noErr
             },
-            1,
-            &eventType,
+            eventTypes.count,
+            &eventTypes,
             context,
             &eventHandlerReference
         )
@@ -128,10 +112,12 @@ final class GlobalHotKey: ShortcutRegistration {
         }
     }
 
-    private func performAction() {
-        shortcutLogger.info("\(self.binding.displayString, privacy: .public) received")
-        DispatchQueue.main.async {
-            self.action()
+    private func performAction(_ event: ShortcutEvent) {
+        if case .pressed = event {
+            shortcutLogger.info("\(self.binding.displayString, privacy: .public) received")
+        }
+        DispatchQueue.main.async { [weak self] in
+            self?.action(event)
         }
     }
 }
@@ -140,7 +126,7 @@ struct SystemShortcutRegistrar: ShortcutRegistering {
     func register(
         _ action: ShelfShortcut,
         binding: ShortcutBinding,
-        handler: @escaping () -> Void
+        handler: @escaping (ShortcutEvent) -> Void
     ) -> (any ShortcutRegistration)? {
         GlobalHotKey(shortcut: action, binding: binding, action: handler)
     }

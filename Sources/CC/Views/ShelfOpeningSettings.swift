@@ -8,8 +8,9 @@ struct ShelfOpeningSettings: View {
     @State private var isChoosingApplication = false
 
     var body: some View {
-        SettingsSection("Open with") {
+        VStack(spacing: 0) {
             ForEach(ShelfOpenCategory.allCases) { category in
+                if category != .textAndCode { Divider().padding(.leading, 12) }
                 openingRow(for: category)
             }
         }

@@ -1,5 +1,7 @@
+/*! Instrument Serif © 2022 The Instrument Serif Project Authors and Geist © 2024 The Geist Project Authors.
+    SIL Open Font License 1.1 https://openfontlicense.org/open-font-license-official-text/ */
 @font-face {
-  font-family: "CC Serif";
+  font-family: "Instrument Serif";
   src: url("/cc/instrument-serif-latin.woff2") format("woff2");
   font-style: normal;
   font-weight: 400;
@@ -7,34 +9,30 @@
 }
 
 @font-face {
-  font-family: "CC Sans";
+  font-family: "Geist";
   src: url("/cc/geist-latin.woff2") format("woff2");
   font-style: normal;
   font-weight: 100 900;
   font-display: swap;
 }
 
-@font-face {
-  font-family: "CC Mono";
-  src: url("/cc/jetbrains-mono-latin.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 100 800;
-  font-display: swap;
-}
-
 .page {
-  --bg: #030304;
-  --surface: #08090a;
+  --bg: #090809;
+  --accent: #8dbbfa;
+  --halo: #24498240;
+  --gutter: clamp(40px, 10vw - 54px, 64px);
+  --note-size: 13px;
+  --body-size: 15px;
+  --note-color: #aaa5a3;
   --fg: #f2f0eb;
   --muted: #a3a29e;
-  --dim: #73736f;
   --line: rgba(242, 240, 235, 0.11);
-  --line-faint: rgba(242, 240, 235, 0.065);
+  display: flow-root;
   min-height: 100vh;
   overflow: clip;
   background: var(--bg);
   color: var(--fg);
-  font-family: "CC Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family: "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   font-size: 16px;
   -webkit-font-smoothing: antialiased;
 }
@@ -46,9 +44,8 @@
   color: inherit;
   text-decoration: none;
 }
-.page h1,
-.page h2 {
-  font-family: "CC Serif", "Iowan Old Style", "Apple Garamond", Georgia, serif;
+.page h1 {
+  font-family: "Instrument Serif", "Iowan Old Style", "Apple Garamond", Georgia, serif;
   font-weight: 400;
   letter-spacing: -0.02em;
 }
@@ -72,17 +69,13 @@
   position: relative;
   z-index: 50;
   margin: 28px auto 0;
-  width: calc(100% - 96px);
-  max-width: 1296px;
   min-height: 44px;
-  padding: 0;
   display: flex;
   align-items: center;
   gap: 25px;
-  color: var(--muted);
-  font-size: 14px;
+  color: var(--note-color);
+  font-size: var(--note-size);
 }
-
 .navPill a:not(.brand) {
   min-height: 32px;
   padding: 0 5px;
@@ -120,7 +113,6 @@
   background: transparent;
   color: var(--muted);
   font: inherit;
-  font-size: 12px;
   line-height: 1;
   cursor: pointer;
 }
@@ -131,672 +123,274 @@
 .languageButton:hover {
   color: var(--fg);
 }
-.languageButton:focus-visible {
-  outline: 2px solid #fff;
-  outline-offset: 3px;
-}
-.navPill a:focus-visible,
-.button:focus-visible,
-.faqItem summary:focus-visible {
+.page :is(a, button, select):focus-visible {
   outline: 2px solid #fff;
   outline-offset: 3px;
 }
 
 .brand {
+  font-size: 44px;
   margin-right: auto;
   min-height: 32px;
   padding-right: 4px;
   display: flex;
   align-items: center;
-  gap: 8px;
-  color: var(--fg) !important;
-  font-weight: 500;
-  white-space: nowrap;
+  width: fit-content;
 }
 .brand img {
-  object-fit: contain;
-}
-
-.hero {
-  max-width: 1392px;
-  margin: auto;
-  padding: 70px 48px 0;
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-end;
-  gap: 32px;
-  text-align: left;
-}
-
-.hero h1 {
-  max-width: none;
-  margin: 0;
-  font-size: clamp(32px, 4.2vw, 60px);
-  line-height: 1.35;
-  letter-spacing: 0.01em;
-  text-wrap: balance;
-}
-.heroCopy {
-  min-width: 0;
-}
-.heroDownload {
-  flex: none;
-  text-align: center;
-  padding-bottom: 2px;
-}
-
-.heroLine {
-  display: block;
-}
-.heroPhrase {
-  display: inline-block;
-  max-width: 100%;
-}
-
-.heroSubtitle {
-  max-width: 650px;
-  margin: 18px 0 0;
-  color: #c7c6c0;
-  font-size: 20px;
-  line-height: 1.8;
-}
-
-.heroSubtitle > span {
-  display: block;
-}
-
-.heroActions {
-  margin-top: 32px;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 12px;
-}
-.hero .heroActions {
-  margin-top: 0;
-}
-.button {
-  min-height: 48px;
-  padding: 0 20px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  font-size: 14px;
-  font-weight: 500;
-  transition:
-    transform 180ms ease,
-    color 180ms ease,
-    background 180ms ease;
-}
-.button:hover {
-  transform: translateY(-1px);
-}
-.button:active {
-  transform: scale(0.97);
-}
-.buttonPrimary {
-  border-color: var(--fg);
-  background: var(--fg);
-  color: #090909 !important;
-}
-.buttonPrimary:hover {
-  background: #fff;
-}
-.buttonSecondary {
-  background: rgba(255, 255, 255, 0.018);
-  color: #c9c7c1 !important;
-}
-.buttonSecondary:hover {
-  background: rgba(255, 255, 255, 0.055);
-  color: var(--fg) !important;
-}
-.hero .button {
-  min-height: 50px;
-  padding-inline: 27px;
-  font-size: 15px;
-}
-.heroMeta {
-  margin: 14px 0 0;
-  color: #91918e;
-  font-family: "CC Mono", monospace;
-  font-size: 11px;
-  line-height: 1.6;
-}
-
-.showcaseSection {
-  max-width: 1440px;
-  margin: auto;
-  padding: 50px 24px 35px;
-}
-.showcaseFrame {
-  width: 100%;
-}
-.shelfTypes {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 18px;
-  margin: 30px 0 0;
-  color: var(--muted);
-  font-size: 14px;
-}
-.shelfTypes span {
-  color: var(--dim);
-}
-
-.section {
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: 112px 24px;
-}
-.sectionNarrow {
-  max-width: 720px;
-  margin: 0 auto;
-}
-.eyebrow {
-  margin: 0;
-  color: var(--dim);
-  font-family: "CC Serif", Georgia, serif;
-  font-size: 18px;
-  font-style: italic;
-}
-
-.features {
-  padding-top: 55px;
-  padding-bottom: 64px;
-}
-.featureRow {
-  min-height: 410px;
-  padding: 72px 0;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  align-items: center;
-  gap: 76px;
-  border-top: 1px solid var(--line-faint);
-}
-.featureRow:first-child {
-  border-top-color: transparent;
-}
-.featureRow.flip .featureVisual {
-  order: -1;
-}
-.featureCopy {
-  max-width: 544px;
-}
-.featureCopy h2 {
-  max-width: 20ch;
-  margin: 16px 0 20px;
-  font-size: 46px;
-  line-height: 1.08;
-  letter-spacing: -0.02em;
-}
-.featureCopy > p:not(.eyebrow) {
-  max-width: 470px;
-  margin: 0;
-  color: var(--muted);
-  font-size: 16px;
-  line-height: 1.65;
-}
-.featureCopy p.featureNote {
-  margin-top: 17px;
-  font-size: 13px;
-  color: var(--dim);
-}
-.featureVisual {
-  min-width: 0;
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: 20px;
-  background: var(--surface);
-}
-.privacy {
-  padding-top: 64px;
-  padding-bottom: 64px;
-  text-align: center;
-}
-.privacy h2,
-.installSection h2 {
-  margin: 16px auto 0;
-  font-size: 60px;
-  line-height: 1.05;
-  letter-spacing: -0.02em;
-}
-.privacyMarks {
-  margin: 30px 0 28px;
-  padding: 0;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px 14px;
-  list-style: none;
-}
-.privacyMarks li {
-  min-height: 32px;
-  padding: 6px 12px;
-  display: inline-flex;
-  align-items: center;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.015);
-  color: var(--muted);
-  font-family: "CC Mono", monospace;
-  font-size: 12px;
-}
-.centerCopy {
-  max-width: 650px;
-  margin: 25px auto 0;
-  color: var(--muted);
-  font-size: 16px;
-  line-height: 1.7;
-}
-
-.installSection {
-  padding-top: 112px;
-  padding-bottom: 112px;
-  text-align: center;
-  border-top: 1px solid var(--line-faint);
-}
-.installStep,
-.agentSetup h3 {
-  margin: 32px 0 0;
-  color: var(--fg);
-  font-size: 18px;
-  line-height: 1.5;
-  font-weight: 500;
-}
-.installStep + .centerCopy,
-.agentSetup .centerCopy {
-  margin-top: 12px;
-}
-.agentSetup {
-  margin-top: 36px;
-  padding-top: 32px;
-  border-top: 1px solid var(--line-faint);
-}
-.agentSetup h3 {
-  margin-top: 0;
-}
-.setupDetails {
-  margin-top: 22px;
-  text-align: left;
-  border-top: 1px solid var(--line-faint);
-}
-.setupDetails summary {
-  padding: 17px 0;
-  color: var(--muted);
-  font-size: 14px;
-  cursor: pointer;
-}
-.setupDetails summary:focus-visible {
-  outline: 2px solid var(--fg);
-  outline-offset: 3px;
-}
-.setupDetails .centerCopy {
-  margin: 0 0 18px;
-  font-size: 14px;
-}
-.setupDetails .setupPrompt {
-  margin-top: 0;
-}
-.guideLink {
-  display: inline-block;
-  margin-top: 24px;
-  color: var(--muted) !important;
-  font-size: 13px;
-  text-decoration: underline !important;
-  text-underline-offset: 4px;
-}
-.guideLink:focus-visible {
-  outline: 2px solid var(--fg);
-  outline-offset: 3px;
-}
-.setupPrompt {
-  margin: 24px 0 20px;
-  padding: 20px 22px;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: var(--surface);
-  color: #cbc9c3;
-  text-align: left;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  font: inherit;
-  font-size: 14px;
-  line-height: 1.8;
-}
-.setupPrompt:focus-visible {
-  outline: 2px solid var(--fg);
-  outline-offset: 3px;
-}
-.setupCopyButton {
-  font-family: inherit;
-  cursor: pointer;
-}
-.copyStatus {
-  min-height: 1.7em;
-  margin: 12px 0 0;
-  color: var(--muted);
-  font-size: 13px;
-  line-height: 1.7;
-}
-.installBar {
-  margin-top: 36px;
-  padding: 4px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  border: 1px solid var(--line);
-  border-radius: 20px;
-  background: #050507;
-}
-.installName {
-  min-width: 0;
-  padding: 10px 6px 10px 14px;
-  display: flex;
-  align-items: center;
-  gap: 13px;
-  color: #cbc9c3;
-  font-size: 14px;
-}
-.installName img {
-  flex: 0 0 auto;
-  object-fit: contain;
-}
-.installBar .button {
-  min-width: 150px;
-}
-.installMeta {
-  margin: 18px 0 0;
-  color: var(--dim);
-  font-family: "CC Mono", monospace;
-  font-size: 12px;
-  line-height: 1.8;
-}
-.installNote {
-  max-width: 610px;
-  margin: 16px auto 0;
-  color: var(--dim);
-  font-size: 12px;
-  line-height: 1.9;
-}
-
-.faq {
-  padding-top: 122px;
-}
-.faq h2 {
-  margin: 16px 0 58px;
-  font-size: 56px;
-  line-height: 1.06;
-  letter-spacing: -0.02em;
-}
-.faqItem {
-  border-top: 1px solid var(--line-faint);
-}
-.faqItem:last-child {
-  border-bottom: 1px solid var(--line-faint);
-}
-.faqItem summary {
-  min-height: 70px;
-  padding: 22px 4px;
-  color: var(--fg);
-  cursor: pointer;
-  font-size: 17px;
-  line-height: 1.4;
-}
-.faqItem p {
-  max-width: 640px;
-  margin: 0;
-  padding: 0 4px 24px;
-  color: var(--muted);
-  font-size: 15px;
-  line-height: 1.65;
-}
-
-.finalCta {
-  max-width: 900px;
-  margin: 0 auto;
-  padding: 138px 24px 150px;
-  text-align: center;
-  border-top: 1px solid var(--line-faint);
-}
-.finalCta h2 {
-  margin: 0;
-  font-size: clamp(54px, 7vw, 86px);
-  line-height: 1.02;
-  letter-spacing: -0.02em;
-}
-
-.footer {
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: 42px 24px 52px;
-  display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: center;
-  gap: 24px;
-  border-top: 1px solid var(--line-faint);
-  color: var(--dim);
-  font-size: 13px;
-}
-.footerMeta {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.footerMeta img {
-  object-fit: contain;
-  opacity: 0.85;
-}
-.dot {
-  width: 3px;
-  height: 3px;
-  border-radius: 50%;
-  background: var(--dim);
-}
-.footerLinks {
-  display: flex;
-  gap: 22px;
-  color: var(--muted);
-}
-.footerLinks a:hover {
-  color: var(--fg);
+  height: 1em;
+  width: auto;
 }
 
 .page:lang(ja) {
-  font-family: "CC Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans CJK JP", sans-serif;
+  font-family: "Geist", "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans CJK JP", sans-serif;
 }
-.page:lang(ja) .installMeta {
-  font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans CJK JP", sans-serif;
-}
-.page:lang(ja) .eyebrow {
-  font-family: "CC Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans CJK JP", sans-serif;
-  font-size: 14px;
-  font-style: normal;
-}
-.page:lang(ja) h1,
-.page:lang(ja) h2 {
+.page:lang(ja) h1 {
   font-family: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif CJK JP", serif;
-  font-weight: 400;
-  letter-spacing: 0.015em;
-  word-break: normal;
-  overflow-wrap: break-word;
+}
+.navPill,
+.hero,
+.setup,
+.footer {
+  width: min(calc(100% - 2 * var(--gutter)), 1200px);
+  margin-inline: auto;
+}
+.hero {
+  display: grid;
+  grid-template-columns: 1.03fr 1fr;
+  grid-template-rows: auto auto;
+  align-content: center;
+  align-items: center;
+  gap: 36px 24px;
+  min-height: clamp(500px, 66vh, 680px);
+  padding: 68px 0 76px;
+  position: relative;
+}
+.heroIntro,
+.heroDownload {
+  grid-column: 1;
+  z-index: 1;
+}
+.heroDownload {
+  align-self: start;
+  padding-bottom: 2px;
+}
+.heroIntro {
+  align-self: end;
+  min-width: 0;
+}
+.lead {
+  font-size: clamp(16px, 1.35vw, 19px);
+  line-height: 1.8;
+  color: #c7c2be;
+  margin: 18px 0 0;
+  text-wrap: pretty;
+}
+.hero h1 {
+  text-wrap: balance;
+  min-width: 0;
+  margin: 0;
+  font-size: clamp(68px, 7.8vw, 108px);
+  line-height: 0.99;
+  letter-spacing: -0.023em;
 }
 .page:lang(ja) .hero h1 {
-  font-size: clamp(32px, 4.2vw, 60px);
+  font-size: clamp(44px, 5.22vw, 76px);
   line-height: 1.35;
-  letter-spacing: 0.01em;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  margin-inline-end: -0.08em;
 }
-.page:lang(ja) .featureCopy h2 {
-  max-width: none;
-  font-size: 36px;
-  line-height: 1.45;
+.heroMeta {
+  margin: 12px 0 0;
+  color: var(--note-color);
+  font-size: var(--note-size);
+  line-height: 1.5;
 }
-.page:lang(ja) .privacy h2,
-.page:lang(ja) .installSection h2,
-.page:lang(ja) .faq h2 {
-  font-size: 46px;
-  line-height: 1.45;
+.hero .button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding-inline: 23px 26px;
+  min-height: 50px;
+  border: 1px solid var(--fg);
+  border-radius: 999px;
+  background: var(--fg);
+  color: #090909;
+  font-size: var(--body-size);
+  font-weight: 500;
+  transition:
+    transform 180ms ease,
+    background 180ms ease,
+    border-color 180ms ease;
 }
-.page:lang(ja) .finalCta h2 {
-  font-size: clamp(40px, 5vw, 60px);
-  line-height: 1.45;
+.button svg {
+  width: 18px;
+  height: 18px;
 }
-.page:lang(ja) .featureCopy > p,
-.page:lang(ja) .centerCopy,
-.page:lang(ja) .faqItem p {
-  line-height: 1.85;
+.hero .button:hover {
+  transform: translateY(-1px);
+  background: color-mix(in srgb, var(--accent) 20%, white);
+  border-color: color-mix(in srgb, var(--accent) 20%, white);
 }
-
-@media (max-width: 700px) {
-  .heroActions {
-    margin-top: 27px;
-    gap: 10px;
-  }
-  .page:lang(ja) .featureCopy h2 {
-    font-size: 30px;
-    line-height: 1.5;
-  }
-  .page:lang(ja) .privacy h2,
-  .page:lang(ja) .faq h2 {
-    font-size: 32px;
-    line-height: 1.5;
-  }
-  .page:lang(ja) .finalCta h2 {
-    font-size: clamp(32px, 9.6vw, 36px);
-    line-height: 1.5;
-  }
+.hero .button:active {
+  transform: scale(0.97);
 }
 
-@media (max-width: 950px) {
-  .featureRow {
-    gap: 45px;
-  }
-  .featureCopy h2 {
-    font-size: 41px;
+.setup {
+  padding: clamp(48px, 4.7vw, 64px) 0;
+  border-top: 1px solid var(--line);
+}
+.setup ol {
+  display: grid;
+  grid-template-columns: 1.03fr 1fr;
+  column-gap: 24px;
+  counter-reset: step;
+  margin: 0;
+  padding: 0;
+}
+.setup li {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr);
+  align-items: baseline;
+  justify-items: start;
+  counter-increment: step;
+}
+.setup li::before {
+  content: counter(step, decimal-leading-zero) ".";
+  font-size: var(--note-size);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+}
+.setup li > * {
+  grid-column: 2;
+}
+@media (min-width: 761px) {
+  .setup li {
+    /* Share the heading, description, action and status rows when only one description wraps. */
+    grid-row: span 4;
+    grid-template-rows: subgrid;
   }
 }
-
-@media (max-width: 760px) {
+.setup h2 {
+  font-size: clamp(20px, 1.8vw, 24px);
+  margin: 0;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  line-height: 1.5;
+}
+.setup p {
+  margin: 8px 0 0;
+  max-width: 31em;
+  color: #b5aeac;
+  font-size: var(--body-size);
+  line-height: 1.7;
+  text-wrap: balance;
+}
+.setup a,
+.setup button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0;
+  margin: 8px 0 0;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  color: color-mix(in srgb, var(--accent), white 45%);
+  font: inherit;
+  font-size: var(--body-size);
+  font-weight: 500;
+}
+.setup :is(button, a):hover {
+  color: #fff;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.copyStatus {
+  color: var(--muted);
+  font-size: var(--note-size);
+  display: block;
+}
+.footer .brand {
+  font-size: 24px;
+}
+.footer {
+  display: flex;
+  gap: 22px;
+  align-items: center;
+  padding-block: 30px 42px;
+  border-top: 1px solid var(--line);
+  color: var(--note-color);
+  font-size: var(--note-size);
+  flex-wrap: wrap;
+}
+.footer a:hover {
+  color: var(--fg);
+}
+@media (max-width: 1000px) {
   .hero {
-    display: block;
+    min-height: 490px;
+    gap: 30px 8px;
   }
-  .heroDownload {
-    margin-top: 25px;
-    text-align: left;
-  }
-  .hero .heroActions {
-    justify-content: flex-start;
+  .page:lang(ja) .hero h1 {
+    font-size: 5.25vw;
   }
 }
-
-@media (max-width: 700px) {
-  .button {
-    padding-inline: 18px;
+@media (max-width: 760px) {
+  .page {
+    --gutter: 20px;
   }
-  .shelfTypes {
-    gap: 10px;
-    margin-top: 25px;
-    font-size: 13px;
-  }
-  .section {
-    padding: 77px 24px;
-  }
-  .features {
-    padding-top: 20px;
-    padding-bottom: 30px;
-  }
-  .featureRow {
-    grid-template-columns: 1fr;
-    min-height: 0;
-    padding: 48px 0;
-    gap: 28px;
-  }
-  .featureRow.flip .featureVisual {
-    order: 0;
-  }
-  .featureCopy h2 {
-    max-width: 20ch;
-    font-size: 43px;
-  }
-  .featureCopy > p:not(.eyebrow) {
-    max-width: none;
-  }
-  .privacy {
-    padding-block: 48px 64px;
-  }
-  .privacy h2 {
-    font-size: 48px;
-  }
-  .privacyMarks {
-    gap: 8px;
-    margin-top: 27px;
-  }
-  .privacyMarks li {
-    font-size: 11px;
-    padding: 8px 10px;
-  }
-  .installBar {
-    padding: 12px;
+  .hero {
+    display: flex;
     flex-direction: column;
-    align-items: stretch;
+    align-items: center;
+    gap: 0;
+    min-height: auto;
+    padding: 56px 0 50px;
   }
-  .installName {
-    justify-content: center;
+  .heroIntro,
+  .heroDownload {
+    text-align: center;
+    align-self: center;
   }
-  .installBar .button {
-    width: 100%;
+  .hero h1 {
+    font-size: clamp(48px, 12vw, 76px);
   }
-  .faq {
-    padding-block: 81px 91px;
+  .page:lang(ja) .hero h1 {
+    font-size: clamp(32px, 9.5vw, 50px);
+    margin-inline-end: -0.5em;
   }
-  .faq h2 {
-    margin-bottom: 36px;
-    font-size: 48px;
+  .lead {
+    font-size: clamp(14px, 3.9vw, 17px);
+    margin-top: 12px;
+    text-wrap: balance;
   }
-  .faqItem summary {
-    min-height: 64px;
-    padding: 21px 0;
-    font-size: 16px;
+  .setup {
+    padding-block: 44px;
   }
-  .faqItem p {
-    padding-inline: 0;
+  .setup ol {
+    grid-template-columns: 1fr;
+    row-gap: 28px;
   }
-  .finalCta {
-    padding: 95px 24px 107px;
+  .setup li {
+    grid-template-columns: 32px minmax(0, 1fr);
   }
-  .finalCta h2 {
-    font-size: clamp(47px, 11vw, 64px);
+  .setup p {
+    max-width: 36em;
   }
   .footer {
-    grid-template-columns: 1fr;
-    padding-block: 36px 42px;
-    gap: 22px;
-  }
-  .footerLinks {
-    flex-wrap: wrap;
-    gap: 14px 25px;
+    gap: 16px;
+    padding-block: 24px 32px;
   }
 }
-
 @media (max-width: 600px) {
   .navPill {
-    width: calc(100% - 40px);
-    margin-top: 22px;
     min-height: 40px;
-    padding: 0;
     gap: 16px;
-    font-size: 12px;
-  }
-  .navPill a:not(.brand) {
-    min-height: 32px;
-    padding-inline: 4px;
-  }
-  .navHow {
-    display: none !important;
   }
   .languageSwitch {
     margin-left: 0;
@@ -807,66 +401,12 @@
     min-height: 32px;
     padding-inline: 6px;
   }
-  .hero {
-    padding: 48px 22px 0;
-    text-align: left;
-  }
-  .brand img {
-    width: 52px;
-    height: 36px;
-  }
-  .hero h1,
-  .page:lang(ja) .hero h1 {
-    font-size: clamp(27px, 7.8vw, 41px);
-    line-height: 1.5;
-    letter-spacing: 0;
-  }
-  .heroSubtitle {
-    max-width: 340px;
-    margin-top: 16px;
-    font-size: 14px;
-    line-height: 1.85;
-    text-wrap: balance;
-  }
-  .heroDownload {
-    margin-top: 25px;
-  }
-  .hero .heroActions {
-    margin-top: 0;
-  }
-  .hero .button {
-    min-height: 48px;
-    padding-inline: 23px;
-    font-size: 14px;
-  }
-  .heroMeta {
-    margin-top: 13px;
-    font-size: 10px;
-  }
-  .installMeta,
-  .installNote {
-    font-size: 11px;
-  }
-  .showcaseSection {
-    padding: 35px 20px 30px;
+  .navPill .brand {
+    font-size: 36px;
   }
 }
-
-@media (max-width: 360px) {
-  .navPill {
-    gap: 2px;
-  }
-  .navPill a:not(.brand) {
-    padding-inline: 7px;
-  }
-  .installBar .button {
-    font-size: 13px;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .page * {
-    scroll-behavior: auto !important;
-    transition-duration: 0.01ms !important;
+    transition: none !important;
   }
 }

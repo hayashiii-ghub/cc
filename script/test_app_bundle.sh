@@ -80,6 +80,8 @@ test ! -e "$APP_HELPERS/cc:"
 cmp -s "$TMP_ROOT/$CC_CLI_PRODUCT_NAME" "$APP_HELPERS/cc-shelf"
 test "$("$APP_HELPERS/cc-shelf")" = "test CLI"
 test -x "$APP_RESOURCES/install_agent_tools.sh"
+cmp -s "$ROOT_DIR/Assets/SettingsWordmark.svg" "$APP_RESOURCES/SettingsWordmark.svg"
+cmp -s "$ROOT_DIR/THIRD_PARTY_NOTICES.md" "$APP_RESOURCES/THIRD_PARTY_NOTICES.md"
 cmp -s "$ROOT_DIR/script/install_agent_tools.sh" "$APP_RESOURCES/install_agent_tools.sh"
 cmp -s "$ROOT_DIR/skills/cc-handoff/SKILL.md" "$APP_RESOURCES/skills/cc-handoff/SKILL.md"
 
@@ -186,7 +188,8 @@ mkdir -p "$FAKE_ROOT/script" "$FAKE_ROOT/Assets" "$FAKE_ROOT/skills" "$TMP_ROOT/
 for script in app_bundle.sh sparkle.sh version.sh build_and_run.sh install_agent_tools.sh; do
   cp "$ROOT_DIR/script/$script" "$FAKE_ROOT/script/$script"
 done
-cp "$ROOT_DIR/Assets/MenuBarTemplate.svg" "$FAKE_ROOT/Assets/"
+cp "$ROOT_DIR/Assets/MenuBarTemplate.svg" "$ROOT_DIR/Assets/SettingsWordmark.svg" "$FAKE_ROOT/Assets/"
+cp "$ROOT_DIR/LICENSE" "$ROOT_DIR/THIRD_PARTY_NOTICES.md" "$FAKE_ROOT/"
 ditto "$ROOT_DIR/skills/cc-handoff" "$FAKE_ROOT/skills/cc-handoff"
 cp "$APP_MACOS/cc" "$TMP_ROOT/build-bin/cc"
 cp "$APP_HELPERS/cc-shelf" "$TMP_ROOT/build-bin/cc-shelf"

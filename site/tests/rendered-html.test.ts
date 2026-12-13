@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "vite-plus/test";
 import { siteCopy } from "../src/copy.ts";
@@ -29,13 +29,13 @@ test("renders the standalone cc: site at the root", async () => {
 
   assert.match(html, /<html lang="en">/);
   assert.match(html, /<title>cc:<\/title>/);
-  assert.match(text, /A shared shelf for AI/);
-  assert.match(text, /Share your materials. Receive the results/);
-  assert.match(text, /Give your agent the materials/);
-  assert.match(text, /Bring the results back/);
-  assert.match(text, /Use the materials in cc:/);
-  assert.match(text, /Leave the results in cc:/);
-  assert.match(text, /Originals stay in place/);
+  assert.match(text, /A shelf to share with AI/);
+  assert.match(html, /<h1 id="cc-title">A shelf to share with AI<\/h1>/);
+  assert.doesNotMatch(html, /mac-desktop-scene|desktopBackdrop|heroSubtitle/);
+  assert.match(text, /Share files and notes/);
+  assert.match(text, /Get your AI’s work back on the same shelf/);
+  assert.match(text, /Summary\.md/);
+  assert.match(text, /Codex/);
   assert.match(html, /Light preview/);
   assert.doesNotMatch(html, /<video\b|-poster\.webp/);
   assert.doesNotMatch(html, /aria-label="(?:Pause|Play) /);
@@ -47,16 +47,22 @@ test("renders the standalone cc: site at the root", async () => {
   assert.match(html, /property="og:image:height" content="630"/);
   assert.ok(html.includes(`name="twitter:image" content="${ogURL}"`));
   assert.match(html, /name="twitter:image:alt" content="cc:,[^"]+"/);
-  assert.match(html, /rel="icon" href="\/cc\/cc-favicon\.svg" type="image\/svg\+xml"/);
+  const faviconHash = createHash("sha256")
+    .update(readFileSync(join(distRoot, "cc/cc-favicon.svg")))
+    .digest("hex")
+    .slice(0, 12);
+  assert.ok(
+    html.includes(`rel="icon" href="/cc/cc-favicon.svg?v=${faviconHash}" type="image/svg+xml"`),
+  );
   assert.match(html, /github\.com\/hayashiii-ghub\/cc/);
   assert.match(html, /github\.com\/hayashiii-ghub\/cc\/releases/);
   assert.match(html, /releases\/latest\/download\/cc-macos\.dmg/);
-  assert.match(text, /Open source/);
+  assert.match(html, /github\.com\/hayashiii-ghub\/cc#使い方/);
   assert.match(text, /macOS 26\+ · Apple Silicon &amp; Intel/);
   assert.doesNotMatch(text, /v\d+\.\d+\.\d+ · macOS/);
   assert.match(text, /Not notarized by Apple/);
   assert.doesNotMatch(html, /v1\.1\.4|Chrome Web Store|CodexIsland/);
-  assert.match(text, /Copies stay on your Mac/);
+  assert.doesNotMatch(html, /<details\b/);
   assert.doesNotMatch(text, /On Screen|remain references|in memory|temporary copies are cleared/);
 });
 
@@ -64,14 +70,15 @@ for (const language of ["en", "ja"] as const) {
   test(`renders complete ${language} copy without a framework runtime`, () => {
     const html = renderPage(language);
     const copy = siteCopy[language];
-    assert.ok(html.includes(escapeHtml(copy.installMeta)));
+    assert.ok(html.includes(escapeHtml(copy.heroMeta)));
     assert.ok(html.includes("Antigravity"));
-    assert.ok(html.includes(escapeHtml(copy.flow.readRequest)));
-    assert.ok(html.includes(escapeHtml(copy.flow.returnRequest)));
+    for (const line of copy.heroLead) assert.ok(html.includes(escapeHtml(line)));
+    assert.ok(html.includes(escapeHtml(copy.guideLabel)));
     assert.match(html, new RegExp(`class="page" lang="${language}" data-page`));
     assert.equal((html.match(/<h1\b/g) ?? []).length, 1);
     assert.equal((html.match(/<main\b/g) ?? []).length, 1);
-    for (const phrase of copy.heroTitle.flat()) assert.ok(html.includes(escapeHtml(phrase)));
+    for (const phrase of [copy.heroTitle, copy.agentTitle, copy.agentNote, copy.installTitle])
+      assert.ok(html.includes(escapeHtml(phrase)));
     assert.match(
       html,
       new RegExp(`aria-pressed="true" data-action="language" data-language="${language}"`),
@@ -84,25 +91,37 @@ for (const language of ["en", "ja"] as const) {
     );
   });
 
+  test(`keeps setup and the shelf preview accessible in ${language}`, () => {
+    const html = renderPage(language, { light: true, received: true });
+    const copy = siteCopy[language];
+    assert.match(html, /<h1 [^>]+>[^<]+<\/h1>\s*<p class="lead"/);
+    assert.ok(html.includes(escapeHtml(copy.preview.dark)));
+    assert.match(html, /href="#install"/);
+    assert.ok(html.includes('id="install" class="setup"'));
+    assert.equal((html.match(/<li>/g) ?? []).length, 2);
+    assert.ok(html.includes('data-action="copy-setup"'));
+    assert.match(html, /role="status" data-copy-status/);
+    assert.ok(html.includes(escapeHtml(copy.preview.reply)));
+    assert.ok(html.includes(escapeHtml(copy.preview.contents)));
+    assert.match(html, /class="demoNote" role="status"/);
+  });
   for (const light of [false, true]) {
-    for (const empty of [false, true]) {
-      test(`renders ${language} light=${light} empty=${empty}`, () => {
-        const state: PreviewState = { light, empty };
+    for (const received of [false, true]) {
+      test(`renders the shelf handoff in ${language}, light=${light}, received=${received}`, () => {
+        const state: PreviewState = { light, received };
         const html = renderInteractivePreview(language, state);
         const copy = siteCopy[language].preview;
-        assert.match(html, new RegExp(`data-shelf-state="${empty ? "empty" : "items"}"`));
-        const itemCount = empty ? 0 : copy.sampleItems.length;
-        assert.ok(html.includes(`class="itemCount" aria-live="polite">${itemCount}</span>`));
-        assert.equal((html.match(/class="itemTitle"/g) ?? []).length, empty ? 0 : 3);
+        const [result, brief, note] = copy.sampleItems;
+        for (const material of [brief, note]) assert.ok(html.includes(escapeHtml(material.title)));
+        assert.equal(html.includes(escapeHtml(result.title)), received);
+        assert.ok(html.includes(escapeHtml(received ? copy.reply : copy.request)));
+        assert.ok(html.includes(`class="itemCount">${received ? 3 : 2}</span>`));
+        assert.equal((html.match(/class="itemTitle"/g) ?? []).length, received ? 3 : 2);
         const stageClasses = html.match(/class="(stage[^"]*)"/)?.[1]?.split(" ") ?? [];
         assert.equal(stageClasses.includes("light"), light);
-        assert.doesNotMatch(html, /preview-mode|preview-notch|notchStatus/);
         assert.ok(html.includes('data-action="preview-theme"'));
-        assert.equal(html.includes(escapeHtml(copy.emptyMessage)), empty);
-        assert.match(
-          html,
-          new RegExp(`aria-pressed="true" data-action="preview-content" data-empty="${empty}"`),
-        );
+        assert.ok(html.includes(`aria-pressed="${received}" data-action="preview-receive"`));
+        assert.ok(html.includes(`aria-pressed="${!received}" data-action="preview-give"`));
       });
     }
   }
@@ -111,19 +130,19 @@ for (const language of ["en", "ja"] as const) {
 test("escapes translated text, HTML attributes, and generated asset URLs", () => {
   assert.equal(escapeHtml("&<>\"'"), "&amp;&lt;&gt;&quot;&#x27;");
   const payload = '<img src=x onerror="alert(1)"> & "quoted"';
-  const mutable = siteCopy.en as unknown as { home: string; heroSubtitle: string[] };
-  const previous = { home: mutable.home, heroSubtitle: mutable.heroSubtitle };
+  const mutable = siteCopy.en as unknown as { home: string; heroTitle: string };
+  const previous = { home: mutable.home, heroTitle: mutable.heroTitle };
   try {
     mutable.home = payload;
-    mutable.heroSubtitle = [payload];
+    mutable.heroTitle = payload;
     const html = renderPage("en");
     assert.ok(html.includes(`alt="${escapeHtml(payload)}"`));
-    assert.ok(html.includes(`<span>${escapeHtml(payload)}</span>`));
+    assert.ok(html.includes(`<h1 id="cc-title">${escapeHtml(payload)}</h1>`));
     assert.ok(!html.includes(payload));
     assert.doesNotMatch(html, /<img src=x/);
   } finally {
     mutable.home = previous.home;
-    mutable.heroSubtitle = previous.heroSubtitle;
+    mutable.heroTitle = previous.heroTitle;
   }
   const document = renderDocument("<main></main>", {
     scripts: ['/assets/a"><img>.js'],
@@ -163,4 +182,18 @@ test("build emits hashed browser assets and preserves local image, font, and OGP
     }
   }
   assert.doesNotMatch(html, /_next\/|vinext|data-rsc/);
+});
+
+test("publishes only referenced site assets and required app files", () => {
+  const assets = distRoot;
+  const folder = "cc";
+  const jsAndCSS = readdirSync(`${assets}/assets`)
+    .filter((file) => /\.(?:css|js)$/.test(file))
+    .map((file) => readFileSync(`${assets}/assets/${file}`, "utf8"))
+    .join("\n");
+  const rendered = readFileSync(`${assets}/index.html`, "utf8") + "\n" + jsAndCSS;
+
+  for (const file of readdirSync(`${import.meta.dirname}/../public/${folder}`)) {
+    assert.ok(rendered.includes(file), `Unused font/image: ${file}`);
+  }
 });

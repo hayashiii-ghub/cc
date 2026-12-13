@@ -13,7 +13,9 @@ const renderSite = (): Plugin => {
     },
     transformIndexHtml: {
       order: "pre",
-      async handler(_html, { server }) {
+      async handler(html, { server, filename }) {
+        // media/ にある共有用画像のページは、書いたまま出す。
+        if (filename.includes("/media/")) return html;
         // 開発サーバーでは、ページの変更を再起動なしで反映するため毎回読み込み直す。
         if (!server) return renderSiteDocument(publicDirectory);
         const document = (await server.ssrLoadModule(

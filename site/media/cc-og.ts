@@ -1,4 +1,5 @@
-import { renderDesktopPreview } from "../src/render";
+import { siteCopy } from "../src/copy";
+import { renderShelf } from "../src/render";
 
-const preview = document.querySelector(".og-product");
-if (preview) preview.innerHTML = renderDesktopPreview("en");
+document.querySelector("h1")!.textContent = siteCopy.en.heroTitle;
+document.querySelector(".demo")!.innerHTML = renderShelf("en");

@@ -1,108 +1,28 @@
-import { siteCopy, siteLanguageStorageKey, type SiteLanguage } from "./copy";
+import { siteCopy } from "./copy";
+import { bindLanguage, language } from "./language";
 import { renderInteractivePreview, renderPage, type PreviewState } from "./render";
 import "./styles/global.css";
 import "./styles/cc.css";
-import "./styles/shelf.css";
-import "./styles/workflow.css";
+import "./styles/preview.css";
 
-let language: SiteLanguage = "en";
-let temporaryLanguage: SiteLanguage | undefined;
 let copyRevision = 0;
-let preview: PreviewState = { light: false, empty: false };
+let preview: PreviewState = { light: false, received: true };
 
-function preferredLanguage(): SiteLanguage {
-  if (temporaryLanguage) return temporaryLanguage;
-  try {
-    const stored = localStorage.getItem(siteLanguageStorageKey);
-    if (stored === "en" || stored === "ja") return stored;
-  } catch {
-    // Browser language remains available when storage is blocked.
-  }
-  return (navigator.languages[0] || navigator.language || "en").toLowerCase().startsWith("ja")
-    ? "ja"
-    : "en";
-}
-
-function updateMetadata() {
-  const meta = siteCopy[language].meta;
-  document.documentElement.lang = language;
-  document.title = meta.title;
-  const values = [
-    ['meta[name="description"]', meta.description],
-    ['meta[property="og:title"]', meta.title],
-    ['meta[property="og:description"]', meta.description],
-    ['meta[property="og:image:alt"]', meta.imageAlt],
-    ['meta[name="twitter:title"]', meta.title],
-    ['meta[name="twitter:description"]', meta.description],
-    ['meta[name="twitter:image:alt"]', meta.imageAlt],
-  ] as const;
-  for (const [selector, value] of values) {
-    document.querySelector(selector)?.setAttribute("content", value);
-  }
-}
-
-type FocusTarget =
-  | { kind: "control"; action: string; language?: string; empty?: string }
-  | { kind: "link"; href: string; index: number };
-
-// Keep focus when translated markup is replaced, including keyboard-only use.
-function focusedControl(): FocusTarget | undefined {
-  const active = document.activeElement;
-  if (active instanceof HTMLButtonElement && active.dataset.action) {
-    return {
-      kind: "control",
-      action: active.dataset.action,
-      language: active.dataset.language,
-      empty: active.dataset.empty,
-    };
-  }
-  if (active instanceof HTMLAnchorElement) {
-    const href = active.getAttribute("href") ?? "";
-    const links = Array.from(document.querySelectorAll<HTMLAnchorElement>("[data-page] a"));
-    return {
-      kind: "link",
-      href,
-      index: links.filter((link) => link.getAttribute("href") === href).indexOf(active),
-    };
-  }
-}
-
-function restoreFocus(target: FocusTarget | undefined) {
-  if (!target) return;
-  let element: HTMLElement | undefined | null;
-  if (target.kind === "control") {
-    element = Array.from(document.querySelectorAll<HTMLButtonElement>("button[data-action]")).find(
-      (button) =>
-        button.dataset.action === target.action &&
-        button.dataset.language === target.language &&
-        button.dataset.empty === target.empty,
-    );
-  } else if (target.kind === "link") {
-    element = Array.from(document.querySelectorAll<HTMLAnchorElement>("[data-page] a")).filter(
-      (link) => link.getAttribute("href") === target.href,
-    )[target.index];
-  }
-  element?.focus({ preventScroll: true });
-}
-
-function updateLanguage(next: SiteLanguage) {
-  if (next !== language) {
-    const focus = focusedControl();
-    const page = document.querySelector<HTMLElement>("[data-page]");
-    language = next;
-    copyRevision++;
-    if (page) page.outerHTML = renderPage(language, preview);
-    restoreFocus(focus);
-  }
-  updateMetadata();
-}
+bindLanguage((next) => {
+  copyRevision++;
+  return renderPage(next, preview);
+});
 
 function updatePreview(next: PreviewState) {
-  const focus = focusedControl();
+  const active = document.activeElement;
+  const action = active instanceof HTMLButtonElement ? active.dataset.action : undefined;
   preview = next;
   const element = document.querySelector<HTMLElement>('[data-preview-variant="interactive"]');
   if (element) element.outerHTML = renderInteractivePreview(language, preview);
-  restoreFocus(focus);
+  if (action)
+    document
+      .querySelector<HTMLButtonElement>(`button[data-action="${CSS.escape(action)}"]`)
+      ?.focus({ preventScroll: true });
 }
 
 async function copySetupRequest() {
@@ -127,36 +47,15 @@ document.addEventListener("click", (event) => {
     target instanceof Element ? target.closest<HTMLButtonElement>("button[data-action]") : null;
   if (!button) return;
   switch (button.dataset.action) {
-    case "language": {
-      const next = button.dataset.language;
-      if (next !== "en" && next !== "ja") return;
-      try {
-        localStorage.setItem(siteLanguageStorageKey, next);
-        temporaryLanguage = undefined;
-      } catch {
-        temporaryLanguage = next;
-      }
-      window.dispatchEvent(new Event("cc-language-change"));
-      break;
-    }
     case "preview-theme":
       updatePreview({ ...preview, light: !preview.light });
       break;
-    case "preview-selection":
-      updatePreview({ ...preview, empty: false, selected: true });
-      break;
-    case "preview-content":
-      updatePreview({ ...preview, empty: button.dataset.empty === "true", selected: false });
+    case "preview-give":
+    case "preview-receive":
+      updatePreview({ ...preview, received: button.dataset.action === "preview-receive" });
       break;
     case "copy-setup":
       void copySetupRequest();
       break;
   }
 });
-
-window.addEventListener("cc-language-change", () => updateLanguage(preferredLanguage()));
-window.addEventListener("storage", (event) => {
-  if (event.key === null || event.key === siteLanguageStorageKey)
-    updateLanguage(preferredLanguage());
-});
-updateLanguage(preferredLanguage());

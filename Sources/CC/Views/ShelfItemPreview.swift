@@ -12,9 +12,12 @@ struct ShelfItemPreview: View {
         Group {
             if item.kind == .text || item.kind == .link {
                 Image(systemName: item.kind.systemImage)
-                    .font(.system(size: size * 0.6, weight: .regular))
+                    .font(.system(size: size * 0.46, weight: .medium))
                     .symbolRenderingMode(.monochrome)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(item.kind == .link ? Color.blue : Color.secondary)
+                    .frame(width: size * 0.9, height: size * 0.9)
+                    .background((item.kind == .link ? Color.blue : Color.primary).opacity(item.kind == .link ? 0.12 : 0.07),
+                                in: RoundedRectangle(cornerRadius: size * 0.22, style: .continuous))
             } else {
                 nativePreview
                     .task(id: identity) {
