@@ -1,6 +1,6 @@
 # cc:
 
-User guidance belongs in `README.md`; repository procedures belong here. Keep both minimal; ask before adding other documentation. Retain licenses and the functional `skills/cc-handoff/SKILL.md`. PR descriptions state the change and validation.
+Keep user instructions in `README.md` and repository rules here. Ask before adding other documentation. Retain licenses and the functional `skills/cc-handoff/SKILL.md`. PR descriptions state the change and validation.
 
 ## Agent setup
 
@@ -18,11 +18,14 @@ The `cc-handoff` skill is installed for Codex, Claude Code, and Antigravity (`~/
 
 For shelf handoff/read/open/remove requests, follow [cc-handoff](skills/cc-handoff/SKILL.md). Setup does not start agents or read chats. For a requested app install/update, use `make install-latest` or GitHub Releases; preserve existing data and unrelated installations.
 
-## Development
+## App
 
 - `Sources/CC`, `CCCore`, `CCCLI`: app, storage, CLI; matching tests are in `Tests/`. `Tools/CCDemo` is debug-only. Source builds require Xcode and macOS 26+.
-- `Sources/CC/Shared` (settings panel, shelf glass controls, footer, Sparkle user driver) is mirrored by hand in ato?'s `Sources/UsageRings/Shared`. Keep both copies identical; `make check` compares them when both checkouts sit side by side. Do not add a dependency between the repositories. Update progress renders inside the settings panel, not in Sparkle's standard windows.
+- `Sources/CC/Shared` (settings panel, shelf glass controls, footer, Sparkle user driver) is mirrored by hand in ato?'s `Sources/UsageRings/Shared`. Keep both copies identical to nee.'s `Sources/Nee/Shared`; `make check` compares them when both checkouts sit side by side. Do not add a dependency between the repositories. Update progress renders inside the settings panel, not in Sparkle's standard windows.
 - Preserve product `cc:`, CLI `cc-shelf` (`Contents/Helpers/cc-shelf`, installed at `~/.local/bin/cc-shelf`), identity `work.hayashigoto.cc`, store `~/Library/Application Support/cc`, and scheme `cc:`. Do not use the system `cc` compiler as the CLI or add aliases.
+
+## Development
+
 - `make check` validates app/CLI/installer/packaging scripts; `make run` builds/opens. `swift run cc-shelf --help` inspects CLI options. `swift run cc-demo add-finder-selection` targets the running debug app; releases omit demo triggers.
 - `make install-agent-tools` uses `/Applications/cc.app`; set `CC_INSTALL_APP` for another app and `CC_INSTALL_HOME` for isolated tests.
 - Preserve ignored raw recordings during cleanup.
@@ -40,4 +43,4 @@ For shelf handoff/read/open/remove requests, follow [cc-handoff](skills/cc-hando
 
 `make package` creates `dist/cc-macos.{dmg,zip}` with CLI, installer, skill, and Sparkle; it does not install agent tools. App publication uses the existing tag-triggered GitHub Actions workflow. Keep pre-v0.4.0 Sparkle updates informational because identity/storage migration requires manual installation.
 
-The CF production path serves `https://cc.shigoto.dev` from `cc-site`. Once the approved Cloudflare Builds main trigger is active, main pushes check and publish using the README's commands; other branches do not publish production. Manual deployment remains available. Confirm actual DNS, HTTPS, public assets, and interactions before reporting cutover. Verify app installation and agent-tool updates separately.
+Verify app installation and agent-tool updates separately.
