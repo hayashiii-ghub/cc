@@ -25,8 +25,21 @@ struct CCCLI {
             guard arguments.isEmpty else { throw usage() }
             let items = try repository.list().map { CLIItem(record: $0, path: nil, includesText: false) }
             emit(ItemsEnvelope(ok: true, items: items))
-        case "add":
-            let options = try AddOptions(arguments)
+        case "request":
+            let records = try repository.request(requestID(arguments))
+            let items = try records.map {
+                CLIItem(record: $0, path: try repository.contentURL(for: $0)?.path, includesText: true)
+            }
+            emit(ItemsEnvelope(ok: true, items: items))
+        case "add", "reply":
+            let reply = command == "reply" ? try requestID(Array(arguments.prefix(1))) : nil
+            var options = try AddOptions(reply == nil ? arguments : Array(arguments.dropFirst()), replyingTo: reply)
+            if let id = options.replyTo {
+                _ = try repository.request(id)
+                options.note = CCHandoff(.reply, id: id, label: options.note ?? "").note
+            } else if let note = options.note, CCHandoff.isReserved(note) {
+                throw CCRepositoryError(code: "invalid_note", message: "Use cc-shelf reply REQUEST_UUID to return a result.")
+            }
             let record: CCRecord
             if let path = options.path {
                 record = try repository.addFile(URL(fileURLWithPath: path), source: options.source, note: options.note)
@@ -69,16 +82,30 @@ struct CCCLI {
             emit(RemoveEnvelope(ok: true, id: id))
         case "--help", "help", "-h":
             let help = """
-            cc-shelf — local shelf
+            cc-shelf — local files and messages for cc:
+
+            Work on one request
+              cc-shelf request REQUEST_UUID
+              cc-shelf reply REQUEST_UUID PATH --source NAME [--note TEXT]
+              cc-shelf reply REQUEST_UUID --stdin|--text TEXT --source NAME [--title TEXT] [--note TEXT]
+
+            Use the UUID from the user's request. Read items[0].text for the instruction, then
+            items[1...] in order. Use text for text and links, path for the saved copy of a file.
+            Replies are separate from the inputs. Verify item.handoff.requestId and item.id.
+
+            Individual items
 
             cc-shelf list
-            cc-shelf add PATH [--source NAME] [--note TEXT]
-            cc-shelf add --text TEXT|--stdin [--title TEXT] [--source NAME] [--note TEXT]
+            cc-shelf add PATH [--source NAME] [--note TEXT] [--reply-to UUID]
+            cc-shelf add --text TEXT|--stdin [--title TEXT] [--source NAME] [--note TEXT] [--reply-to UUID]
             cc-shelf get UUID [--text | --output PATH]
             cc-shelf open UUID
             cc-shelf remove UUID
 
-            Open requests cc: to open the saved copy using Open Items settings; stored text is copied to the clipboard.
+            Use add for independent items. The earlier add --reply-to REQUEST_UUID syntax still works.
+            Use get UUID --text for raw text or --output for a new file or folder.
+            JSON goes to stdout on success or stderr on error (nonzero exit). Help and raw text are plain text.
+            Open requests cc: to open the saved copy with the macOS default app. Stored text is copied to the clipboard.
             Open requires the app's standard data directory. Its receipt confirms the request, not the final opening.
             Remove deletes only the selected shelf item and its saved copy. Original files stay unchanged.
 
@@ -111,6 +138,13 @@ struct CCCLI {
         CCRepositoryError(code: "usage", message: "Invalid arguments. Use cc-shelf --help.")
     }
 
+    private static func requestID(_ arguments: [String]) throws -> UUID {
+        guard arguments.count == 1, let id = UUID(uuidString: arguments[0]) else {
+            throw CCRepositoryError(code: "invalid_id", message: "Use the request UUID supplied by the user.")
+        }
+        return id
+    }
+
     private static func itemID(_ arguments: [String]) throws -> UUID {
         guard arguments.count == 1 else { throw usage() }
         guard let id = UUID(uuidString: arguments[0]) else {
@@ -140,8 +174,10 @@ struct CCCLI {
         var title: String?
         var source = "human"
         var note: String?
+        var replyTo: UUID?
 
-        init(_ arguments: [String]) throws {
+        init(_ arguments: [String], replyingTo: UUID?) throws {
+            replyTo = replyingTo
             var index = 0
             var positionalOnly = false
             var seen = Set<String>()
@@ -152,7 +188,7 @@ struct CCCLI {
                 if !positionalOnly, argument.hasPrefix("--") {
                     guard seen.insert(argument).inserted else { throw usage() }
                     if argument == "--stdin" { stdin = true; continue }
-                    guard ["--text", "--title", "--source", "--note"].contains(argument),
+                    guard ["--text", "--title", "--source", "--note", "--reply-to"].contains(argument),
                           index < arguments.count else { throw usage() }
                     let value = arguments[index]
                     index += 1
@@ -161,6 +197,9 @@ struct CCCLI {
                     case "--title": title = value
                     case "--source": source = value
                     case "--note": note = value
+                    case "--reply-to":
+                        guard replyingTo == nil else { throw usage() }
+                        replyTo = try requestID([value])
                     default: break
                     }
                 } else {
@@ -170,6 +209,9 @@ struct CCCLI {
             }
             let inputCount = (path == nil ? 0 : 1) + (text == nil ? 0 : 1) + (stdin ? 1 : 0)
             guard inputCount == 1, path == nil || title == nil else { throw usage() }
+            if replyingTo != nil, !seen.contains("--source") {
+                throw CCRepositoryError(code: "missing_source", message: "Include --source NAME to identify who is replying.")
+            }
         }
     }
 
@@ -206,8 +248,10 @@ struct CCCLI {
         var includesText = false
 
         enum CodingKeys: String, CodingKey {
-            case id, kind, title, text, source, note, createdAt, originalPath, relativePath, path
+            case id, kind, title, text, source, note, createdAt, originalPath, relativePath, path, handoff
         }
+
+        enum HandoffKeys: String, CodingKey { case role, requestId, label }
 
         func encode(to encoder: Encoder) throws {
             var container = encoder.container(keyedBy: CodingKeys.self)
@@ -217,6 +261,12 @@ struct CCCLI {
             if includesText { try container.encodeIfPresent(record.text, forKey: .text) }
             try container.encode(record.source, forKey: .source)
             try container.encodeIfPresent(record.note, forKey: .note)
+            if let handoff = record.handoff {
+                var link = container.nestedContainer(keyedBy: HandoffKeys.self, forKey: .handoff)
+                try link.encode(handoff.role.rawValue, forKey: .role)
+                try link.encode(handoff.id, forKey: .requestId)
+                if !handoff.label.isEmpty { try link.encode(handoff.label, forKey: .label) }
+            }
             try container.encode(record.createdAt, forKey: .createdAt)
             try container.encodeIfPresent(record.originalPath, forKey: .originalPath)
             try container.encodeIfPresent(record.relativePath, forKey: .relativePath)

@@ -68,10 +68,83 @@ public struct CCRepository: Sendable {
         return result
     }
 
+    public func request(_ id: UUID) throws -> [CCRecord] {
+        let records = try list()
+        guard let header = records.first(where: { $0.id == id && $0.handoff?.role == .request }) else {
+            throw failure("not_found", "The request is unavailable. Check its UUID.")
+        }
+        return [header] + records.filter { $0.handoff?.id == id && $0.handoff?.role == .input }
+    }
+
+    public func createRequest(title: String, target: String, instruction: String, inputs: [CCInput]) throws -> UUID {
+        let id = UUID()
+        let text = instruction.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty || !inputs.isEmpty else { throw failure("empty_request", "Add a message or material.") }
+        let header = CCRecord(
+            id: id, kind: .text, title: title.isEmpty ? "依頼" : title,
+            text: text.isEmpty ? "添付した素材を確認してください。" : instruction, source: "human",
+            note: CCHandoff(.request, id: id, label: target).note, createdAt: Date())
+        try validateRecord(header)
+        let staging = CCRepository(rootURL: rootURL.appendingPathComponent(".request-\(id.uuidString)"))
+        try transaction { try ensurePrivateDirectory(staging.rootURL) }
+        defer { try? FileManager.default.removeItem(at: staging.rootURL) }
+        var records = [header]
+        for (index, input) in inputs.enumerated() {
+            let note = CCHandoff(.input, id: id, label: "\(index + 1)").note
+            let item: CCRecord
+            switch input {
+            case .file(let url):
+                item = try staging.addFile(url, note: note)
+            case .link(let url): item = try staging.addLink(url, note: note)
+            case .text(let value): item = try staging.addText(value, note: note)
+            case .image(let data, let ext):
+                guard Self.imageExtensions.contains(ext.lowercased()) else {
+                    throw failure("invalid_input", "Unsupported image format.")
+                }
+                let url = staging.rootURL.appendingPathComponent("Image-\(index + 1).\(ext)")
+                try data.write(to: url, options: .withoutOverwriting)
+                item = try staging.addFile(url, note: note)
+            }
+            records.append(CCRecord(id: item.id, kind: item.kind, title: item.title, text: item.text,
+                                    source: item.source, note: item.note, createdAt: item.createdAt,
+                                    relativePath: item.relativePath))
+        }
+
+        // Publish the entire ordered selection in one index write. An unreadable
+        // attachment must never leave part of a private draft on the shared list.
+        try transaction {
+            var database = try readDatabase()
+            var moved: [URL] = []
+            do {
+                for record in records where record.relativePath != nil {
+                    let destination = assetDirectory(record.id)
+                    try FileManager.default.moveItem(at: staging.assetDirectory(record.id), to: destination)
+                    moved.append(destination)
+                }
+                database.records.append(contentsOf: records)
+                try writeDatabase(database)
+            } catch {
+                for url in moved { try? FileManager.default.removeItem(at: url) }
+                throw error
+            }
+        }
+        return id
+    }
+
+    private func checkReply(_ note: String?, in database: Database) throws {
+        guard let tag = CCHandoff(note: note), tag.role == .reply else { return }
+        guard database.records.contains(where: { $0.id == tag.id && $0.handoff?.role == .request }) else {
+            throw failure("not_found", "Cannot reply to a missing request.")
+        }
+    }
+
     public func addFile(_ url: URL, source: String = "human", note: String? = nil) throws -> CCRecord {
         try validateSource(source)
         guard url.isFileURL else { throw failure("invalid_input", "Add a local file or folder.") }
         let sourceURL = url.standardizedFileURL
+        if (rootURL.resolvingSymlinksInPath().path + "/").hasPrefix(sourceURL.resolvingSymlinksInPath().path + "/") {
+            throw failure("invalid_input", "Cannot include the cc: data folder.")
+        }
         try validateSourceTree(sourceURL)
         let name = sourceURL.lastPathComponent
         guard !name.isEmpty, name != "/", name != ".", name != ".." else {
@@ -104,6 +177,7 @@ public struct CCRepository: Sendable {
 
         return try transaction {
             var database = try readDatabase()
+            try checkReply(note, in: database)
             if let existing = database.records.first(where: { duplicateIDs.contains($0.id) }) {
                 return existing
             }
@@ -148,6 +222,7 @@ public struct CCRepository: Sendable {
 
         return try transaction {
             var database = try readDatabase()
+            try checkReply(note, in: database)
             if let existing = database.records.first(where: {
                 $0.kind == .text && $0.text == text && $0.source == source && $0.note == note
                     && (title == nil || $0.title == resolvedTitle)
@@ -171,6 +246,7 @@ public struct CCRepository: Sendable {
         }
         return try transaction {
             var database = try readDatabase()
+            try checkReply(note, in: database)
             if let existing = database.records.first(where: {
                 $0.kind == .link && $0.text == url.absoluteString && $0.source == source && $0.note == note
             }) {
@@ -213,6 +289,14 @@ public struct CCRepository: Sendable {
             let records = database.records.filter { ids.contains($0.id) }
             guard !ids.isEmpty, records.count == ids.count else {
                 throw failure("not_found", "The shelf changed. Select the items again.")
+            }
+            // A reply may have landed after the UI took its snapshot. Don't orphan it.
+            let requests = Set(records.filter { $0.handoff?.role == .request }.map(\.id))
+            if !requests.isEmpty, database.records.contains(where: { record in
+                guard !ids.contains(record.id), let tag = record.handoff else { return false }
+                return requests.contains(tag.id)
+            }) {
+                throw failure("conflict", "依頼に新しい項目が届きました。一覧を確認してください。")
             }
             try finishCleanup(keeping: database.records)
             let receipt = Removal(token: UUID(), order: database.records.map(\.id), records: records)

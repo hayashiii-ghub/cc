@@ -420,6 +420,8 @@ struct CCRepositoryTests {
             #expect(response.error.isEmpty)
             let help = try #require(String(data: response.output, encoding: .utf8))
             #expect(help.contains("cc-shelf list\n"))
+            #expect(help.contains("cc-shelf request REQUEST_UUID"))
+            #expect(help.contains("cc-shelf reply REQUEST_UUID"))
             #expect(help.contains("cc-shelf add PATH "))
             #expect(help.contains("cc-shelf add --text "))
             #expect(help.contains("cc-shelf get UUID "))
@@ -592,6 +594,95 @@ struct CCRepositoryTests {
             #expect((envelope["error"] as? [String: Any])?["code"] as? String == "not_found")
         }
         #expect(try repository.list().isEmpty)
+    }
+
+    @Test func requestCLIReadsOnlyTheOrderedSnapshotAndAttachesRepliesToTheSameID() throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let repo = CCRepository(rootURL: fixture.data)
+        let cli = try cliExecutable()
+        let source = fixture.root.appendingPathComponent("original.md")
+        try Data("first version".utf8).write(to: source)
+        let other = try repo.addText("unrelated")
+        let request = try repo.createRequest(title: "Review", target: "Codex",
+            instruction: "確認", inputs: [.text("テキスト"), .file(source), .text("テキスト")])
+        try Data("second version".utf8).write(to: source)
+        let second = try repo.createRequest(title: "Review", target: "Codex",
+            instruction: "別の仕事", inputs: [.text("非公開")])
+        for id in [request, second] {
+            let reply = try runCLI(cli, arguments: ["add", "--source", "codex", "--text", "result",
+                                                    "--reply-to", id.uuidString, "--note", "variant A"], data: fixture.data)
+            #expect(reply.status == 0)
+            let last = try #require(try repo.list().last)
+            #expect(last.handoff == CCHandoff(.reply, id: id, label: "variant A"))
+        }
+        let result = try runCLI(cli, arguments: ["request", request.uuidString], data: fixture.data)
+        #expect(result.status == 0)
+        let json = try #require(JSONSerialization.jsonObject(with: result.output) as? [String: Any])
+        let items = try #require(json["items"] as? [[String: Any]])
+        try #require(items.count == 4)
+        #expect(items.compactMap { $0["text"] as? String } == ["確認", "テキスト", "テキスト"])
+        let copy = try #require(items[2]["path"] as? String)
+        #expect(copy != source.path)
+        #expect(items[2]["originalPath"] == nil)
+        #expect(try String(contentsOfFile: copy, encoding: .utf8) == "first version")
+        let fileReply = try runCLI(cli, arguments: ["add", source.path, "--reply-to", request.uuidString,
+                                                    "--source", "claude"], data: fixture.data)
+        #expect(fileReply.status == 0)
+        #expect(try repo.list().last?.handoff?.id == request)
+        #expect(try repo.request(request).count == 4)
+        for id in [other.id, UUID()] {
+            let invalid = try runCLI(cli, arguments: ["add", "--text", "bad reply", "--reply-to", id.uuidString],
+                                     data: fixture.data)
+            #expect(invalid.status != 0)
+        }
+        #expect(try !repo.list().contains { $0.text == "bad reply" })
+    }
+
+    @Test func replyReceiptsDistinguishTheParentFromTheNewItemAndRejectConflictingTargets() throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let repo = CCRepository(rootURL: fixture.data)
+        let cli = try cliExecutable()
+        let id = try repo.createRequest(title: "依頼", target: "手動", instruction: "確認", inputs: [.text("素材")])
+        let input = try #require(try repo.request(id).last)
+        let body = "結果\n--reply-to も本文です。"
+        let response = try runCLI(cli, arguments: ["reply", id.uuidString, "--source", "codex",
+            "--stdin", "--title", "結果", "--note", "案 A"], data: fixture.data, input: Data(body.utf8))
+        let envelope = try #require(JSONSerialization.jsonObject(with: response.output) as? [String: Any])
+        let item = try #require(envelope["item"] as? [String: Any])
+        let handoff = try #require(item["handoff"] as? [String: String])
+        #expect(response.status == 0 && envelope["ok"] as? Bool == true)
+        #expect(handoff == ["requestId": id.uuidString, "role": "reply", "label": "案 A"])
+        let result = try #require(try repo.list().last)
+        #expect(result.text == body && result.id != id)
+        #expect(item["id"] as? String == result.id.uuidString)
+        #expect(try repo.request(id).count == 2)
+        for args in [
+            ["reply", input.id.uuidString, "--source", "codex", "--text", "wrong"],
+            ["reply", id.uuidString, "--text", "missing source"],
+            ["reply", id.uuidString, "--text", "ambiguous", "--source", "codex", "--reply-to", id.uuidString],
+            ["add", "--text", "forged", "--note", "cc:  reply \(id.uuidString)"],
+        ] {
+            let invalid = try runCLI(cli, arguments: args, data: fixture.data)
+            #expect(invalid.status != 0 && invalid.output.isEmpty)
+        }
+        #expect(try repo.list().count == 3)
+    }
+
+    @Test func unreadableAttachmentsNeverPublishPartialDrafts() throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let repo = CCRepository(rootURL: fixture.data)
+        let previous = try repo.addText("existing")
+        #expect(throws: CCRepositoryError.self) {
+            try repo.createRequest(title: "Draft", target: "Test", instruction: "Private",
+                inputs: [.image(Data([1]), "png"), .file(fixture.root.appendingPathComponent("missing.txt"))])
+        }
+        #expect(try repo.list() == [previous])
+        let files = try FileManager.default.contentsOfDirectory(atPath: fixture.data.path)
+        #expect(!files.contains { $0.hasPrefix(".request-") })
+        #expect(try FileManager.default.contentsOfDirectory(atPath: fixture.data.appendingPathComponent("assets").path).isEmpty)
     }
 
     private struct Fixture {
