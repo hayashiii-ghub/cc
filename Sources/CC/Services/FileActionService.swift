@@ -12,11 +12,6 @@ struct FileExportResult: Sendable {
 }
 
 struct FileActionService {
-    func chooseSourceItems() -> [URL] {
-        let panel = makeSourcePanel()
-        return panel.runModal() == .OK ? panel.urls : []
-    }
-
     func makeSourcePanel() -> NSOpenPanel {
         let panel = NSOpenPanel()
         panel.canChooseFiles = true

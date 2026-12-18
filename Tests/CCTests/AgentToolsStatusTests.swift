@@ -140,7 +140,7 @@ struct AgentToolsStatusTests {
             installer: { await actions.install() }, checker: { await actions.check() })
         controller.refresh()
         try await finish(controller)
-        #expect(controller.setupTitle == "Update")
+        #expect(controller.setupTitle == "更新")
         controller.setUp()
         try await finish(controller)
         #expect(controller.report?.isConfigured == true)

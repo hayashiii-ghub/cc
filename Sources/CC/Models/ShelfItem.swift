@@ -8,13 +8,7 @@ struct ClipboardImage: Equatable, Sendable {
     var typeIdentifier: String { UTType(filenameExtension: fileExtension)?.identifier ?? UTType.png.identifier }
 }
 
-enum ShelfItemKind: Sendable {
-    case file
-    case folder
-    case link
-    case text
-    case image
-
+extension CCItemKind {
     var systemImage: String {
         switch self {
         case .file:
@@ -31,32 +25,9 @@ enum ShelfItemKind: Sendable {
     }
 }
 
-enum ShelfItemSecondaryAction: Equatable {
-    case copy
-    case reveal
-
-    var systemImage: String {
-        switch self {
-        case .copy:
-            "doc.on.clipboard"
-        case .reveal:
-            "magnifyingglass"
-        }
-    }
-
-    var help: String {
-        switch self {
-        case .copy:
-            "Copy"
-        case .reveal:
-            "Reveal"
-        }
-    }
-}
-
 struct ShelfItem: Identifiable, Equatable, Sendable {
     var id: UUID
-    var kind: ShelfItemKind
+    var kind: CCItemKind
     var title: String
     var detail: String
     var url: URL?
@@ -72,7 +43,7 @@ struct ShelfItem: Identifiable, Equatable, Sendable {
 
     init(
         id: UUID = UUID(),
-        kind: ShelfItemKind,
+        kind: CCItemKind,
         title: String,
         detail: String,
         url: URL? = nil,
@@ -97,31 +68,44 @@ struct ShelfItem: Identifiable, Equatable, Sendable {
     }
 
     var shelfRowID: UUID { handoff?.id ?? id }
-
-    var secondaryAction: ShelfItemSecondaryAction {
-        switch kind {
-        case .file, .folder, .image:
-            .reveal
-        case .link, .text:
-            .copy
-        }
-    }
 }
 
 extension ShelfItem {
     init(record: CCRecord, url: URL?) {
-        let kind: ShelfItemKind = switch record.kind {
-        case .text: .text
-        case .link: .link
-        case .file: .file
-        case .image: .image
-        case .folder: .folder
-        }
-        let note = record.handoff?.label ?? record.note
-        self.init(id: record.id, kind: kind, title: record.title, detail: note ?? "",
-                  url: kind == .link ? record.text.flatMap(URL.init(string:)) : url,
+        let handoff = record.handoff
+        let note = handoff?.label ?? record.note
+        self.init(id: record.id, kind: record.kind, title: record.title, detail: note ?? "",
+                  url: record.kind == .link ? record.text.flatMap(URL.init(string:)) : url,
                   text: record.text, source: record.source, note: note,
                   createdAt: record.createdAt, isManagedFile: record.relativePath != nil)
-        handoff = record.handoff
+        self.handoff = handoff
+    }
+
+    init(clipboard: ShelfTransfer.Payload) {
+        switch clipboard {
+        case .text(let text):
+            let title = String(text.prefix(512)).firstMeaningfulLine(limit: 100)
+            self.init(kind: .text, title: title.isEmpty ? "Text" : title, detail: "", text: text)
+        case .link(let url):
+            self.init(kind: .link, title: url.host ?? url.absoluteString, detail: "", url: url)
+        case .file(let url):
+            let isImage = UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) == true
+            let kind: CCItemKind = url.hasDirectoryPath ? .folder : (isImage ? .image : .file)
+            self.init(kind: kind, title: url.lastPathComponent, detail: "", url: url)
+        case .picture(let data, let ext):
+            let image = ClipboardImage(data: data, fileExtension: ext)
+            self.init(kind: .image, title: "\(ext.uppercased()) Image", detail: "",
+                      clipboardImage: image)
+        }
+    }
+
+    var clipboardSize: Int {
+        clipboardImage?.data.count ?? text?.utf8.count ?? url?.absoluteString.utf8.count ?? 0
+    }
+
+    var clipboardPayload: ShelfTransfer.Payload? {
+        if let image = clipboardImage { return .picture(image.data, image.fileExtension) }
+        if let url { return url.isFileURL ? .file(url) : .link(url) }
+        return text.map(ShelfTransfer.Payload.text)
     }
 }

@@ -16,10 +16,6 @@ enum ShelfIcon {
         return badgedImage
     }
 
-    static func vectorTemplateImage() -> NSImage {
-        loadTemplateImage(pointSize: 16)
-    }
-
     private static func loadTemplateImage(pointSize: CGFloat) -> NSImage {
         guard
             let url = Bundle.main.url(forResource: "MenuBarTemplate", withExtension: "svg"),

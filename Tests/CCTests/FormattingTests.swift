@@ -7,11 +7,7 @@ struct FormattingTests {
         #expect(input.sanitizedFileName(defaultName: "Item") == "Item")
     }
 
-    @Test func choosesTheSecondaryActionFromTheItemKind() {
-        let link = ShelfItem(kind: .link, title: "Example", detail: "https://example.com")
-        let file = ShelfItem(kind: .file, title: "notes.txt", detail: "/tmp")
-
-        #expect(link.secondaryAction == .copy)
-        #expect(file.secondaryAction == .reveal)
+    @Test func sanitizesSeparatorsInAnExportName() {
+        #expect("Draft:1/2".sanitizedFileName(defaultName: "Text") == "Draft 1 2")
     }
 }

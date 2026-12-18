@@ -251,11 +251,6 @@ final class ShelfStore: ObservableObject {
         catch { present(error) }
     }
 
-    func removeItem(_ id: UUID) {
-        guard pendingRemoval == nil, !isImporting, !isExporting, storageError == nil else { return }
-        mutate { try repository.remove(id) }
-    }
-
     func requestRemoval(selectedIDs: Set<UUID>? = nil) {
         guard !isImporting, !isExporting, storageError == nil else { return }
         let currentIDs = Set(items.map(\.id))

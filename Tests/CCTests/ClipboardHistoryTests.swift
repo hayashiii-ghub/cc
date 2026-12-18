@@ -118,6 +118,32 @@ struct ClipboardHistoryTests {
         }
     }
 
+    @Test func copyingTheSameImageKeepsItsSearchableText() throws {
+        try exercise { model, board in
+            let history = model.history
+            history.start(board)
+            let bytes = Data([1, 2, 3])
+            let id = try #require(history.insert(.picture(bytes, "png")))
+            history.index("Lake", for: id)
+            board.clearContents()
+            try #require(board.setData(bytes, forType: .png))
+            history.poll()
+            #expect(history.items.map(\.id) == [id])
+            #expect(history.items.first?.recognizedText == "Lake")
+        }
+    }
+
+    @Test func undoCannotRestoreTextFromAClearedImageIndex() throws {
+        let history = fixture.makeStore().history
+        let id = try #require(history.insert(.picture(Data([1]), "png")))
+        history.index("Lake", for: id)
+        history.remove([id])
+        history.clearIndex()
+        history.undoRemoval()
+        #expect(history.items.map(\.id) == [id])
+        #expect(history.items.first?.recognizedText == nil)
+    }
+
     @Test func historyHasStableIdentitiesAndEnforcesBothLimits() throws {
         try exercise { model, board in
             let history = model.history

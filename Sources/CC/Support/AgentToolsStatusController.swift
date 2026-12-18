@@ -211,7 +211,7 @@ final class AgentToolsStatusController: ObservableObject {
 
     var isWorking: Bool { isChecking || isInstalling }
     var canSetUp: Bool { !isWorking && report?.canSetUp == true }
-    var setupTitle: String { report?.status == .outdated ? "Update" : "Set Up" }
+    var setupTitle: String { report?.status == .outdated ? "更新" : "セットアップ" }
 
     var message: String {
         if isInstalling { return "Configuring AI tools…" }

@@ -44,6 +44,7 @@ final class HandoffComposer: ObservableObject {
     @Published var editingTemplates = false
     @Published var error: String?
     private(set) var templateError: String?
+    var hasUnsavedDrafts: Bool { !saved.isEmpty || (draft.ready == nil && draft.canPrepare) }
 
     init(repository: CCRepository) {
         self.repository = repository
@@ -92,6 +93,8 @@ final class HandoffComposer: ObservableObject {
         draft = HandoffDraft(items: [])
         destination = nil
         picking = false
+        choosingDestination = false
+        editingTemplates = false
         error = nil
     }
 

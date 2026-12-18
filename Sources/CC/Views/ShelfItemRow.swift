@@ -17,10 +17,7 @@ struct ShelfItemRow: View {
     }
 
     private var heading: String {
-        if let ref = item.handoff?.id, let header = model.store.items.first(where: { $0.id == ref }) {
-            return header.title
-        }
-        return item.displayTitle
+        model.results.header(for: item)?.title ?? item.displayTitle
     }
 
     var body: some View {

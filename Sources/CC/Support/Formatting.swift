@@ -34,10 +34,6 @@ extension String {
 }
 
 extension URL {
-    var isDirectory: Bool {
-        (try? resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
-    }
-
     func availableChildURL(named requestedName: String) -> URL {
         let fileManager = FileManager.default
         let safeName = requestedName.sanitizedFileName(defaultName: "Item")

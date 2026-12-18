@@ -1,6 +1,5 @@
 import AppKit
 import Combine
-import UniformTypeIdentifiers
 
 @MainActor
 final class ClipboardHistory: ObservableObject {
@@ -94,7 +93,9 @@ final class ClipboardHistory: ObservableObject {
             }
             guard item.clipboardSize <= byteLimit else { continue }
             if let index = next.firstIndex(where: { $0.clipboardPayload == payload }) {
-                item.id = next.remove(at: index).id
+                let previous = next.remove(at: index)
+                item.id = previous.id
+                item.recognizedText = previous.recognizedText
             }
             next.append(item)
             var bytes = next.reduce(0) { $0 + $1.clipboardSize }
@@ -126,9 +127,13 @@ final class ClipboardHistory: ObservableObject {
     }
 
     func clearIndex() {
-        for index in items.indices where items[index].recognizedText != nil {
-            items[index].recognizedText = nil
+        func cleared(_ item: ShelfItem) -> ShelfItem {
+            var copy = item
+            copy.recognizedText = nil
+            return copy
         }
+        if items.contains(where: { $0.recognizedText != nil }) { items = items.map(cleared) }
+        beforeRemoval = beforeRemoval?.map(cleared)
     }
 
     private static func shouldSkip(_ item: NSPasteboardItem) -> Bool {
@@ -166,35 +171,5 @@ final class ClipboardHistory: ObservableObject {
         removalTask = nil
         beforeRemoval = nil
         if !removed.isEmpty { removed = [] }
-    }
-}
-
-extension ShelfItem {
-    init(clipboard: ShelfTransfer.Payload) {
-        switch clipboard {
-        case .text(let text):
-            let title = String(text.prefix(512)).firstMeaningfulLine(limit: 100)
-            self.init(kind: .text, title: title.isEmpty ? "Text" : title, detail: "", text: text)
-        case .link(let url):
-            self.init(kind: .link, title: url.host ?? url.absoluteString, detail: "", url: url)
-        case .file(let url):
-            let isImage = UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) == true
-            let kind: ShelfItemKind = url.hasDirectoryPath ? .folder : (isImage ? .image : .file)
-            self.init(kind: kind, title: url.lastPathComponent, detail: "", url: url)
-        case .picture(let data, let ext):
-            let image = ClipboardImage(data: data, fileExtension: ext)
-            self.init(kind: .image, title: "\(ext.uppercased()) Image", detail: "",
-                      clipboardImage: image)
-        }
-    }
-
-    fileprivate var clipboardSize: Int {
-        clipboardImage?.data.count ?? text?.utf8.count ?? url?.absoluteString.utf8.count ?? 0
-    }
-
-    var clipboardPayload: ShelfTransfer.Payload? {
-        if let image = clipboardImage { return .picture(image.data, image.fileExtension) }
-        if let url { return url.isFileURL ? .file(url) : .link(url) }
-        return text.map(ShelfTransfer.Payload.text)
     }
 }

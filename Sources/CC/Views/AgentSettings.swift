@@ -33,9 +33,9 @@ struct AgentSettings: View {
                         Button("Finderで表示") {
                             NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
                         }.buttonStyle(ClipLinkButton())
-                    } else if tools.report?.canSetUp == true {
-                        Button(tools.report?.status == .outdated ? "更新" : "セットアップ", action: tools.setUp)
-                            .buttonStyle(ClipPrimaryButton()).disabled(!tools.canSetUp)
+                    } else if tools.canSetUp {
+                        Button(tools.setupTitle, action: tools.setUp)
+                            .buttonStyle(ClipPrimaryButton())
                     }
                     Button(action: tools.refresh) {
                         Image(systemName: "arrow.clockwise").font(ShelfType.toolbar).shelfIcon("連携状況を再確認")

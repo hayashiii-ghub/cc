@@ -8,6 +8,71 @@ import Testing
 struct ShelfSessionTests {
     private let fixture = ShelfStoreTestFixture()
 
+    @Test func incomingReplyPreservesSelectionOrderAndFocus() throws {
+        let repo = fixture.repository
+        let id = try repo.createRequest(title: "確認", target: "手動", instruction: "確認", inputs: [.text("素材")])
+        let note = try repo.addText("メモ")
+        let model = ShelfSession(store: fixture.makeStore())
+        model.toggle(note.id)
+        model.toggle(id)
+        let reply = try repo.addText("返信", source: "codex", note: CCHandoff(.reply, id: id).note)
+        model.store.refresh()
+        #expect(model.order == [note.id, reply.id])
+        #expect(model.selected == Set(model.order))
+        #expect(model.focused?.id == reply.id)
+        #expect(model.targets.map(\.text) == ["メモ", "返信"])
+        model.search.query = "メモ"
+        #expect(model.order == [note.id])
+    }
+
+    @Test func editorDoesNotSwitchToANewReplyOrAnotherSearchResult() throws {
+        let repo = fixture.repository
+        let id = try repo.createRequest(title: "下書き", target: "手動", instruction: "確認", inputs: [.text("原稿")])
+        _ = try repo.addText("別のメモ")
+        let model = ShelfSession(store: fixture.makeStore())
+        model.toggle(id)
+        let original = try #require(model.preview)
+        model.edit(original)
+        let reply = try repo.addText("新しい返信", source: "codex", note: CCHandoff(.reply, id: id).note)
+        model.store.refresh()
+        #expect(model.preview == original)
+        model.search.query = "別のメモ"
+        #expect(model.preview == original)
+        model.dismissDetail()
+        #expect(model.preview?.text == "別のメモ")
+        model.endSearch()
+        #expect(model.preview?.id == reply.id)
+    }
+
+    @Test func filteringRepliesDoesNotCopyAPreviouslyDisplayedVariant() throws {
+        let repo = fixture.repository
+        let id = try repo.createRequest(title: "確認", target: "手動", instruction: "確認", inputs: [.text("素材")])
+        let reply = try repo.addText("最新案", source: "codex", note: CCHandoff(.reply, id: id).note)
+        let model = ShelfSession(store: fixture.makeStore())
+        model.moveVariant(by: -1)
+        #expect(model.preview?.text == "素材")
+        model.search.query = "最新案"
+        #expect(model.targets.map(\.id) == [reply.id])
+    }
+
+    @Test func matchingOnlyTheInstructionDoesNotCopyAnUnrelatedAttachment() throws {
+        let repo = fixture.repository
+        let id = try repo.createRequest(title: "資料", target: "手動", instruction: "要約して",
+                                        inputs: [.text("長い文章")])
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let model = ShelfSession(store: fixture.makeStore(), clipboard: { board })
+        #expect(model.preview?.text == "長い文章")
+        model.search.query = "要約"
+        #expect(model.targets.map(\.id) == [id])
+        model.copy(model.targets)
+        #expect(board.string(forType: .string) == "要約して")
+        model.moveVariant(by: 1)
+        #expect(model.preview?.text == "長い文章")
+        model.moveVariant(by: -1)
+        #expect(model.preview?.text == "要約して")
+    }
+
     @Test func lateRepliesPreventPartialRequestRemoval() throws {
         let repo = fixture.repository
         let id = try repo.createRequest(title: "確認", target: "手動", instruction: "確認", inputs: [.text("原稿")])

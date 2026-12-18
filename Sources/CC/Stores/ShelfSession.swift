@@ -1,5 +1,4 @@
 import AppKit
-import Carbon.HIToolbox
 import Combine
 import CCCore
 
@@ -9,16 +8,19 @@ final class ShelfSession: ObservableObject {
     enum KeySection: Int, CaseIterable { case navigation, items, handoff, tools }
     @Published private(set) var keySection = KeySection.navigation
     enum Detail: Equatable { case preview, edit, convert, compose, templates, shortcuts }
+    private var editingItem: ShelfItem?
     @Published var detail = Detail.preview {
         willSet {
             if newValue == .shortcuts { keySection = .navigation }
             if newValue == .edit || newValue == .convert {
+                // Changing the SwiftUI editor's item ID would discard unsaved edits on refresh.
+                editingItem = focused.map(material(for:))
                 if selected.isEmpty, let current = focused {
                     let variant = activeVariant
                     toggle(current.id)
                     activeVariant = variant
                 }
-            }
+            } else { editingItem = nil }
         }
     }
     @Published var colorOutput: (source: UUID, item: ShelfItem)?
@@ -27,40 +29,42 @@ final class ShelfSession: ObservableObject {
     @Published private(set) var settingsPage: SettingsPage?
     private var resumeSearch = false
     var showsSettings: Bool { settingsPage != nil }
-    @Published private(set) var order: [UUID] = []
+    @Published private(set) var order: [UUID] = [] {
+        didSet { selected = Set(order) }
+    }
+    private(set) var selected = Set<UUID>()
     let library: ClipboardLibrary
     let composer: HandoffComposer
     let directPaste = DirectPaste()
     lazy var colorSampler = NSColorSampler()
     @Published var activeVariant: UUID?
+    private(set) var results = ShelfResults()
     var group: [ShelfItem] {
-        guard tab == .shelf, let id = focused?.handoff?.id else { return [] }
-        return store.items.filter { $0.handoff?.id == id }
+        focused.map(results.group(for:)) ?? []
     }
-    var variants: [ShelfItem] { group.filter { $0.handoff?.role != .request } }
+    var variants: [ShelfItem] {
+        if search != ShelfSearch(), focused?.handoff?.role == .request { return group }
+        return group.filter { $0.handoff?.role != .request }
+    }
 
     func moveVariant(by offset: Int) {
+        guard selected.count < 2, let current = preview else { return }
         let choices = variants
-        guard selected.count < 2, let index = choices.firstIndex(where: { $0.id == preview?.id }),
+        guard let index = choices.firstIndex(where: { $0.id == current.id }),
               choices.indices.contains(index + offset) else { return }
-        activeVariant = choices[index + offset].id
+        let next = choices[index + offset]
+        activeVariant = next.handoff?.role == .request ? nil : next.id
     }
     var focused: ShelfItem? {
         if let cursor, selected.isEmpty || selected.contains(cursor) {
-            return visible.first { $0.id == cursor }
+            return results.row(cursor)
         }
-        return selection.first ?? visible.first
+        return order.first.flatMap(results.row) ?? visible.first
     }
-    // Keep the request ID for selection and removal, but use the displayed material for export.
     func material(for row: ShelfItem) -> ShelfItem {
-        guard tab == .shelf, let tag = row.handoff else { return row }
-        if let activeVariant, let variant = store.items.first(where: {
-            $0.id == activeVariant && $0.handoff?.id == tag.id && $0.handoff?.role != .request
-        }) { return variant }
-        guard tag.role == .request else { return row }
-        return store.items.first { $0.handoff?.id == tag.id && $0.handoff?.role == .input } ?? row
+        results.material(for: row, variant: activeVariant)
     }
-    var preview: ShelfItem? { focused.map(material(for:)) }
+    var preview: ShelfItem? { editingItem ?? focused.map(material(for:)) }
     var editingImage: Bool { detail == .edit && preview?.kind == .image }
     var targets: [ShelfItem] {
         if selected.count > 1 { return selection.map(material(for:)) }
@@ -111,7 +115,6 @@ final class ShelfSession: ObservableObject {
     @Published var isTargeted = false
     @Published private(set) var draggedItems: [ShelfItem] = []
     @Published private(set) var notice: String?
-    @Published private(set) var selected = Set<UUID>()
     @Published private var receipt: (removal: CCRepository.Removal, rowIDs: Set<UUID>)?
     private var removedFiles = Set<URL>()
     private var unpinOrigin: Tab?
@@ -141,11 +144,12 @@ final class ShelfSession: ObservableObject {
     @Published var search = ShelfSearch() {
         didSet {
             guard oldValue != search else { return }
+            activeVariant = nil
             updateResults(items)
             revealID = visible.first?.id
         }
     }
-    private(set) var visible: [ShelfItem] = []
+    var visible: [ShelfItem] { results.rows }
 
     init(store: ShelfStore, clipboard: @escaping () -> NSPasteboard = { .general }) {
         self.store = store
@@ -259,19 +263,15 @@ final class ShelfSession: ObservableObject {
     }
 
     private func updateResults(_ items: [ShelfItem]) {
-        let matches = search.results(in: items)
-        if tab == .shelf {
-            var groups = Set<UUID>()
-            visible = matches.filter { groups.insert($0.shelfRowID).inserted }.map { match in
-                guard match.handoff?.role == .input, search == ShelfSearch() else { return match }
-                return items.first { $0.id == match.handoff?.id } ?? match
-            }
-        } else { visible = matches }
-        let ids = Set(visible.map(\.id))
-        selected.formIntersection(ids)
-        order.removeAll { !selected.contains($0) }
-        if let anchor, !ids.contains(anchor) { self.anchor = nil }
-        if let cursor, !ids.contains(cursor) { self.cursor = nil }
+        let previous = results
+        results = ShelfResults(items, search: search, groupingRequests: tab == .shelf)
+        // A reply replaces the representative item without replacing the request row.
+        func updatedID(_ id: UUID) -> UUID? {
+            previous.row(id).flatMap(results.currentID(for:))
+        }
+        order = order.compactMap(updatedID)
+        anchor = anchor.flatMap(updatedID)
+        cursor = cursor.flatMap(updatedID)
     }
 
     func startSearch() {
@@ -287,9 +287,7 @@ final class ShelfSession: ObservableObject {
     }
 
     var selection: [ShelfItem] {
-        guard !order.isEmpty else { return [] }
-        let byID = Dictionary(uniqueKeysWithValues: visible.map { ($0.id, $0) })
-        return order.compactMap { byID[$0] }
+        order.compactMap(results.row)
     }
     var busy: Bool {
         showsSettings || library.saving || composer.saving || store.isImporting || store.isExporting
@@ -310,7 +308,6 @@ final class ShelfSession: ObservableObject {
         order = []
         multiple = false
         activeVariant = nil
-        selected.removeAll()
         anchor = nil
         cursor = nil
     }
@@ -325,10 +322,9 @@ final class ShelfSession: ObservableObject {
         if range, anchor == nil { anchor = visible.first?.id }
         if range, let anchor, let a = ids.firstIndex(of: anchor), let b = ids.firstIndex(of: id) {
             order = Array(ids[min(a, b)...max(a, b)])
-            selected = Set(order)
         } else {
-            if selected.insert(id).inserted { order.append(id) }
-            else { selected.remove(id); order.removeAll { $0 == id } }
+            if selected.contains(id) { order.removeAll { $0 == id } }
+            else { order.append(id) }
             anchor = id
         }
     }
@@ -337,7 +333,6 @@ final class ShelfSession: ObservableObject {
         announce(nil)
         searchFocused = false
         order = visible.map(\.id)
-        selected = Set(order)
         anchor = visible.first?.id
         cursor = anchor
     }
@@ -672,171 +667,7 @@ final class ShelfSession: ObservableObject {
         announce(nil)
     }
 
-    func handle(_ event: NSEvent, editingSearch: Bool = false, editingText: Bool = false) -> Bool {
-        let key = Int(event.keyCode)
-        let flags = event.modifierFlags.intersection([.command, .option, .shift, .control])
-        if let settingsPage {
-            if key == kVK_Escape {
-                if !event.isARepeat { backInSettings() }
-                return true
-            }
-            if flags == .command && key == kVK_ANSI_W {
-                dismissSettings()
-                return true
-            }
-            if flags.isEmpty, key == kVK_UpArrow || key == kVK_DownArrow {
-                let pages = SettingsPage.allCases
-                if let index = pages.firstIndex(of: settingsPage) {
-                    let next = index + (key == kVK_UpArrow ? -1 : 1)
-                    if pages.indices.contains(next) { showSettings(pages[next]) }
-                }
-                return true
-            }
-            return flags == .command && key == kVK_ANSI_Comma
-        }
-        if showsOptions {
-            if key == kVK_Escape { showsOptions = false; return true }
-            return false
-        }
-        if pendingRemoval != nil {
-            if key == kVK_Escape || key == kVK_Return { cancelRemoval() }
-            return true
-        }
-        if flags == .command, key == kVK_ANSI_Comma {
-            showSettings()
-            return true
-        }
-        if composer.saving { return true }
-        if detail == .compose {
-            if key == kVK_Escape, composer.choosingDestination || composer.picking {
-                composer.choosingDestination = false
-                composer.picking = false
-                return true
-            }
-            if flags == [.command, .shift], key == kVK_ANSI_A,
-               !composer.choosingDestination, composer.draft.ready == nil {
-                if !event.isARepeat { composer.picking.toggle() }
-                return true
-            }
-            if flags == .command, key == kVK_ANSI_S {
-                if !event.isARepeat { saveRequest() }
-                return true
-            }
-            if flags == [.command, .shift], key == kVK_ANSI_C, let id = composer.draft.ready {
-                if !event.isARepeat { copyRequest(id) }
-                return true
-            }
-        }
-        if editingText && key != kVK_Escape { return false }
-        if editingImage { return false }
-        if key == kVK_Escape {
-            if detail != .preview { dismissDetail() }
-            else if !selected.isEmpty {
-                clearSelection()
-                announce(nil)
-            } else if showsSearch || search != ShelfSearch() {
-                endSearch()
-            } else {
-                close()
-            }
-            return true
-        }
-        if isEditing && !composer.picking { return false }
-        if detail == .shortcuts, !editingSearch {
-            if flags.isEmpty, key == kVK_UpArrow || key == kVK_DownArrow {
-                let step = key == kVK_UpArrow ? -1 : 1
-                if let next = KeySection(rawValue: keySection.rawValue + step) { keySection = next }
-                return true
-            }
-        }
-        if !composer.picking, flags == [.command, .control], key == kVK_ANSI_S || key == kVK_ANSI_C {
-            if !event.isARepeat {
-                if key == kVK_ANSI_S { captureText() } else { sampleColor() }
-            }
-            return true
-        }
-        if flags == .command, key == kVK_ANSI_F {
-            startSearch()
-            return true
-        }
-        if flags == .command, let index = [kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_4].firstIndex(of: key) {
-            if !event.isARepeat { selectTab(Tab.allCases[index]) }
-            return true
-        }
-        if key == kVK_Tab, flags == .control || flags == [.control, .shift],
-           let index = Tab.allCases.firstIndex(of: tab) {
-            let count = Tab.allCases.count
-            selectTab(Tab.allCases[(index + (flags.contains(.shift) ? -1 : 1) + count) % count])
-            return true
-        }
-        if editingSearch && !(flags == .command && key == kVK_ANSI_W) {
-            if flags.isEmpty && (key == kVK_DownArrow || key == kVK_Return) {
-                clearSelection()
-                moveSelection(by: 1)
-                return true
-            }
-            return false
-        }
-        if flags.isEmpty, key == kVK_Space {
-            if !event.isARepeat { expanded.toggle() }
-            return true
-        }
-        if flags.isEmpty || flags == .shift {
-            let stride = showsIcons ? ShelfLayout.iconColumns : 1
-            let step: Int? = switch key {
-            case kVK_UpArrow: -stride
-            case kVK_DownArrow: stride
-            case kVK_LeftArrow where showsIcons: -1
-            case kVK_RightArrow where showsIcons: 1
-            default: nil
-            }
-            if let step {
-                moveSelection(by: step, extending: flags == .shift)
-                return true
-            }
-        }
-        let enter = key == kVK_Return || key == kVK_ANSI_KeypadEnter
-        if flags.isEmpty, enter, let item = preview {
-            if !event.isARepeat {
-                if composer.picking { composer.toggle(item) }
-                else { activate(targets) }
-            }
-            return true
-        }
-        if composer.picking {
-            if flags == .command, enter, !event.isARepeat { composer.picking = false }
-            return true
-        }
-        if flags.isEmpty || flags == .command, key == kVK_Delete || key == kVK_ForwardDelete {
-            if !event.isARepeat { deleteFromList() }
-            return true
-        }
-        if flags == .option, key == kVK_LeftArrow || key == kVK_RightArrow, !variants.isEmpty {
-            moveVariant(by: key == kVK_LeftArrow ? -1 : 1)
-            return true
-        }
-        if flags == [.command, .shift], key == kVK_ANSI_C, selected.count < 2, let id = focused?.handoff?.id {
-            if !event.isARepeat { copyRequest(id) }
-            return true
-        }
-        guard flags == .command else { return false }
-        if event.isARepeat { return true }
-        switch key {
-        case kVK_ANSI_N: handoff([])
-        case kVK_Return, kVK_ANSI_KeypadEnter: handoff(targets)
-        case kVK_ANSI_Slash: detail = detail == .shortcuts ? .preview : .shortcuts
-        case kVK_ANSI_V where tab == .shelf: paste()
-        case kVK_ANSI_A: selectAll()
-        case kVK_ANSI_C: copy(targets)
-        case kVK_ANSI_P: pin(targets)
-        case kVK_ANSI_E:
-            if targets.count == 1, let item = preview { edit(item) }
-        case kVK_ANSI_O where tab == .shelf: chooseFiles()
-        case kVK_ANSI_Z: undoRemoval()
-        case kVK_ANSI_W: close()
-        case kVK_ANSI_Q: return false
-        default: return false
-        }
-        return true
+    func moveKeySection(by offset: Int) {
+        if let next = KeySection(rawValue: keySection.rawValue + offset) { keySection = next }
     }
 }

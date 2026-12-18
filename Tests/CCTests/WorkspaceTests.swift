@@ -408,8 +408,19 @@ struct WorkspaceTests {
         #expect(model.composer.draft.items.compactMap(\.text) == ["One", "Two"])
         #expect(try fixture.repository.list().isEmpty)
         model.dismissDetail()
+        #expect(model.composer.hasUnsavedDrafts)
+        model.handoff([])
+        model.dismissDetail()
+        #expect(model.composer.hasUnsavedDrafts)
+        model.requestClearHistory()
+        model.cancelRemoval()
+        #expect(model.composer.hasUnsavedDrafts)
+        model.handoff(model.targets)
+        #expect(model.composer.draft.items.compactMap(\.text) == ["One", "Two"])
+        model.dismissDetail()
         model.requestClearHistory()
         model.confirmRemoval()
+        #expect(!model.composer.hasUnsavedDrafts)
         #expect(model.history.items.isEmpty && model.composer.draft.items.isEmpty)
     }
 
@@ -758,6 +769,10 @@ struct WorkspaceTests {
         model.selectTab(.shelf)
         model.click(try #require(model.visible.first))
         try await render("compare")
+        model.search.query = "表紙案を2つ作って"
+        try #require(model.preview?.handoff?.role == .request)
+        try await render("instruction")
+        model.endSearch()
         model.remove()
         try await render("remove-request")
         model.undoRemoval()
@@ -795,8 +810,14 @@ struct WorkspaceTests {
         model.selectTab(.history)
         model.expanded = true
         try await render("dark")
-        model.selectTab(.pins)
         model.expanded = false
+        model.handoff([])
+        model.composer.draft.text = "残したい下書き"
+        model.dismissDetail()
+        model.requestClearHistory()
+        try await render("clear-history")
+        model.cancelRemoval()
+        model.selectTab(.pins)
         try await render("empty")
 
         func component(_ view: some View, name: String, size: CGSize) async throws {

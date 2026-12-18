@@ -41,7 +41,12 @@ struct ActionBar: View {
     var body: some View {
         HStack(spacing: 8) {
             if let request = model.pendingRemoval {
-                Text(model.tab == .history ? "履歴を\(request.ids.count)件消去？" : "cc: を全件消去？")
+                if model.tab == .history {
+                    let drafts = model.composer.hasUnsavedDrafts ? "と下書き" : ""
+                    Text("履歴\(request.ids.count)件\(drafts)を消去？").lineLimit(2)
+                } else {
+                    Text("cc: を全件消去？")
+                }
                 Spacer(minLength: 0)
                 Button("取消", action: model.cancelRemoval)
                 Button("消去", role: .destructive, action: model.confirmRemoval)

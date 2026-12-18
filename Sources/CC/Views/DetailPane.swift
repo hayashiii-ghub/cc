@@ -116,7 +116,7 @@ private struct ItemDetail: View {
     @State private var showingInput = false
     private var color: ClipColor? { adjusted ?? item.clipColor }
     private var output: ShelfItem { model.targets.first ?? item }
-    private var request: ShelfItem? { model.group.first { $0.handoff?.role == .request } }
+    private var request: ShelfItem? { model.results.header(for: item) }
     private var options: [ShelfItem] { model.variants }
 
     var body: some View {
@@ -200,17 +200,22 @@ private struct ItemDetail: View {
     }
 
     private var variants: some View {
-        ScrollViewReader { reader in
+        let items = options
+        let firstReply = items.firstIndex { $0.handoff?.role == .reply } ?? items.count
+        return ScrollViewReader { reader in
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 4) {
-                    ForEach(options) { variant in
-                        let input = variant.handoff?.role == .input
-                        let replies = options.filter { $0.handoff?.role == .reply }
-                        let n = (replies.firstIndex { $0.id == variant.id } ?? 0) + 1
+                    ForEach(Array(items.enumerated()), id: \.element.id) { index, variant in
+                        let label: String = switch variant.handoff?.role {
+                        case .request: "依頼文"
+                        case .input: "元の素材 \(variant.note ?? "")"
+                        case .reply: "案 \(index - firstReply + 1)"
+                        case nil: variant.title
+                        }
                         Button {
                             model.activeVariant = variant.id
                         } label: {
-                            Text(input ? "元の素材 \(variant.note ?? "")" : "案 \(n)")
+                            Text(verbatim: label)
                                 .font(ShelfType.note.weight(.semibold)).padding(.horizontal, 11).frame(height: 26)
                                 .background(item.id == variant.id ? Color.ccAccent.opacity(0.17) : Color.primary.opacity(0.05), in: Capsule())
                         }.buttonStyle(.plain).foregroundStyle(item.id == variant.id ? Color.ccAccent : .primary)

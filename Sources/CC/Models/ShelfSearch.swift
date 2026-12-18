@@ -10,7 +10,7 @@ struct ShelfSearch: Equatable {
         case files = "Files"
         case colors = "Colors"
 
-        func includes(_ kind: ShelfItemKind) -> Bool {
+        func includes(_ kind: CCItemKind) -> Bool {
             switch self {
             case .all: true
             case .text: kind == .text
