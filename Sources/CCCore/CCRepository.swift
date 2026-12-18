@@ -147,7 +147,8 @@ public struct CCRepository: Sendable {
         }
         try validateSourceTree(sourceURL)
         let name = sourceURL.lastPathComponent
-        guard !name.isEmpty, name != "/", name != ".", name != ".." else {
+        guard !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              name != "/", name != ".", name != ".." else {
             throw failure("invalid_input", "The file or folder needs a name.")
         }
 
@@ -191,8 +192,7 @@ public struct CCRepository: Sendable {
                 originalPath: sourceURL.path,
                 relativePath: "assets/\(id.uuidString)/\(name)"
             )
-            database.records.append(record)
-            try writeDatabase(database)
+            try append(record, to: &database)
             committed = true
             return record
         }
@@ -233,8 +233,7 @@ public struct CCRepository: Sendable {
                 id: UUID(), kind: .text, title: resolvedTitle, text: text,
                 source: source, note: note, createdAt: Date()
             )
-            database.records.append(record)
-            try writeDatabase(database)
+            try append(record, to: &database)
             return record
         }
     }
@@ -256,8 +255,7 @@ public struct CCRepository: Sendable {
                 id: UUID(), kind: .link, title: url.host(percentEncoded: false) ?? url.absoluteString,
                 text: url.absoluteString, source: source, note: note, createdAt: Date()
             )
-            database.records.append(record)
-            try writeDatabase(database)
+            try append(record, to: &database)
             return record
         }
     }
@@ -577,6 +575,12 @@ public struct CCRepository: Sendable {
             permissions = 0o600 | (original & 0o100)
         }
         try FileManager.default.setAttributes([.posixPermissions: permissions], ofItemAtPath: url.path)
+    }
+
+    private func append(_ record: CCRecord, to database: inout Database) throws {
+        try validateRecord(record)
+        database.records.append(record)
+        try writeDatabase(database)
     }
 
     private func writeDatabase(_ database: Database) throws {

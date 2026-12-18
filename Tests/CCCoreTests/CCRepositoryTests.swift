@@ -7,6 +7,20 @@ import Testing
 private func testFlock(_ descriptor: Int32, _ operation: Int32) -> Int32
 
 struct CCRepositoryTests {
+    @Test func blankFileNamesCannotMakeExistingRecordsUnreadable() throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let repository = CCRepository(rootURL: fixture.data)
+        let previous = try repository.addText("keep")
+        let file = fixture.root.appendingPathComponent("  ")
+        try Data("original".utf8).write(to: file)
+        #expect(throws: CCRepositoryError.self) { try repository.addFile(file) }
+        #expect(try repository.list() == [previous])
+        #expect(try Data(contentsOf: file) == Data("original".utf8))
+        let assets = fixture.data.appendingPathComponent("assets")
+        #expect(try FileManager.default.contentsOfDirectory(atPath: assets.path).isEmpty)
+    }
+
     @Test func shelfSnapshotSkipsBusyStoreAndRecovers() throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
