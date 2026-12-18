@@ -15,12 +15,13 @@ check:
 	@for script in $(SHELL_SCRIPTS); do \
 		bash -n "$$script" || exit 1; \
 	done
-	@# The settings panel sources are mirrored by hand in ato?. Neither repository depends on the
-	@# other, so this only compares the copies when an ato? checkout sits beside this one.
-	@if [ -d ../ato/Sources/UsageRings/Shared ] && ! diff -r Sources/CC/Shared ../ato/Sources/UsageRings/Shared; then \
-		echo "Sources/CC/Shared differs from ato?'s Sources/UsageRings/Shared. Apply the change to both." >&2; \
-		exit 1; \
-	fi
+	@# Shared sources are mirrored by hand. A standalone checkout must still build.
+	@for shared in ../ato/Sources/UsageRings/Shared ../nee/Sources/Nee/Shared; do \
+		if [ -d "$$shared" ] && ! diff -r Sources/CC/Shared "$$shared"; then \
+			echo "Sources/CC/Shared differs from $$shared. Apply the change to every copy." >&2; \
+			exit 1; \
+		fi; \
+	done
 
 run:
 	./script/build_and_run.sh
