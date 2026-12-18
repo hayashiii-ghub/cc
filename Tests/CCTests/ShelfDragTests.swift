@@ -8,6 +8,50 @@ import UniformTypeIdentifiers
 struct ShelfDragTests {
     private let shelfFixture = ShelfStoreTestFixture()
 
+    @Test func dragKeepsStartingOrderAndAddsOnlyMissingItemsToAnUnsentDraft() throws {
+        let model = ShelfSession(store: shelfFixture.makeStore())
+        for text in ["A", "B", "C"] { model.showHistory(.text(text)) }
+        model.selectAll()
+        model.reorder(0, by: 1)
+        let order = model.selection
+        model.beginItemDrag(model.dragItems(for: order[1]))
+        model.clearSelection()
+        #expect(model.showsDropTargets && model.acceptItemDrop(.draft))
+        #expect(model.detail == .compose && model.composer.draft.items == order)
+        model.composer.draft.text = "未保存"
+        model.composer.toggle(order[1])
+        model.beginItemDrag(order)
+        #expect(model.acceptItemDrop(.draft))
+        #expect(model.composer.draft.items == [order[0], order[2], order[1]])
+        #expect(model.composer.draft.text == "未保存" && model.composer.draft.ready == nil)
+        #expect(model.draggedItems.isEmpty && !model.acceptItemDrop(.pin))
+        #expect(try shelfFixture.repository.list().isEmpty)
+    }
+
+    @Test func cancellingOrEditingDoesNotReplaceContentAndPinDropsNeverUnpin() async throws {
+        let model = ShelfSession(store: shelfFixture.makeStore())
+        model.showHistory(.text("A"))
+        let items = model.targets
+        model.beginItemDrag(items)
+        model.endItemDrag()
+        #expect(!model.showsDropTargets && !model.acceptItemDrop(.draft))
+        model.detail = .edit
+        model.beginItemDrag(items)
+        #expect(!model.acceptItemDrop(.draft) && model.detail == .edit)
+        model.endItemDrag()
+        model.dismissDetail()
+        for _ in 0..<2 {
+            model.announce(nil)
+            model.beginItemDrag(items)
+            try #require(model.acceptItemDrop(.pin))
+            for _ in 0..<100 {
+                if model.notice != nil { break }
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            #expect(model.library.pinned.count == 1 && model.library.pin(for: items[0]) != nil)
+        }
+    }
+
     @Test func droppingShelfItemBackOntoShelfIsRejectedWithoutChangingItems() {
         let store = shelfFixture.makeStore()
         ["First", "Second", "Third"].forEach { _ = store.addClipboardText($0) }

@@ -30,17 +30,23 @@ struct ShelfRemovalRequest {
 final class ShelfStore: ObservableObject {
     static let acceptedTypeIdentifiers = ShelfItemImporter.acceptedTypeIdentifiers
 
-    @Published var showsIcons = UserDefaults.standard.bool(forKey: "shelfShowsIcons") {
-        didSet { UserDefaults.standard.set(showsIcons, forKey: "shelfShowsIcons") }
+    private let defaults: UserDefaults
+    let history: ClipboardHistory
+    @Published var showsIcons: Bool {
+        didSet { defaults.set(showsIcons, forKey: "shelfShowsIcons") }
+    }
+    @Published var staysOpen: Bool {
+        didSet { defaults.set(staysOpen, forKey: "shelfStaysOpen") }
     }
     @Published private(set) var items: [ShelfItem] = []
-    @Published private(set) var unreadItemIDs: Set<UUID> = []
+    @Published private(set) var unreadRowIDs: Set<UUID> = []
+    var unreadItemIDs: Set<UUID> { Set(items.map(\.id)).subtracting(seenItemIDs) }
     @Published private(set) var pendingRemoval: ShelfRemovalRequest?
     @Published private(set) var storageError: String?
     @Published private(set) var isExporting = false
     @Published private(set) var isImporting = false
 
-    private let repository: CCRepository
+    let repository: CCRepository
     private let fileRegistration: ShelfFileRegistration
     private var pendingImports = 0
     private var refreshTimer: Timer?
@@ -55,12 +61,17 @@ final class ShelfStore: ObservableObject {
 
     init(
         repository: CCRepository = CCRepository(),
+        defaults: UserDefaults = .standard,
         inbox: ShelfInbox? = nil,
         itemOpener: ShelfItemOpener? = nil,
         receiptSound: ShelfReceiptSound? = nil,
         errorPresenter: @escaping @MainActor (Error) -> Void = ShelfStore.showAlert
     ) {
         self.repository = repository
+        self.defaults = defaults
+        history = ClipboardHistory(defaults: defaults)
+        showsIcons = defaults.bool(forKey: "shelfShowsIcons")
+        staysOpen = defaults.bool(forKey: "shelfStaysOpen")
         self.itemOpener = itemOpener ?? ShelfItemOpener()
         self.receiptSound = receiptSound ?? ShelfReceiptSound()
         fileRegistration = ShelfFileRegistration(repository: repository)
@@ -100,24 +111,11 @@ final class ShelfStore: ObservableObject {
     private func refresh(waitForLock: Bool) {
         do {
             let (records, contentURLs) = try repository.shelfSnapshot(waitForLock: waitForLock)
-            let updatedItems = records.map { record in
-                ShelfItem(
-                    id: record.id,
-                    kind: shelfKind(record.kind),
-                    title: record.title,
-                    detail: record.note ?? "",
-                    url: record.kind == .link ? record.text.flatMap(URL.init(string:))
-                        : contentURLs[record.id],
-                    text: record.text,
-                    source: record.source,
-                    note: record.note,
-                    createdAt: record.createdAt,
-                    isManagedFile: record.relativePath != nil
-                )
-            }
+            let updatedItems = records.map { ShelfItem(record: $0, url: contentURLs[$0.id]) }
             receiptSound.observe(records)
             if items != updatedItems {
                 items = updatedItems
+                updateUnreadRows()
                 if let request = pendingRemoval {
                     let currentIDs = Set(items.map(\.id))
                     if !request.ids.isSubset(of: currentIDs) || (request.clearsShelf && currentIDs != request.ids) {
@@ -125,8 +123,6 @@ final class ShelfStore: ObservableObject {
                     }
                 }
             }
-            let unread = Set(items.map(\.id)).subtracting(seenItemIDs)
-            if unreadItemIDs != unread { unreadItemIDs = unread }
             if storageError != nil { storageError = nil }
         } catch let error as CCRepositoryError where error.code == "store_busy" {
             // Keep the displayed snapshot until the next observation.
@@ -137,8 +133,14 @@ final class ShelfStore: ObservableObject {
     }
 
     func markSeen() {
-        guard !unreadItemIDs.isEmpty else { return }
+        guard !unreadRowIDs.isEmpty else { return }
         rememberSeen(unreadItemIDs)
+    }
+
+    private func updateUnreadRows() {
+        // A later reply must light up a previously read request, so persist individual IDs.
+        let rows = Set(items.lazy.filter { !self.seenItemIDs.contains($0.id) }.map(\.shelfRowID))
+        if unreadRowIDs != rows { unreadRowIDs = rows }
     }
 
     private var seenItemsURL: URL {
@@ -148,23 +150,13 @@ final class ShelfStore: ObservableObject {
     private func rememberSeen(_ ids: Set<UUID>) {
         seenItemIDs.formUnion(ids)
         seenItemIDs.formIntersection(Set(items.map(\.id)))
-        unreadItemIDs.subtract(ids)
+        updateUnreadRows()
         do {
             let data = try JSONEncoder().encode(seenItemIDs)
             try data.write(to: seenItemsURL, options: [.atomic])
             try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: seenItemsURL.path)
         } catch {
             storageError = error.localizedDescription
-        }
-    }
-
-    private func shelfKind(_ kind: CCItemKind) -> ShelfItemKind {
-        switch kind {
-        case .file: .file
-        case .folder: .folder
-        case .image: .image
-        case .link: .link
-        case .text: .text
         }
     }
 
@@ -318,7 +310,6 @@ final class ShelfStore: ObservableObject {
         }
     }
 
-    var openingPreferences: ShelfOpenPreferences { itemOpener.preferences }
     var soundPreferences: ShelfSoundPreferences { receiptSound.preferences }
 
     func reveal(_ item: ShelfItem) {

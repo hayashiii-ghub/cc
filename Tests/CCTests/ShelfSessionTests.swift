@@ -1,4 +1,5 @@
 import AppKit
+import CCCore
 import Testing
 
 @testable import CC
@@ -6,6 +7,21 @@ import Testing
 @MainActor
 struct ShelfSessionTests {
     private let fixture = ShelfStoreTestFixture()
+
+    @Test func lateRepliesPreventPartialRequestRemoval() throws {
+        let repo = fixture.repository
+        let id = try repo.createRequest(title: "確認", target: "手動", instruction: "確認", inputs: [.text("原稿")])
+        let snapshot = try repo.request(id)
+        let store = fixture.makeStore { error in
+            #expect((error as? CCRepositoryError)?.code == "conflict")
+        }
+        let model = ShelfSession(store: store)
+        let late = try repo.addText("追加の返信", source: "codex", note: CCHandoff(.reply, id: id).note)
+        model.deleteFromList()
+        #expect(store.errorCount == 1 && model.selected.isEmpty && !model.showsUndo)
+        #expect(model.preview?.id == late.id)
+        #expect(try repo.list() == snapshot + [late])
+    }
 
     @Test func removalIsImmediateAndUndoPreservesConcurrentChanges() throws {
         let repo = fixture.repository
@@ -55,18 +71,44 @@ struct ShelfSessionTests {
         #expect(try repo.get(record.id) == record)
     }
 
-    @Test func oneRowAndFixedTopEdge() {
-        let top = NSRect(x: 200, y: 630, width: 360, height: 52)
-        #expect(ShelfLayout.size(itemCount: 0) == top.size)
-        for count in [1, 2, 5, 10, 1000] {
-            for grid in [true, false] {
-                let size = ShelfLayout.size(itemCount: count, showsIcons: grid, footer: true)
-                let new = ShelfLayout.resizedFrame(top, size: size)
-                #expect(new.maxY == top.maxY)
-                #expect(new.minX == top.minX)
-                #expect(new.height <= 420)
-            }
+    @Test func listSizeStaysFixedAcrossRowsTabsEditsFiltersAndSettings() throws {
+        let suite = "cc.layout.test.\(UUID())"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let model = ShelfSession(store: ShelfStore(repository: fixture.repository, defaults: defaults))
+        let list = CGSize(width: 342, height: 400)
+        let both = CGSize(width: 698, height: 400)
+        #expect(model.workspaceSize == list)
+        model.showSettings()
+        #expect(model.settingsPage == .home && model.workspaceSize == list)
+        model.showSettings(.clipboard)
+        #expect(model.layout.listSize == list && model.workspaceSize == both)
+        model.backInSettings()
+        #expect(model.settingsPage == .home && model.workspaceSize == list)
+        model.dismissSettings()
+        #expect(model.workspaceSize == list)
+        for count in 1...18 {
+            model.showHistory(.text("Item \(count)"))
+            #expect(model.workspaceSize == both)
         }
+        model.store.showsIcons = true
+        #expect(model.showsIcons && model.layout.listSize == list && model.workspaceSize == both)
+        model.edit(try #require(model.preview))
+        #expect(model.workspaceSize == both)
+        model.handoff(model.targets)
+        #expect(model.workspaceSize == both)
+        model.dismissDetail()
+        model.startSearch()
+        model.search.query = "missing"
+        #expect(model.workspaceSize == list)
+        model.showSettings(.clipboard)
+        #expect(model.layout.listSize == list && model.workspaceSize == both)
+        model.dismissSettings()
+        #expect(model.workspaceSize == list)
+        model.selectTab(.pins)
+        #expect(model.workspaceSize == list)
+        model.selectTab(.history)
+        #expect(model.workspaceSize == both)
     }
 
     @Test func noClipboardReadOnDisplaySelectionOrDismissal() {
@@ -82,7 +124,7 @@ struct ShelfSessionTests {
         board.setString("https://example.com/test?x=1", forType: .string)
         model.add([.text("Example")])
         model.selectAll()
-        _ = model.size
+        _ = model.workspaceSize
         model.leave()
         #expect(reads == 0)
         model.paste()
@@ -111,14 +153,14 @@ struct ShelfSessionTests {
         board.setString(value, forType: .URL)
         model.paste()
         #expect(model.visible == [first])
-        #expect(model.notice == "Already on shelf")
+        #expect(model.notice == "すでにcc: にあります")
         board.clearContents()
         #expect(board.writeObjects([ShelfItemDragWriter(item: first)]))
         #expect(!model.receive(board, isDrop: true))
         board.clearContents()
         board.setString("   ", forType: .string)
         model.paste()
-        #expect(model.notice == "Nothing to paste")
+        #expect(model.notice == "貼り付けられる項目がありません")
         #expect(model.visible == [first])
     }
 

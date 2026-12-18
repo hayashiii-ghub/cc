@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import ImageIO
 import QuickLookThumbnailing
 import UniformTypeIdentifiers
 
@@ -21,13 +22,18 @@ final class ShelfThumbnailLoader: ObservableObject {
         cancel()
         image = nativeIcon(for: item)
 
+        if item.clipboardImage != nil {
+            loadBitmap(item, pixels: Int(ceil(size * scale)))
+            return
+        }
+
         guard let url = item.url, url.isFileURL, item.kind != .folder,
               let values = try? url.resourceValues(forKeys: [
                   .contentTypeKey, .contentModificationDateKey, .fileSizeKey, .isRegularFileKey
               ]),
               values.isRegularFile == true,
               let contentType = values.contentType,
-              contentType.conforms(to: .image) || contentType.conforms(to: .pdf) else {
+              contentType.conforms(to: .image) || contentType.conforms(to: .pdf) || contentType.conforms(to: .movie) else {
             return
         }
 
@@ -43,6 +49,10 @@ final class ShelfThumbnailLoader: ObservableObject {
             return
         }
 
+        if item.kind == .image && contentType.conforms(to: .png) {
+            loadBitmap(item, pixels: Int(ceil(size * scale)), key: key)
+            return
+        }
         let token = generation
         let request = QLThumbnailGenerator.Request(
             fileAt: url,
@@ -50,7 +60,7 @@ final class ShelfThumbnailLoader: ObservableObject {
             scale: scale,
             representationTypes: .thumbnail
         )
-        request.iconMode = true
+        request.iconMode = size < 100
         self.request = request
 
         QLThumbnailGenerator.shared.generateBestRepresentation(for: request) { [weak self] representation, _ in
@@ -63,6 +73,21 @@ final class ShelfThumbnailLoader: ObservableObject {
                 self.image = thumbnail
                 self.request = nil
             }
+        }
+    }
+
+    private func loadBitmap(_ item: ShelfItem, pixels: Int, key: String? = nil) {
+        let token = generation
+        Task { [weak self] in
+            let thumbnail = await Task.detached(priority: .userInitiated) {
+                try? ClipImage.load(item, maxPixels: pixels)
+            }.value
+            guard let self, self.generation == token, let thumbnail else { return }
+            let result = NSImage(cgImage: thumbnail, size: .zero)
+            if let key {
+                Self.cache.setObject(result, forKey: key as NSString, cost: thumbnail.bytesPerRow * thumbnail.height)
+            }
+            self.image = result
         }
     }
 

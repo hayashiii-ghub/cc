@@ -15,11 +15,13 @@ struct ShelfItemAppearance {
         switch item.kind {
         case .file, .folder, .image:
             let type = Self.fileType(for: item)
-            if item.isManagedFile {
+            if let image = item.clipboardImage {
+                typeDescription = ByteCountFormatter.string(fromByteCount: Int64(image.data.count), countStyle: .file)
+            } else if item.isManagedFile {
                 typeDescription = type
             } else if let url = item.url, url.isFileURL {
                 let parent = url.deletingLastPathComponent().lastPathComponent
-                typeDescription = "\(type) · \(parent.isEmpty || parent == "/" ? "Root" : parent)"
+                typeDescription = "\(type) · \(parent.isEmpty || parent == "/" ? "/" : parent)"
             } else {
                 typeDescription = type
             }
@@ -38,42 +40,47 @@ struct ShelfItemAppearance {
                 if let fragment = components.fragment {
                     linkPath += "#\(fragment)"
                 }
-                typeDescription = "Link · \(linkPath)"
+                typeDescription = "リンク · \(linkPath)"
             } else {
-                typeDescription = item.detail.isEmpty ? "Link" : item.detail
+                typeDescription = item.detail.isEmpty ? "リンク" : item.detail
             }
             destination = item.url?.absoluteString ?? item.detail
 
         case .text:
             if let text = item.text {
                 let count = text.count
-                typeDescription = count == 1 ? "1 character" : "\(count) characters"
+                typeDescription = "\(count)字"
             } else {
-                typeDescription = "Text"
+                typeDescription = "テキスト"
             }
             destination = item.displayTitle
         }
-        let source = CCSource.displayName(for: item.source)
-        let note = item.note?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let summary = note.flatMap { $0.isEmpty ? nil : $0 } ?? typeDescription
-        subtitle = "\(source) · \(summary)"
+        let source = item.source == "human" ? "自分" : CCSource.displayName(for: item.source)
+        let note = item.note.flatMap { raw -> String? in
+            if let tag = item.handoff, tag.role == .input { return "元の素材 \(tag.label)" }
+            let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            if value.isEmpty || (value == "手動" && item.handoff?.role == .request) { return nil }
+            return value
+        }
+        subtitle = "\(source) · \(note ?? typeDescription)"
+        let hasFileLabel = item.kind == .folder || item.url?.pathExtension.isEmpty == false
         if item.source != "human" {
-            visibleSubtitle = subtitle
-        } else if let note, !note.isEmpty {
+            visibleSubtitle = note == nil ? source : subtitle
+        } else if let note {
             visibleSubtitle = note
-        } else if item.isManagedFile && (item.kind == .folder || item.url?.pathExtension.isEmpty == false) {
+        } else if item.kind == .text || item.handoff != nil || (item.isManagedFile && hasFileLabel) {
             visibleSubtitle = nil
         } else {
             visibleSubtitle = typeDescription
         }
-        help = [subtitle, typeDescription, destination].joined(separator: "\n")
+        help = [subtitle, note == nil ? nil : typeDescription, destination].compactMap { $0 }.joined(separator: "\n")
     }
 
     private static func fileType(for item: ShelfItem) -> String {
-        if item.kind == .folder { return "Folder" }
+        if item.kind == .folder { return "フォルダ" }
         if let pathExtension = item.url?.pathExtension, !pathExtension.isEmpty {
             return pathExtension.uppercased()
         }
-        return item.kind == .image ? "Image" : "File"
+        return item.kind == .image ? "画像" : "ファイル"
     }
 }

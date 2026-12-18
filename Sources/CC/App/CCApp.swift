@@ -28,10 +28,10 @@ private let ccDemoNotificationCallback: CFNotificationCallback = {
 @MainActor
 final class CCApplication: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private static let bundleIdentifier = "work.hayashigoto.cc"
-    private static let shared = CCApplication()
+    private static let shared = CCApplication(store: ShelfStore())
     private static var singleInstanceGuard: SingleInstanceGuard?
 
-    private let store = ShelfStore()
+    private let store: ShelfStore
     private let shortcutPreferences = ShortcutPreferences()
     private lazy var shortcutController = ShortcutController(
         preferences: shortcutPreferences,
@@ -41,38 +41,25 @@ final class CCApplication: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let finderSelectionReader = FinderSelectionReader()
     private let updateController = AppUpdateController()
     private let agentTools = AgentToolsStatusController()
-    private lazy var settingsPanel = PanelController(
-        title: "cc:",
-        size: NSSize(width: 400, height: 385),
-        onClose: { [unowned self] in updateController.clearResult() }
-    ) { [unowned self] close in
-        SettingsView(
-            openingPreferences: store.openingPreferences,
-            soundPreferences: store.soundPreferences,
-            shortcutPreferences: shortcutController.preferences,
-            agentTools: agentTools,
-            shortcutController: shortcutController,
-            updates: updateController,
-            onClose: close
-        )
-    }
     private lazy var shelfSession: ShelfSession = {
         let session = ShelfSession(store: store)
+        session.selectTab(.history)
         session.present = { [weak self] in self?.showShelf() }
         session.close = { [weak self] in self?.menuBarShelfController.hideShelf() }
-        session.showSettings = { [weak self] in self?.showSettings() }
         return session
     }()
-    private lazy var menuBarShelfController = MenuBarShelfController(model: shelfSession)
+    private lazy var menuBarShelfController = MenuBarShelfController(
+        model: shelfSession, shortcuts: shortcutController, agentTools: agentTools, updates: updateController
+    )
     private var statusItem: NSStatusItem?
     private var statusMenu: StatusMenu?
     private var unreadItemsObserver: AnyCancellable?
-    private var agentToolsObserver: AnyCancellable?
-    private var agentToolsMenuItem: NSMenuItem?
-    private var copyMenuItem: NSMenuItem?
-    private var addClipboardMenuItem: NSMenuItem?
-    private var clearMenuItem: NSMenuItem?
     private var menuTrackingDepth = 0
+
+    init(store: ShelfStore) {
+        self.store = store
+        super.init()
+    }
 
 #if DEBUG
     private static let demoNotificationPrefix = "work.hayashigoto.cc.demo."
@@ -109,16 +96,13 @@ final class CCApplication: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        DispatchQueue.global(qos: .utility).async { DragImageFiles.removeExpired() }
         store.finishRemoval()
+        shelfSession.library.finishUnpin()
         store.startObserving()
+        store.history.start(.general)
 
         configureStatusItem()
-        agentToolsObserver = agentTools.$report
-            .receive(on: RunLoop.main)
-            .sink { [weak self] report in
-                self?.agentToolsMenuItem?.title = report?.menuNotice ?? "AI Tools"
-                self?.agentToolsMenuItem?.isHidden = report?.menuNotice == nil
-            }
         agentTools.checkAfterVersionChange()
         observeUnreadItems()
         configureApplicationMenu()
@@ -140,7 +124,7 @@ final class CCApplication: NSObject, NSApplicationDelegate, NSMenuDelegate {
             name: NSApplication.didChangeScreenParametersNotification,
             object: nil
         )
-        updateController.onNeedsAttention = { [weak self] in self?.showSettings() }
+        updateController.onNeedsAttention = { [weak self] in self?.presentSettings(page: .about) }
 #if DEBUG
         // Keep development checks off by default without replacing an explicit preference.
         if UserDefaults.standard.object(forKey: "SUEnableAutomaticChecks") == nil {
@@ -189,9 +173,10 @@ final class CCApplication: NSObject, NSApplicationDelegate, NSMenuDelegate {
 #endif
         menuBarShelfController.hideShelf()
         shelfSession.commitRemoval()
+        shelfSession.library.finishUnpin()
         shortcutController.stop()
         unreadItemsObserver = nil
-        agentToolsObserver = nil
+        store.history.stop()
         store.stopObserving()
     }
 
@@ -200,9 +185,12 @@ final class CCApplication: NSObject, NSApplicationDelegate, NSMenuDelegate {
             guard let link = CCDeepLink(url: url) else { continue }
             store.refresh()
             switch link {
-            case .shelf: showShelf()
+            case .shelf:
+                shelfSession.selectTab(.shelf)
+                showShelf()
             case .clipboard:
-                // A URL can come from another app. Require an explicit paste inside cc:.
+                // External links must not expose history or import clipboard contents.
+                shelfSession.selectTab(.shelf)
                 showShelf()
                 shelfSession.announce("Press ⌘V to paste")
             case .settings: showSettings()
@@ -216,13 +204,20 @@ final class CCApplication: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    func menuWillOpen(_ menu: NSMenu) {
-        let hasItems = !store.items.isEmpty
-        let canManageItems = hasItems && !store.isExporting && !store.isImporting
-        copyMenuItem?.isEnabled = canManageItems
-        clearMenuItem?.isEnabled = canManageItems
-        menu.items.first { $0.action == #selector(addFiles) }?.isEnabled = !shelfSession.busy
-        addClipboardMenuItem?.isEnabled = !shelfSession.busy
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        for item in menu.items {
+            switch item.action {
+            case #selector(addFiles), #selector(pasteToShelf):
+                item.isEnabled = !shelfSession.busy
+            case #selector(copyItems), #selector(clearShelf):
+                item.isEnabled = !shelfSession.busy && !store.items.isEmpty
+            case #selector(showAgentSettings):
+                let notice = agentTools.report?.menuNotice
+                item.title = notice ?? "AI Tools"
+                item.isHidden = notice == nil
+            default: break
+            }
+        }
     }
 
     private func configureStatusItem() {
@@ -243,39 +238,30 @@ final class CCApplication: NSObject, NSApplicationDelegate, NSMenuDelegate {
             button.addSubview(drop)
         }
 
+        statusMenu = makeStatusMenu()
+        statusItem = item
+    }
+
+    func makeStatusMenu() -> StatusMenu {
         let menu = NSMenu(title: "cc:")
         menu.delegate = self
         menu.autoenablesItems = false
-        menu.addItem(NSMenuItem(title: "Add Files", action: #selector(addFiles), keyEquivalent: "o"))
-        let clipboardItem = NSMenuItem(title: "Paste", action: #selector(pasteToShelf), keyEquivalent: "")
-        addClipboardMenuItem = clipboardItem
-        menu.addItem(clipboardItem)
-        menu.addItem(.separator())
-
-        let copyItem = NSMenuItem(title: "Copy All to Folder", action: #selector(copyItems), keyEquivalent: "")
-        copyMenuItem = copyItem
-        menu.addItem(copyItem)
-        let clearItem = NSMenuItem(title: "Clear All", action: #selector(clearShelf), keyEquivalent: "")
-        clearItem.toolTip = "Remove items from cc:. Original files stay where they are."
-        clearMenuItem = clearItem
-        menu.addItem(clearItem)
-        menu.addItem(.separator())
-
-        let toolsItem = NSMenuItem(
-            title: agentTools.report?.menuNotice ?? "AI Tools",
-            action: #selector(showSettings),
-            keyEquivalent: ""
-        )
-        toolsItem.isHidden = agentTools.report?.menuNotice == nil
-        agentToolsMenuItem = toolsItem
-        menu.addItem(toolsItem)
-        for entry in menu.items where entry.action != nil {
-            entry.target = self
+        @discardableResult
+        func add(_ title: String, _ action: Selector, key: String = "") -> NSMenuItem {
+            let item = menu.addItem(withTitle: title, action: action, keyEquivalent: key)
+            item.target = self
+            return item
         }
-        statusMenu = StatusMenu(appName: "cc:", helpURL: SettingsView.helpURL, menu: menu) { [weak self] in
+        add("Add Files", #selector(addFiles), key: "o")
+        add("Paste", #selector(pasteToShelf))
+        menu.addItem(.separator())
+        add("Copy All to Folder", #selector(copyItems))
+        add("Clear All", #selector(clearShelf)).toolTip = "Remove items from cc:. Original files stay where they are."
+        menu.addItem(.separator())
+        add("AI Tools", #selector(showAgentSettings)).isHidden = true
+        return StatusMenu(appName: "cc:", helpURL: SettingsView.helpURL, menu: menu) { [weak self] in
             self?.showSettings()
         }
-        statusItem = item
     }
 
     private func configureApplicationMenu() {
@@ -311,12 +297,12 @@ final class CCApplication: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func observeUnreadItems() {
-        unreadItemsObserver = store.$unreadItemIDs
+        unreadItemsObserver = store.$unreadRowIDs
             .removeDuplicates()
             .sink { [weak self] ids in
                 guard let button = self?.statusItem?.button else { return }
                 button.image = ShelfIcon.templateImage(hasUnreadItems: !ids.isEmpty)
-                let label = ids.isEmpty ? "cc:" : "cc: · \(ids.count) new \(ids.count == 1 ? "item" : "items")"
+                let label = ids.isEmpty ? "cc:" : "cc: · 未読\(ids.count)件"
                 button.toolTip = label
                 button.setAccessibilityLabel(label)
             }
@@ -377,7 +363,7 @@ final class CCApplication: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
 
         guard importCurrentFinderSelection() else { return }
-        showShelf()
+        showShelf(nearPointer: true)
     }
 
     @discardableResult
@@ -456,6 +442,7 @@ final class CCApplication: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func clearShelf() {
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
+            self.shelfSession.selectTab(.shelf)
             self.showShelf()
             if self.menuBarShelfController.isShelfVisible {
                 self.shelfSession.commitRemoval()
@@ -465,11 +452,13 @@ final class CCApplication: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    @objc private func showSettings() {
+    @objc private func showSettings() { presentSettings() }
+    @objc private func showAgentSettings() { presentSettings(page: .agents) }
+
+    private func presentSettings(page: SettingsPage? = nil) {
         DispatchQueue.main.async { [weak self] in
-            self?.menuBarShelfController.hideShelf()
-            self?.agentTools.refresh()
-            self?.settingsPanel.show()
+            guard let self, let button = self.statusItem?.button else { return }
+            self.menuBarShelfController.showSettings(page, relativeTo: button)
         }
     }
 
@@ -477,14 +466,15 @@ final class CCApplication: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSApp.terminate(nil)
     }
 
-    private func showShelf() {
+    private func showShelf(nearPointer: Bool = false) {
         let location = NSEvent.mouseLocation
         guard let screen = targetScreen(location: location) else { return }
         guard let button = statusItem?.button else { return }
         menuBarShelfController.showShelf(
             relativeTo: button,
             clickLocation: location,
-            clickScreen: screen
+            clickScreen: screen,
+            nearPointer: nearPointer
         )
     }
 
@@ -500,7 +490,8 @@ final class CCApplication: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menuBarShelfController.toggleShelf(
             relativeTo: button,
             clickLocation: location,
-            clickScreen: screen
+            clickScreen: screen,
+            nearPointer: clickedButton == nil
         )
     }
 

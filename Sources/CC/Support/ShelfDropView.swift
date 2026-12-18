@@ -28,7 +28,7 @@ final class ShelfDropView: NSView {
     }
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
-        guard !model.busy, sender.draggingSourceOperationMask.contains(.copy),
+        guard !model.busy, !model.editingImage, sender.draggingSourceOperationMask.contains(.copy),
             sender.draggingPasteboard.types?.contains(ShelfDragPayload.pasteboardType) != true
         else { return [] }
         if showOnEntry { model.present() }

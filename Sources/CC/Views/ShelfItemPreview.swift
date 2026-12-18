@@ -4,20 +4,19 @@ import SwiftUI
 struct ShelfItemPreview: View {
     let item: ShelfItem
     var size: CGFloat = 40
+    var fitsAvailableSpace = false
 
     @Environment(\.displayScale) private var displayScale
     @StateObject private var loader = ShelfThumbnailLoader()
 
     var body: some View {
         Group {
-            if item.kind == .text || item.kind == .link {
-                Image(systemName: item.kind.systemImage)
-                    .font(.system(size: size * 0.46, weight: .medium))
-                    .symbolRenderingMode(.monochrome)
-                    .foregroundStyle(item.kind == .link ? Color.blue : Color.secondary)
-                    .frame(width: size * 0.9, height: size * 0.9)
-                    .background((item.kind == .link ? Color.blue : Color.primary).opacity(item.kind == .link ? 0.12 : 0.07),
-                                in: RoundedRectangle(cornerRadius: size * 0.22, style: .continuous))
+            if let color = item.clipColor {
+                RoundedRectangle(cornerRadius: size * 0.23).fill(color.swatch)
+                    .overlay(RoundedRectangle(cornerRadius: size * 0.23).strokeBorder(Color.primary.opacity(0.15)))
+            } else if item.kind == .text || item.kind == .link {
+                let glyph: ShelfIllustration = item.kind == .text ? .document : .link
+                glyph.frame(width: size * 0.9, height: size * 0.9)
             } else {
                 nativePreview
                     .task(id: identity) {
@@ -28,7 +27,7 @@ struct ShelfItemPreview: View {
                     }
             }
         }
-        .frame(width: size, height: size)
+        .frame(width: fitsAvailableSpace ? nil : size, height: fitsAvailableSpace ? nil : size)
         .accessibilityHidden(true)
     }
 
@@ -41,7 +40,7 @@ struct ShelfItemPreview: View {
                     .scaledToFit()
             } else {
                 Image(systemName: item.kind.systemImage)
-                    .font(.system(size: size * 0.7))
+                    .font(.system(size: fitsAvailableSpace ? 36 : size * 0.7))
                     .foregroundStyle(.secondary)
             }
         }

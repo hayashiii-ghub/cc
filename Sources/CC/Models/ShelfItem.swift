@@ -1,4 +1,12 @@
+import CCCore
 import Foundation
+import UniformTypeIdentifiers
+
+struct ClipboardImage: Equatable, Sendable {
+    let data: Data
+    let fileExtension: String
+    var typeIdentifier: String { UTType(filenameExtension: fileExtension)?.identifier ?? UTType.png.identifier }
+}
 
 enum ShelfItemKind: Sendable {
     case file
@@ -57,6 +65,10 @@ struct ShelfItem: Identifiable, Equatable, Sendable {
     var note: String?
     var createdAt: Date
     var isManagedFile: Bool
+    var originApp: String?
+    var recognizedText: String?
+    var handoff: CCHandoff?
+    var clipboardImage: ClipboardImage?
 
     init(
         id: UUID = UUID(),
@@ -68,7 +80,8 @@ struct ShelfItem: Identifiable, Equatable, Sendable {
         source: String = "human",
         note: String? = nil,
         createdAt: Date = Date(),
-        isManagedFile: Bool = false
+        isManagedFile: Bool = false,
+        clipboardImage: ClipboardImage? = nil
     ) {
         self.id = id
         self.kind = kind
@@ -80,7 +93,10 @@ struct ShelfItem: Identifiable, Equatable, Sendable {
         self.note = note
         self.createdAt = createdAt
         self.isManagedFile = isManagedFile
+        self.clipboardImage = clipboardImage
     }
+
+    var shelfRowID: UUID { handoff?.id ?? id }
 
     var secondaryAction: ShelfItemSecondaryAction {
         switch kind {
@@ -89,5 +105,23 @@ struct ShelfItem: Identifiable, Equatable, Sendable {
         case .link, .text:
             .copy
         }
+    }
+}
+
+extension ShelfItem {
+    init(record: CCRecord, url: URL?) {
+        let kind: ShelfItemKind = switch record.kind {
+        case .text: .text
+        case .link: .link
+        case .file: .file
+        case .image: .image
+        case .folder: .folder
+        }
+        let note = record.handoff?.label ?? record.note
+        self.init(id: record.id, kind: kind, title: record.title, detail: note ?? "",
+                  url: kind == .link ? record.text.flatMap(URL.init(string:)) : url,
+                  text: record.text, source: record.source, note: note,
+                  createdAt: record.createdAt, isManagedFile: record.relativePath != nil)
+        handoff = record.handoff
     }
 }

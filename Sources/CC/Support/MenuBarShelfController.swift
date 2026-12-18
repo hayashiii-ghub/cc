@@ -4,24 +4,50 @@ import SwiftUI
 
 @MainActor
 final class MenuBarShelfController: NSObject, NSWindowDelegate {
-    private static let menuBarGap: CGFloat = 4
-    private static let screenEdgeInset: CGFloat = 8
-
     private let store: ShelfStore
     private let model: ShelfSession
+    private let settings: SettingsView
     private var panel: NSPanel?
+    private var undoPanel: ShelfUndoPanel?
     private var anchorFrame = NSRect.zero
+    private var anchor = ShelfLayout.Anchor.menu(0)
+    private(set) var listOffset: CGFloat = 0
+    private var applyingFrame = false
     private var presentedScreenID: UInt32?
     private var localEventMonitor: Any?
     private var globalEventMonitor: Any?
     private var resizeObserver: AnyCancellable?
+    private var settingsObserver: AnyCancellable?
+    private weak var suspendedEditor: NSTextView?
 
-    init(model: ShelfSession) {
+    init(model: ShelfSession, shortcuts: ShortcutController, agentTools: AgentToolsStatusController,
+         updates: AppUpdateController) {
         self.model = model
         self.store = model.store
+        settings = SettingsView(model: model, shortcutController: shortcuts, agentTools: agentTools, updates: updates)
         super.init()
         resizeObserver = model.objectWillChange.receive(on: RunLoop.main).sink { [weak self] in
             self?.resizeVisiblePanel()
+        }
+        settingsObserver = model.$settingsPage.map { $0 != nil }.removeDuplicates().dropFirst()
+            .sink { [weak self] showing in self?.switchFocus(toSettings: showing) }
+    }
+
+    private func switchFocus(toSettings showing: Bool) {
+        guard let panel else { return }
+        if showing {
+            // A transparent SwiftUI TextEditor can still receive keystrokes through AppKit.
+            let editor = panel.firstResponder as? NSTextView
+            suspendedEditor = editor?.isFieldEditor == false ? editor : nil
+            panel.makeFirstResponder(nil)
+        } else if let editor = suspendedEditor {
+            suspendedEditor = nil
+            DispatchQueue.main.async { [weak self, weak editor] in
+                guard let self, !self.model.showsSettings, self.model.isEditing,
+                      let editor, let panel = self.panel, panel.isKeyWindow,
+                      editor.window === panel, !editor.isHiddenOrHasHiddenAncestor else { return }
+                panel.makeFirstResponder(editor)
+            }
         }
     }
 
@@ -29,15 +55,34 @@ final class MenuBarShelfController: NSObject, NSWindowDelegate {
         panel?.isVisible == true
     }
 
+    func showSettings(_ page: SettingsPage?, relativeTo button: NSStatusBarButton) {
+        if let panel, WindowServerPresentation.isOnScreen(panel) {
+            model.showSettings(page)
+            panel.orderFrontRegardless()
+            panel.makeKey()
+            return
+        }
+        if isShelfVisible { hideShelf() }
+        model.showSettings(page)
+        guard model.showsSettings else { return }
+        showShelf(relativeTo: button, clickLocation: NSEvent.mouseLocation)
+    }
+
     func showShelf(
         relativeTo button: NSStatusBarButton,
         clickLocation: NSPoint? = nil,
-        clickScreen: NSScreen? = nil
+        clickScreen: NSScreen? = nil,
+        nearPointer: Bool = false
     ) {
         store.refreshIfAvailable()
         if let panel, panel.isVisible, !WindowServerPresentation.isOnScreen(panel) {
             hideShelf()
             self.panel = nil
+        }
+        if !isShelfVisible {
+            model.directPaste.rememberTarget()
+            if model.tab == .downloads { model.library.watchDownloads() }
+            if model.tab == .history && !model.showsSettings { model.history.poll() }
         }
         let panel = shelfPanel()
 
@@ -45,19 +90,22 @@ final class MenuBarShelfController: NSObject, NSWindowDelegate {
             panel,
             relativeTo: button,
             clickLocation: clickLocation,
-            clickScreen: clickScreen
+            clickScreen: clickScreen,
+            nearPointer: nearPointer
         ) else { return }
-        store.markSeen()
+        if model.tab == .shelf && !model.showsSettings { store.markSeen() }
         startEventMonitors()
         panel.orderFrontRegardless()
         panel.makeKey()
         panel.makeFirstResponder(nil)
+        updateUndoPanel(for: panel)
     }
 
     func toggleShelf(
         relativeTo button: NSStatusBarButton,
         clickLocation: NSPoint? = nil,
-        clickScreen: NSScreen? = nil
+        clickScreen: NSScreen? = nil,
+        nearPointer: Bool = false
     ) {
         let targetScreen = clickScreen ?? clickLocation.flatMap { location in
             NSScreen.screens.first { $0.frame.contains(location) }
@@ -68,12 +116,14 @@ final class MenuBarShelfController: NSObject, NSWindowDelegate {
             showShelf(
                 relativeTo: button,
                 clickLocation: clickLocation,
-                clickScreen: clickScreen
+                clickScreen: clickScreen,
+                nearPointer: nearPointer
             )
         }
     }
 
     func hideShelf() {
+        hideUndoPanel()
         model.leave()
         panel?.orderOut(nil)
         stopEventMonitors()
@@ -88,14 +138,32 @@ final class MenuBarShelfController: NSObject, NSWindowDelegate {
             return
         }
 
-        var frame = panel.frame
-        frame.origin.x = min(
-            max(frame.minX, screen.frame.minX + Self.screenEdgeInset),
-            screen.frame.maxX - frame.width - Self.screenEdgeInset
-        )
-        frame.origin.y = screen.visibleFrame.maxY - frame.height - Self.menuBarGap
-        panel.setFrame(frame, display: true)
+        applyFrame(to: panel, on: screen)
         anchorFrame.origin.y = screen.visibleFrame.maxY
+    }
+
+    func windowDidMove(_ notification: Notification) {
+        guard let panel, notification.object as? NSWindow === panel, panel.isVisible, !applyingFrame,
+              let screen = panel.screen else { return }
+        anchor = .topLeft(NSPoint(x: panel.frame.minX + listOffset, y: panel.frame.maxY))
+        presentedScreenID = screen.ccShelfDisplayID
+        applyFrame(to: panel, on: screen)
+    }
+
+    func dragHandle(at x: CGFloat) -> (pane: ShelfLayout.Pane, offset: CGFloat) {
+        guard let panel, model.showsBothPanes else { return (.list, x) }
+        let width = model.layout.listWidth(in: panel.frame.width)
+        if x >= listOffset, x < listOffset + width { return (.list, x - listOffset) }
+        let detailOffset = model.detailOnLeft ? 0 : width + ShelfLayout.gap
+        return (.detail(onLeft: model.detailOnLeft), x - detailOffset)
+    }
+
+    func drag(_ pane: ShelfLayout.Pane, to origin: NSPoint, pointer: NSPoint) {
+        guard let panel, let screen = NSScreen.screens.first(where: { $0.frame.contains(pointer) }) ?? panel.screen
+        else { return }
+        anchor = .topLeft(NSPoint(x: origin.x, y: origin.y + panel.frame.height), pane: pane)
+        presentedScreenID = screen.ccShelfDisplayID
+        applyFrame(to: panel, on: screen)
     }
 
     func beginMenuTracking() {
@@ -113,7 +181,7 @@ final class MenuBarShelfController: NSObject, NSWindowDelegate {
             return panel
         }
 
-        let size = model.size
+        let size = model.workspaceSize
         let panel = MenuBarShelfPanel(
             contentRect: NSRect(origin: .zero, size: size),
             styleMask: [.borderless, .nonactivatingPanel],
@@ -124,7 +192,7 @@ final class MenuBarShelfController: NSObject, NSWindowDelegate {
         panel.identifier = NSUserInterfaceItemIdentifier("CCMenuBarShelfPanel")
         panel.title = "cc:"
         let container = ShelfDropView(model: model, frame: NSRect(origin: .zero, size: size))
-        let host = NSHostingView(rootView: ContentView(model: model))
+        let host = NSHostingView(rootView: ContentView(model: model, settings: settings))
         host.sizingOptions = []
         host.autoresizingMask = [.width, .height]
         host.frame = container.bounds
@@ -148,7 +216,8 @@ final class MenuBarShelfController: NSObject, NSWindowDelegate {
         _ panel: NSPanel,
         relativeTo button: NSStatusBarButton,
         clickLocation: NSPoint?,
-        clickScreen: NSScreen?
+        clickScreen: NSScreen?,
+        nearPointer: Bool
     ) -> Bool {
         // Status-item clicks use screen coordinates; opening without a click
         // uses the host window instead of the button's local coordinate space.
@@ -158,36 +227,76 @@ final class MenuBarShelfController: NSObject, NSWindowDelegate {
         } ?? button.window?.screen
         guard let screen else { return false }
 
-        let availableFrame = screen.frame
-        let size = model.size
-
-        var origin = NSPoint(
-            x: anchorCenterX - size.width / 2,
-            y: screen.visibleFrame.maxY - size.height - Self.menuBarGap
-        )
-        origin.x = min(
-            max(origin.x, availableFrame.minX + Self.screenEdgeInset),
-            availableFrame.maxX - size.width - Self.screenEdgeInset
-        )
-
+        if nearPointer, let clickLocation {
+            let placement = model.placement(at: .pointer(clickLocation), in: screen.visibleFrame)
+            // Resizing must not move the list to the other side of the pointer.
+            anchor = placement.listAnchor
+        } else {
+            anchor = .menu(anchorCenterX)
+        }
+        let buttonCenter = nearPointer ? (button.window?.frame.midX ?? anchorCenterX) : anchorCenterX
         anchorFrame = NSRect(
-            x: anchorCenterX - button.bounds.width / 2,
+            x: buttonCenter - button.bounds.width / 2,
             y: screen.visibleFrame.maxY,
             width: button.bounds.width,
             height: max(screen.frame.maxY - screen.visibleFrame.maxY, button.bounds.height)
         )
-        panel.setFrame(NSRect(origin: origin, size: size), display: true)
         presentedScreenID = screen.ccShelfDisplayID
+        applyFrame(to: panel, on: screen)
         return true
     }
 
     private func resizeVisiblePanel() {
-        guard let panel, panel.isVisible else { return }
-        let frame = ShelfLayout.resizedFrame(panel.frame, size: model.size)
-        guard frame != panel.frame else { return }
-        panel.setFrame(frame, display: true)
+        guard let panel, panel.isVisible, let screen = panel.screen else { return }
+        if case .detail = anchor.pane, !model.showsBothPanes {
+            anchor = .topLeft(NSPoint(x: panel.frame.minX + listOffset, y: panel.frame.maxY))
+        }
+        applyFrame(to: panel, on: screen)
+    }
+
+    private func applyFrame(to panel: NSPanel, on screen: NSScreen) {
+        defer { if panel.isVisible { updateUndoPanel(for: panel) } }
+        let placement = model.placement(at: anchor, in: screen.visibleFrame)
+        let changesSide = model.detailOnLeft != placement.detailOnLeft
+        guard placement.frame != panel.frame || changesSide else { return }
+        // AppKit also sends didMove when a resize clamps the panel to a screen edge.
+        applyingFrame = true
+        defer { applyingFrame = false }
+        listOffset = placement.listOffset
+        if !changesSide, placement.frame.size == panel.frame.size {
+            panel.setFrameOrigin(placement.frame.origin)
+            return
+        }
+        if changesSide { model.detailOnLeft = placement.detailOnLeft }
+        panel.setFrame(placement.frame, display: true)
         panel.contentView?.layoutSubtreeIfNeeded()
         panel.invalidateShadow()
+    }
+
+    private func hideUndoPanel() {
+        guard let undoPanel else { return }
+        undoPanel.parent?.removeChildWindow(undoPanel)
+        undoPanel.orderOut(nil)
+        self.undoPanel = nil
+    }
+
+    private func updateUndoPanel(for panel: NSPanel) {
+        guard let screen = panel.screen, model.showsUndo else { hideUndoPanel(); return }
+        var list = panel.frame
+        if model.showsBothPanes {
+            list.origin.x += listOffset
+            list.size.width = model.layout.listWidth(in: list.width)
+        }
+        let placement = ShelfLayout.UndoPlacement(list: list, visible: screen.visibleFrame)
+        if let undo = undoPanel, undo.edge == placement.edge {
+            if undo.frame != placement.frame { undo.setFrame(placement.frame, display: true) }
+            return
+        }
+        hideUndoPanel()
+        // A separate non-key child keeps the list anchored and lets the shelf cover the seam.
+        let undo = ShelfUndoPanel(model: model, placement: placement)
+        undoPanel = undo
+        panel.addChildWindow(undo, ordered: placement.edge == .inside ? .above : .below)
     }
 
     private func startEventMonitors() {
@@ -199,20 +308,29 @@ final class MenuBarShelfController: NSObject, NSWindowDelegate {
             guard let self, NSApp.modalWindow == nil else { return event }
 
             if event.type == .keyDown, let panel = self.panel, panel.isKeyWindow,
-               event.window == nil || event.window === panel, !self.model.isChoosing,
-               self.model.handle(event) { return nil }
+               event.window == nil || event.window === panel, !self.model.isChoosing {
+                if self.settings.shortcutController.preferences.recordingAction != nil { return event }
+                let editor = panel.firstResponder as? NSTextView
+                // Leave candidate navigation and confirmation to the input method.
+                if editor?.hasMarkedText() == true { return event }
+                let search = editor?.isFieldEditor == true && self.model.searchFocused
+                if self.model.handle(event, editingSearch: search, editingText: editor != nil && !search) { return nil }
+            }
 
-            if event.type == .leftMouseDown || event.type == .rightMouseDown {
-                self.hideShelfIfClickedOutside(at: NSEvent.mouseLocation)
+            if event.type == .leftMouseDown || event.type == .rightMouseDown,
+               let panel = self.panel, event.window !== panel, event.window?.parent !== panel {
+                self.hideShelfIfClickedOutside(at: event.cgEvent?.unflippedLocation ?? NSEvent.mouseLocation)
             }
             return event
         }
 
         globalEventMonitor = NSEvent.addGlobalMonitorForEvents(
             matching: [.leftMouseDown, .rightMouseDown]
-        ) { [weak self] _ in
+        ) { [weak self] event in
+            // The pointer may have moved by the time the dismissal runs.
+            let location = event.cgEvent?.unflippedLocation ?? NSEvent.mouseLocation
             DispatchQueue.main.async {
-                self?.hideShelfIfClickedOutside(at: NSEvent.mouseLocation)
+                self?.hideShelfIfClickedOutside(at: location)
             }
         }
     }
@@ -230,8 +348,11 @@ final class MenuBarShelfController: NSObject, NSWindowDelegate {
 
     private func hideShelfIfClickedOutside(at location: NSPoint) {
         guard let panel, panel.isVisible else { return }
-        guard !model.staysOpen, !model.isChoosing, NSApp.modalWindow == nil else { return }
+        guard !store.staysOpen, !model.isChoosing, !model.showsOptions, !model.editingImage,
+              !(model.showsSettings && model.isEditing),
+              NSApp.modalWindow == nil else { return }
         guard !panel.frame.contains(location), !anchorFrame.contains(location) else { return }
+        if undoPanel?.frame.contains(location) == true { return }
         hideShelf()
     }
 
@@ -241,7 +362,49 @@ final class MenuBarShelfController: NSObject, NSWindowDelegate {
     }
 }
 
+private final class ShelfUndoPanel: NSPanel {
+    let edge: ShelfLayout.UndoPlacement.Edge
+
+    init(model: ShelfSession, placement: ShelfLayout.UndoPlacement) {
+        edge = placement.edge
+        super.init(contentRect: placement.frame, styleMask: [.borderless, .nonactivatingPanel],
+                   backing: .buffered, defer: false)
+        identifier = NSUserInterfaceItemIdentifier("CCShelfUndoPanel")
+        title = "元に戻す"
+        backgroundColor = .clear
+        isOpaque = false
+        isReleasedWhenClosed = false
+        hidesOnDeactivate = false
+        hasShadow = false
+        level = .popUpMenu
+        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
+        let host = NSHostingView(rootView: ShelfUndoBar(model: model, edge: edge))
+        host.sizingOptions = []
+        contentView = host
+    }
+
+    override var canBecomeKey: Bool { false }
+    override var canBecomeMain: Bool { false }
+}
+
 private final class MenuBarShelfPanel: NSPanel {
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        // The nonactivating shelf doesn't own the frontmost app's Edit menu.
+        if let editor = firstResponder as? NSTextView,
+           event.modifierFlags.intersection([.command, .option, .control, .shift]) == .command {
+            switch event.charactersIgnoringModifiers?.lowercased() {
+            case "a": editor.selectAll(nil)
+            case "x": editor.cut(nil)
+            case "c": editor.copy(nil)
+            case "v": editor.pasteAsPlainText(nil)
+            case "z": editor.undoManager?.undo()
+            default: return super.performKeyEquivalent(with: event)
+            }
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+
     override var canBecomeKey: Bool {
         true
     }

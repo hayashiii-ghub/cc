@@ -10,7 +10,9 @@ extension ShelfItem {
     func dragProvider() -> NSItemProvider {
         let provider: NSItemProvider
 
-        if let url {
+        if let image = clipboardImage {
+            provider = NSItemProvider(item: image.data as NSData, typeIdentifier: image.typeIdentifier)
+        } else if let url {
             provider = NSItemProvider(object: url as NSURL)
             provider.suggestedName = preferredFileName(fallback: url.lastPathComponent)
 
