@@ -175,15 +175,21 @@ final class BoxController: ObservableObject {
     private var preparation: Task<Void, Never>?
     private var pendingObservation = false
     private var countTask: Task<Void, Never>?
+    private var pendingCount = false
+    private var iconTask: Task<Void, Never>?
+    private let loadIcon: @Sendable (URL) -> NSImage
 
-    init(box: CCBox = .configured) {
+    init(box: CCBox = .configured,
+         loadIcon: @escaping @Sendable (URL) -> NSImage = { BoxFolderIcon.installIfNeeded(at: $0) }) {
         self.box = box
+        self.loadIcon = loadIcon
     }
 
     deinit {
         preparation?.cancel()
         monitor?.cancel()
         countTask?.cancel()
+        iconTask?.cancel()
     }
 
     func observeExistingFolder() {
@@ -203,18 +209,22 @@ final class BoxController: ObservableObject {
     private func prepareFolder(openInFinder: Bool) {
         preparation?.cancel()
         pendingObservation = false
-        preparation = Task { [weak self, box] in
+        preparation = Task { [weak self, box, needsMonitor = monitor == nil] in
             // Access to Documents or a remote folder can wait for macOS while Settings is opening.
-            let result = await Task.detached(priority: openInFinder ? .userInitiated : .utility) {
+            let priority: TaskPriority = openInFinder ? .userInitiated : .utility
+            let result = await Task.detached(priority: priority) { () throws -> FileHandle? in
                 try box.prepare(createIfMissing: openInFinder)
+                guard needsMonitor else { return nil }
+                let fd = Darwin.open(box.root.path, O_EVTONLY | O_DIRECTORY | O_NOFOLLOW)
+                return fd >= 0 ? FileHandle(fileDescriptor: fd, closeOnDealloc: true) : nil
             }.result
             guard !Task.isCancelled, let self else { return }
             self.preparation = nil
             do {
-                try result.get()
-                if self.monitor == nil { self.observePreparedFolder() }
-                if openInFinder, !NSWorkspace.shared.open(box.root) {
-                    throw CCBoxError(code: "open_failed", message: "Finder could not open this folder.")
+                let handle = try result.get()
+                if needsMonitor { self.observePreparedFolder(handle) }
+                if openInFinder {
+                    _ = try await NSWorkspace.shared.open(box.root, configuration: .init())
                 }
             } catch {
                 if openInFinder { NSApp.presentError(error) }
@@ -223,15 +233,19 @@ final class BoxController: ObservableObject {
         }
     }
 
-    private func observePreparedFolder() {
+    private func observePreparedFolder(_ handle: FileHandle?) {
         stopObserving()
-        icon = BoxFolderIcon.installIfNeeded(at: box.root)
-        let fd = Darwin.open(box.root.path, O_EVTONLY | O_DIRECTORY | O_NOFOLLOW)
-        if fd >= 0 {
+        // Finder can wait on extended attributes independently of the directory monitor and count.
+        iconTask = Task { [weak self, box, loadIcon] in
+            let icon = await Task.detached(priority: .utility) { loadIcon(box.root) }.value
+            guard !Task.isCancelled else { return }
+            self?.icon = icon
+        }
+        if let handle {
             let source = DispatchSource.makeFileSystemObjectSource(
-                fileDescriptor: fd, eventMask: [.write, .rename, .delete, .revoke], queue: .main
+                fileDescriptor: handle.fileDescriptor, eventMask: [.write, .rename, .delete, .revoke], queue: .main
             )
-            source.setCancelHandler { Darwin.close(fd) }
+            source.setCancelHandler { try? handle.close() }
             source.setEventHandler { [weak self] in
                 guard let self, let events = self.monitor?.data else { return }
                 if !events.intersection([.rename, .delete, .revoke]).isEmpty {
@@ -253,19 +267,30 @@ final class BoxController: ObservableObject {
         monitor?.cancel()
         monitor = nil
         countTask?.cancel()
+        countTask = nil
+        pendingCount = false
+        iconTask?.cancel()
+        iconTask = nil
         itemCount = nil
         icon = nil
     }
 
     private func refreshCount() {
-        countTask?.cancel()
+        // Cancelling a task cannot interrupt a filesystem read already waiting in the kernel.
+        guard countTask == nil else {
+            pendingCount = true
+            return
+        }
         countTask = Task { [weak self, box] in
             // A copy can generate several directory events before its final rename.
             try? await Task.sleep(for: .milliseconds(75))
             guard !Task.isCancelled else { return }
+            self?.pendingCount = false
             let count = await Task.detached(priority: .utility) { try? box.transferCount() }.value
-            guard !Task.isCancelled else { return }
-            self?.itemCount = count
+            guard !Task.isCancelled, let self else { return }
+            self.countTask = nil
+            self.itemCount = count
+            if self.pendingCount { self.refreshCount() }
         }
     }
 
@@ -282,8 +307,9 @@ final class BoxController: ObservableObject {
         do {
             let selected = CCBox(root: url)
             try selected.select()
+            stopObserving()
             box = selected
-            observePreparedFolder()
+            observeExistingFolder()
         } catch {
             NSApp.presentError(error)
         }

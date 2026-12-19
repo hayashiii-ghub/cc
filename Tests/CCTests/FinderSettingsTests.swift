@@ -51,6 +51,34 @@ struct FinderSettingsTests {
         try #require(folder.itemCount == count)
     }
 
+    private func waitForIcon(in folder: BoxController) async throws -> NSImage {
+        for _ in 0..<100 {
+            if let icon = folder.icon { return icon }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        return try #require(folder.icon)
+    }
+
+    @Test func slowFinderIconDoesNotBlockSettingsOrCounts() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let box = CCBox(root: root)
+        try box.prepare()
+        let gate = DispatchSemaphore(value: 0)
+        let folder = BoxController(box: box) { _ in
+            #expect(!Thread.isMainThread)
+            #expect(gate.wait(timeout: .now() + 4) == .success)
+            return NSImage(size: NSSize(width: 32, height: 32))
+        }
+        folder.observeExistingFolder()
+        try await waitForCount(0, in: folder)
+        #expect(folder.icon == nil)
+        _ = try box.addText("Hi", title: "Example")
+        try await waitForCount(1, in: folder)
+        gate.signal()
+        _ = try await waitForIcon(in: folder)
+    }
+
     @Test func finderChangesUpdateTheCountAndKeepACustomIcon() async throws {
         let files = FileManager.default
         let root = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -65,7 +93,7 @@ struct FinderSettingsTests {
         #expect(folder.icon == nil)
         folder.observeExistingFolder()
         try await waitForCount(0, in: folder)
-        #expect(folder.icon != nil)
+        _ = try await waitForIcon(in: folder)
         let note = box.root.appendingPathComponent("Reply.txt")
         try Data("Hi!".utf8).write(to: note)
         try await waitForCount(1, in: folder)
@@ -158,8 +186,7 @@ struct FinderSettingsTests {
         try #require(NSWorkspace.shared.setIcon(image, forFile: box.root.path, options: []))
         let folder = BoxController(box: box)
         folder.observeExistingFolder()
-        try await waitForCount(5, in: folder)
-        let icon = try #require(folder.icon)
+        let icon = try await waitForIcon(in: folder)
         let folderPreview = NSImage(size: NSSize(width: 256, height: 256), flipped: false) { rect in
             icon.draw(in: rect)
             return true

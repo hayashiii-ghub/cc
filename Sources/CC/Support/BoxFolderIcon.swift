@@ -1,7 +1,6 @@
 import AppKit
 import UniformTypeIdentifiers
 
-@MainActor
 enum BoxFolderIcon {
     static func installIfNeeded(at folder: URL) -> NSImage {
         let workspace = NSWorkspace.shared
