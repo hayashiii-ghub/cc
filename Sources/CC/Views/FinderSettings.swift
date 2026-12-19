@@ -13,6 +13,7 @@ struct FinderSettings: View {
     @ObservedObject var tools: AgentToolsStatusController
     @ObservedObject var updates: AppUpdateController
     @ObservedObject var navigation: SettingsNavigation<Page>
+    @ObservedObject var menuBar: MenuBarPreference
     let shortcuts: ShortcutController
     @ObservedObject var preferences: ShortcutPreferences
     let close: () -> Void
@@ -61,6 +62,9 @@ struct FinderSettings: View {
                         .buttonStyle(ClipLinkButton()).disabled(folder.isCopying)
                 }
                 .padding(.vertical, 11).padding(.horizontal, 13)
+                PreferenceSwitch("Show in menu bar",
+                                 detail: menuBar.isVisible ? nil : "Reopen cc: to access Settings.",
+                                 isOn: $menuBar.isVisible)
                 LoginPreference()
             }
         } value: { item in

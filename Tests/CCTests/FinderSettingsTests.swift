@@ -7,6 +7,19 @@ import Testing
 
 @MainActor
 struct FinderSettingsTests {
+    @Test func menuBarIsVisibleByDefaultAndRemembersChanges() throws {
+        let suite = "cc.menuBar.\(UUID())"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let first = MenuBarPreference(defaults: defaults)
+        #expect(first.isVisible)
+        first.isVisible = false
+        let next = MenuBarPreference(defaults: defaults)
+        #expect(!next.isVisible)
+        next.isVisible = true
+        #expect(MenuBarPreference(defaults: defaults).isVisible)
+    }
+
     @Test func setupIsOfferedOnceAndDoesNotOverrideAnOpenPage() throws {
         let suite = "cc.setup.\(UUID())"
         let defaults = try #require(UserDefaults(suiteName: suite))
@@ -68,6 +81,30 @@ struct FinderSettingsTests {
         _ = try box.addText("second", title: "Second")
         try await waitForCount(2, in: folder)
         #expect(try Data(contentsOf: icon) == existing)
+    }
+
+    @Test func menuBarFolderHasATabAndTransparentLettering() throws {
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("Assets/MenuBarTemplate.svg")
+        let mark = try #require(NSImage(contentsOf: url))
+        let icon = MenuBarIcon.templateImage(mark: mark)
+        #expect(icon.isTemplate)
+        #expect(icon.size == NSSize(width: 22, height: 22))
+        let sample = NSImage(size: NSSize(width: 88, height: 88), flipped: false) { rect in
+            icon.draw(in: rect)
+            return true
+        }
+        let tiff = try #require(sample.tiffRepresentation)
+        let bitmap = try #require(NSBitmapImageRep(data: tiff))
+        func alpha(_ x: Double, _ y: Double) throws -> CGFloat {
+            try #require(bitmap.colorAt(x: Int(x * Double(bitmap.pixelsWide) / 22),
+                                        y: Int(y * Double(bitmap.pixelsHigh) / 22))).alphaComponent
+        }
+        #expect(try alpha(4, 4) > 0.9)
+        #expect(try alpha(15, 4) < 0.1)
+        #expect(try alpha(2, 12) > 0.9)
+        #expect(try alpha(4.2, 12.5) < 0.1)
+        #expect(try alpha(17.5, 10.5) < 0.1)
     }
 
     private func folderArtwork() throws -> NSImage {
@@ -143,11 +180,12 @@ struct FinderSettingsTests {
         }, checker: { await preview.check() })
         let updates = AppUpdateController()
         let navigation = SettingsNavigation<FinderSettings.Page>(defaults: defaults)
+        let menuBar = MenuBarPreference(defaults: defaults)
         let preferences = ShortcutPreferences(defaults: defaults)
         let shortcuts = ShortcutController(preferences: preferences, onAddFinderSelection: {}, onOpenFolder: {})
         let controller = PanelController(title: "cc:") { close in
-            FinderSettings(folder: folder, tools: tools, updates: updates, navigation: navigation, shortcuts: shortcuts,
-                           preferences: preferences, close: close)
+            FinderSettings(folder: folder, tools: tools, updates: updates, navigation: navigation, menuBar: menuBar,
+                           shortcuts: shortcuts, preferences: preferences, close: close)
         }
         let screen = try #require(NSScreen.main)
         let button = NSRect(x: screen.visibleFrame.minX + 220, y: screen.visibleFrame.maxY, width: 24, height: 24)
@@ -188,6 +226,10 @@ struct FinderSettingsTests {
         #expect(home.midX == button.midX)
         window.appearance = NSAppearance(named: .aqua)
         try await render("light")
+        menuBar.isVisible = false
+        try await render("menu-hidden")
+        #expect(window.frame == home)
+        menuBar.isVisible = true
         for page in FinderSettings.Page.allCases {
             try await press(kVK_DownArrow)
             #expect(window.frame.width == 698 && window.frame.minX == home.minX)

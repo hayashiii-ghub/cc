@@ -1,6 +1,22 @@
 import AppKit
 import CCCore
+import Combine
 import SwiftUI
+
+@MainActor
+final class MenuBarPreference: ObservableObject {
+    private static let key = "showInMenuBar"
+    private let defaults: UserDefaults
+
+    @Published var isVisible: Bool {
+        didSet { defaults.set(isVisible, forKey: Self.key) }
+    }
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        isVisible = defaults.object(forKey: Self.key) as? Bool ?? true
+    }
+}
 
 @MainActor
 final class FinderApplication: NSObject, NSApplicationDelegate {
@@ -9,6 +25,7 @@ final class FinderApplication: NSObject, NSApplicationDelegate {
     private let tools = AgentToolsStatusController()
     private let updates = AppUpdateController()
     private let navigation = SettingsNavigation<FinderSettings.Page>()
+    private let menuBar = MenuBarPreference()
     private lazy var shortcuts = ShortcutController(
         preferences: ShortcutPreferences(),
         onAddFinderSelection: { [weak self] in self?.copySelection() },
@@ -19,26 +36,22 @@ final class FinderApplication: NSObject, NSApplicationDelegate {
         self?.updates.clearResult()
     }) { [unowned self] close in
         FinderSettings(folder: self.folder, tools: self.tools, updates: self.updates, navigation: self.navigation,
-                       shortcuts: self.shortcuts, preferences: self.shortcuts.preferences, close: close)
+                       menuBar: self.menuBar, shortcuts: self.shortcuts, preferences: self.shortcuts.preferences, close: close)
     }
+    private var menuBarObservation: AnyCancellable?
     private var statusItem: NSStatusItem?
     private var statusMenu: StatusMenu?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        item.button?.image = MenuBarIcon.templateImage()
-        item.button?.setAccessibilityLabel("cc:")
-        item.button?.target = self
-        item.button?.action = #selector(statusClick(_:))
-        item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
-        statusItem = item
-
         let menu = NSMenu()
         menu.addItem(withTitle: "Open in Finder", action: #selector(openFolder), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Copy Files…", action: #selector(chooseFiles), keyEquivalent: "o").target = self
         menu.addItem(.separator())
         statusMenu = StatusMenu(appName: "cc:", helpURL: CCApplication.helpURL, menu: menu) { [weak self] in
             self?.settings.show()
+        }
+        menuBarObservation = menuBar.$isVisible.removeDuplicates().sink { [weak self] visible in
+            self?.setMenuBarVisible(visible)
         }
 
         NSApp.servicesProvider = services
@@ -62,6 +75,24 @@ final class FinderApplication: NSObject, NSApplicationDelegate {
            !LaunchAtLogin.wasLaunchedAtLogin {
             settings.show()
         }
+    }
+
+    private func setMenuBarVisible(_ visible: Bool) {
+        guard visible else {
+            if let statusItem { NSStatusBar.system.removeStatusItem(statusItem) }
+            statusItem = nil
+            return
+        }
+        guard statusItem == nil else { return }
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        item.autosaveName = "cc"
+        item.button?.toolTip = "cc:"
+        item.button?.image = MenuBarIcon.templateImage()
+        item.button?.setAccessibilityLabel("cc:")
+        item.button?.target = self
+        item.button?.action = #selector(statusClick(_:))
+        item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
+        statusItem = item
     }
 
     private var finderIsFrontmost: Bool {
