@@ -62,14 +62,14 @@ struct FinderSettings: View {
                         .buttonStyle(ClipLinkButton()).disabled(folder.isCopying)
                 }
                 .padding(.vertical, 11).padding(.horizontal, 13)
-                PreferenceSwitch("Show in menu bar",
-                                 detail: menuBar.isVisible ? nil : "Reopen cc: to access Settings.",
-                                 isOn: $menuBar.isVisible)
+                PreferenceSwitch(menuBar: $menuBar.isVisible, hiddenHint: "Reopen cc: to access Settings.")
                 LoginPreference()
             }
         } value: { item in
             switch item {
-            case .shortcuts: Text(preferences.values.openFolder.displayString)
+            case .shortcuts:
+                Text(preferences.values.openFolder.displayString)
+                    .accessibilityLabel(preferences.values.openFolder.accessibilityString)
             case .agents:
                 if tools.report?.isNewSetup == true && !tools.isWorking {
                     Text("Set Up").foregroundStyle(.tint)
@@ -80,8 +80,9 @@ struct FinderSettings: View {
             }
         } actions: { item in
             if item == .agents {
-                Button(action: tools.refresh) { Image(systemName: "arrow.clockwise").accessibilityLabel("Check AI Tools").help("Check AI Tools") }
+                Button(action: tools.refresh) { Image(systemName: "arrow.clockwise") }
                     .disabled(tools.isWorking)
+                    .accessibilityLabel("Check AI Tools").help("Check AI Tools")
             }
         } detail: { item in
             switch item {

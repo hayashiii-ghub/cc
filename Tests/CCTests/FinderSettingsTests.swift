@@ -234,6 +234,23 @@ struct FinderSettingsTests {
             try await press(kVK_DownArrow)
             #expect(window.frame.width == 698 && window.frame.minX == home.minX)
             try await render(page.rawValue)
+            if page == .shortcuts {
+                func recorder(in view: NSView) -> ShortcutRecorderButton? {
+                    if let button = view as? ShortcutRecorderButton, !button.visibleRect.isEmpty { return button }
+                    return view.subviews.lazy.compactMap { recorder(in: $0) }.first
+                }
+                let button = try #require(recorder(in: host))
+                button.performClick(nil)
+                try await render("shortcut-editing")
+                #expect(window.firstResponder === button)
+                #expect(preferences.recordingAction == .openFolder)
+                let escape = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+                    characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: UInt16(kVK_Escape)))
+                #expect(button.performKeyEquivalent(with: escape))
+                #expect(preferences.recordingAction == nil && navigation.page == .shortcuts)
+                #expect(preferences.values == .defaults)
+            }
             if page == .agents {
                 window.appearance = NSAppearance(named: .darkAqua)
                 try await render("tools-dark")

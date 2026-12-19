@@ -4,7 +4,7 @@ struct ShortcutSettings: View {
     let controller: ShortcutController
     @ObservedObject var preferences: ShortcutPreferences
     var body: some View {
-        PreferenceGroup("Finder") {
+        PreferenceGroup {
             let combined = preferences.values.addFinderSelection == nil
             PreferenceRow("Open in Finder", detail: combined ? "Hold to copy files in Finder or text from Snippets." : nil) {
                 recorder(.openFolder, "Open in Finder")
@@ -15,8 +15,10 @@ struct ShortcutSettings: View {
                 }
             }
             if preferences.values != .defaults {
-                Button("Reset to ⌥C") { controller.restoreDefaults() }
-                    .buttonStyle(ClipLinkButton()).settingsCell()
+                let binding = ShortcutConfiguration.defaults.openFolder
+                ShortcutResetButton(shortcut: binding.keycaps.joined(), spokenShortcut: binding.accessibilityString) {
+                    controller.restoreDefaults()
+                }
             }
             if let message = preferences.errorMessage { SettingsNote(message, isWarning: true) }
         }

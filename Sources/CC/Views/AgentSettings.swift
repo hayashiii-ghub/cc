@@ -15,7 +15,7 @@ extension AgentToolsReport {
         case .outdated: return "Update available"
         case .userModified: return "Edited skills found"
         case .unknown: return "Status unavailable"
-        case .blocked, .upToDate: return "Setup needs review"
+        case .blocked, .upToDate: return "Needs review"
         }
     }
 }
@@ -114,10 +114,11 @@ struct AgentConnections: View {
             }
             Spacer(minLength: 0)
             if actionable && !tools.isWorking {
-                Button(component.status == .notInstalled ? "Set Up" : "Update", action: tools.setUp)
+                let title = component.status == .notInstalled ? "Set Up" : "Update"
+                Button(title, action: tools.setUp)
                     .buttonStyle(ClipPrimaryButton())
                     .padding(.vertical, 4)
-                    .accessibilityLabel("\(component.status == .notInstalled ? "Set up" : "Update") \(component.name)")
+                    .accessibilityLabel("\(title) \(component.name)")
             } else if !command && component.status == .upToDate {
                 Image(systemName: "checkmark.circle.fill")
                     .font(.system(size: 16)).foregroundStyle(.green)
