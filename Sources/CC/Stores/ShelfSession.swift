@@ -26,7 +26,14 @@ final class ShelfSession: ObservableObject {
     @Published var colorOutput: (source: UUID, item: ShelfItem)?
     @Published var multiple = false
     @Published var showsOptions = false
-    @Published private(set) var settingsPage: SettingsPage?
+    @Published private(set) var settingsPage: SettingsPage? {
+        didSet {
+            if settingsPage == nil { settingsFromMenuBar = false }
+            if settingsPage != .agents && agentDetailsExpanded { agentDetailsExpanded = false }
+        }
+    }
+    @Published var agentDetailsExpanded = false
+    private(set) var settingsFromMenuBar = false
     private var resumeSearch = false
     var showsSettings: Bool { settingsPage != nil }
     @Published private(set) var order: [UUID] = [] {
@@ -38,13 +45,29 @@ final class ShelfSession: ObservableObject {
     let directPaste = DirectPaste()
     lazy var colorSampler = NSColorSampler()
     @Published var activeVariant: UUID?
+    private var editResult: (row: UUID, copy: UUID)?
+    private var editedCopy: ShelfItem? {
+        guard let editResult, focused?.shelfRowID == editResult.row else { return nil }
+        return history.items.first { $0.id == editResult.copy }
+    }
+    var editedCopyID: UUID? { editedCopy?.id }
+
+    func chooseVariant(_ id: UUID) {
+        if let focused { markRead(focused) }
+        activeVariant = id
+    }
     private(set) var results = ShelfResults()
     var group: [ShelfItem] {
         focused.map(results.group(for:)) ?? []
     }
     var variants: [ShelfItem] {
-        if search != ShelfSearch(), focused?.handoff?.role == .request { return group }
-        return group.filter { $0.handoff?.role != .request }
+        let includeRequest = search != ShelfSearch() && focused?.handoff?.role == .request
+        var options = includeRequest ? group : group.filter { $0.handoff?.role != .request }
+        if let editedCopy, let focused {
+            if options.isEmpty { options = [focused] }
+            options.append(editedCopy)
+        }
+        return options
     }
 
     func moveVariant(by offset: Int) {
@@ -53,7 +76,7 @@ final class ShelfSession: ObservableObject {
         guard let index = choices.firstIndex(where: { $0.id == current.id }),
               choices.indices.contains(index + offset) else { return }
         let next = choices[index + offset]
-        activeVariant = next.handoff?.role == .request ? nil : next.id
+        chooseVariant(next.id)
     }
     var focused: ShelfItem? {
         if let cursor, selected.isEmpty || selected.contains(cursor) {
@@ -62,7 +85,10 @@ final class ShelfSession: ObservableObject {
         return order.first.flatMap(results.row) ?? visible.first
     }
     func material(for row: ShelfItem) -> ShelfItem {
-        results.material(for: row, variant: activeVariant)
+        if row.id == focused?.id, let activeVariant, activeVariant == editResult?.copy, let editedCopy {
+            return editedCopy
+        }
+        return results.material(for: row, variant: activeVariant)
     }
     var preview: ShelfItem? { editingItem ?? focused.map(material(for:)) }
     var editingImage: Bool { detail == .edit && preview?.kind == .image }
@@ -72,9 +98,14 @@ final class ShelfSession: ObservableObject {
         return preview.map { [$0] } ?? []
     }
     var showsDetail: Bool { detail != .preview || preview != nil }
+    var acceptsDraftItems: Bool {
+        detail == .compose && composer.draft.ready == nil && !composer.choosingDestination && !composer.saving
+    }
     var isEditing: Bool { detail != .preview && detail != .shortcuts }
     @Published var detailOnLeft = false
-    var layout: ShelfLayout { ShelfLayout(expanded: expanded, imageEditor: editingImage && !showsSettings) }
+    var layout: ShelfLayout {
+        showsSettings ? .compact : ShelfLayout(expanded: expanded, imageEditor: editingImage)
+    }
     var showsBothPanes: Bool {
         if let settingsPage { return settingsPage != .home }
         return showsDetail && !editingImage
@@ -190,9 +221,10 @@ final class ShelfSession: ObservableObject {
 
     func showSettings() { showSettings(nil) }
 
-    func showSettings(_ page: SettingsPage?) {
+    func showSettings(_ page: SettingsPage?, fromMenuBar: Bool = false) {
         guard pendingRemoval == nil, !isChoosing, !composer.saving else { return }
         if !showsSettings {
+            settingsFromMenuBar = fromMenuBar
             showsOptions = false
             isTargeted = false
             resumeSearch = searchFocused
@@ -203,21 +235,26 @@ final class ShelfSession: ObservableObject {
 
     func backInSettings() {
         guard let settingsPage else { return }
-        if settingsPage == .home { dismissSettings() }
-        else { self.settingsPage = .home }
+        if settingsPage != .home { self.settingsPage = .home }
+        else if settingsFromMenuBar { closeSettingsWindow() }
+        else { dismissSettings() }
+    }
+
+    func closeSettingsWindow() {
+        // Hiding the shelf unmounts its editor and discards unsaved edits.
+        if isEditing { dismissSettings() }
+        else { close() }
     }
 
     func dismissSettings() {
         guard showsSettings else { return }
         settingsPage = nil
-        if tab == .shelf { store.markSeen() }
         searchFocused = resumeSearch && showsSearch
     }
 
     func selectTab(_ value: Tab) {
         dismissSettings()
-        if !composer.picking { detail = .preview }
-        if value == .shelf { store.markSeen() }
+        if !acceptsDraftItems { draftOrigin = nil; detail = .preview }
         guard value != tab else { return }
         library.stopWatching()
         if value == .downloads { library.watchDownloads() }
@@ -346,10 +383,16 @@ final class ShelfSession: ObservableObject {
         if !extending || anchor == nil { clearSelection() }
         toggle(id, range: extending)
         revealID = id
+        if !extending, !acceptsDraftItems, let row = results.row(id) { markRead(row) }
+    }
+
+    private func markRead(_ item: ShelfItem) {
+        if tab == .shelf { store.markSeen(rowID: item.shelfRowID) }
     }
 
     func click(_ item: ShelfItem, flags: NSEvent.ModifierFlags = []) {
-        if composer.picking { composer.toggle(material(for: item)); return }
+        if acceptsDraftItems { composer.toggle(material(for: item)); return }
+        if !multiple && flags.isDisjoint(with: [.command, .shift]) { markRead(item) }
         detail = .preview
         if !multiple && !flags.contains(.command) && !flags.contains(.shift) { clearSelection() }
         toggle(item.id, range: flags.contains(.shift))
@@ -358,6 +401,29 @@ final class ShelfSession: ObservableObject {
     func reorder(_ index: Int, by offset: Int) {
         guard order.indices.contains(index), order.indices.contains(index + offset) else { return }
         order.swapAt(index, index + offset)
+    }
+
+    func finishEditing(_ payload: ShelfTransfer.Payload, title: String? = nil) {
+        guard detail == .edit || detail == .convert, let source = editingItem else { return }
+        let rowID = source.id == editResult?.copy ? editResult?.row : source.shelfRowID
+        guard let id = history.insert(payload, title: title) else {
+            announce("履歴に追加できるサイズを超えています")
+            return
+        }
+        detail = .preview
+        if tab == .history, results.row(id) != nil {
+            clearSelection()
+            toggle(id)
+            revealID = id
+        } else if let row = visible.first(where: { $0.shelfRowID == rowID }) {
+            clearSelection()
+            toggle(row.id)
+            editResult = (row.shelfRowID, id)
+            activeVariant = id
+            revealID = row.id
+        } else {
+            announce("編集したコピーを履歴に保存しました")
+        }
     }
 
     func showHistory(_ payload: ShelfTransfer.Payload, title: String? = nil) {
@@ -374,6 +440,7 @@ final class ShelfSession: ObservableObject {
 
     func pin(_ items: [ShelfItem], toggle: Bool = true) {
         guard !busy, !items.isEmpty else { return }
+        if items.count == 1, let item = items.first { markRead(item) }
         if toggle, items.count == 1, let pin = library.pin(for: items[0]) {
             removePins([pin.id])
         } else {
@@ -400,34 +467,79 @@ final class ShelfSession: ObservableObject {
     }
 
     func copyRequest(_ id: UUID) {
-        copy([ShelfItem(clipboard: .text(HandoffComposer.reference(for: id)))])
+        let copied = ShelfTransfer.copy([ShelfItem(clipboard: .text(HandoffComposer.reference(for: id)))], to: clipboard())
+        if composer.draft.ready == id {
+            composer.draft.copied = copied
+            composer.error = copied ? nil : "依頼は保存済みです。コピーを再試行してください。"
+        }
+        announce(copied ? "依頼文をコピーしました" : "コピーできませんでした")
+    }
+
+    private struct DraftOrigin {
+        let tab: Tab
+        let search: ShelfSearch
+        let showsSearch: Bool
+        let order: [UUID]
+        let focus: UUID?
+        let variant: UUID?
+        let multiple: Bool
+    }
+    private var draftOrigin: DraftOrigin?
+
+    private func restoreDraftOrigin() {
+        guard let origin = draftOrigin else { return }
+        draftOrigin = nil
+        if tab != origin.tab { selectTab(origin.tab) }
+        showsSearch = origin.showsSearch
+        search = origin.search
+        let ids = Dictionary(uniqueKeysWithValues: visible.map { ($0.shelfRowID, $0.id) })
+        order = origin.order.compactMap { ids[$0] }
+        cursor = origin.focus.flatMap { ids[$0] }
+        anchor = cursor
+        multiple = origin.multiple
+        activeVariant = origin.variant
+        revealID = cursor ?? order.first ?? visible.first?.id
     }
 
     func handoff(_ items: [ShelfItem]) {
         guard !busy else { return }
         searchFocused = false
+        if items.count == 1, let item = items.first { markRead(item) }
+        draftOrigin = DraftOrigin(tab: tab, search: search, showsSearch: showsSearch,
+                                  order: selection.map(\.shelfRowID), focus: focused?.shelfRowID,
+                                  variant: activeVariant, multiple: multiple)
         composer.begin(items)
         detail = .compose
     }
 
-    func saveRequest() {
+    @discardableResult
+    func saveRequest() -> Task<Void, Never>? {
         guard !busy, detail == .compose, !composer.choosingDestination, !composer.picking,
-              composer.draft.canPrepare, composer.draft.ready == nil else { return }
-        Task {
-            if await composer.prepare() != nil { store.refresh() }
+              composer.draft.canPrepare, composer.draft.ready == nil else { return nil }
+        let changeCount = clipboard().changeCount
+        return Task {
+            guard detail == .compose, composer.draft.ready == nil, let id = await composer.prepare() else { return }
+            store.refresh()
+            guard detail == .compose else { return }
+            // Do not replace something the user copied while large attachments were being saved.
+            if clipboard().changeCount == changeCount { copyRequest(id) }
+            else { composer.error = "保存中にクリップボードが変わりました。必要なら依頼文をコピーしてください。" }
         }
     }
 
     func dismissDetail() {
+        let closingDraft = detail == .compose
         composer.choosingDestination = false
         if detail == .templates && composer.editingTemplates { detail = .compose }
         else { detail = .preview }
         composer.picking = false
         composer.editingTemplates = false
+        if closingDraft { restoreDraftOrigin() }
     }
 
     func pasteToApp(_ items: [ShelfItem]) {
         guard !items.isEmpty else { return }
+        if items.count == 1, let item = items.first { markRead(item) }
         let board = clipboard()
         guard ShelfTransfer.copy(items, to: board) else { announce("コピーできませんでした"); return }
         if !directPaste.pasteIfAvailable(board: board, close: close) {
@@ -482,11 +594,13 @@ final class ShelfSession: ObservableObject {
     func copy(_ items: [ShelfItem]? = nil) {
         let targets = items ?? selection.map(material(for:))
         guard !targets.isEmpty else { return }
+        if targets.count == 1, let item = targets.first { markRead(item) }
         announce(ShelfTransfer.copy(targets, to: clipboard()) ? "\(targets.count)件をコピーしました" : "コピーできませんでした")
     }
 
     @discardableResult
     func open(_ item: ShelfItem) -> Task<Void, Never>? {
+        markRead(item)
         if tab != .shelf { copy([item]) }
         else if item.canEdit && item.kind != .link { edit(item) }
         else { return store.open(item) }
@@ -496,6 +610,7 @@ final class ShelfSession: ObservableObject {
     func edit(_ item: ShelfItem) {
         guard item.canEdit, !composer.picking, pendingRemoval == nil,
               let row = visible.first(where: { material(for: $0).id == item.id }) else { return }
+        markRead(row)
         searchFocused = false
         if selected != [row.id] {
             clearSelection()
@@ -601,7 +716,7 @@ final class ShelfSession: ObservableObject {
     @discardableResult
     func add(_ contents: [ShelfTransfer.Payload]) -> Bool {
         guard !busy, !contents.isEmpty else { return false }
-        if detail == .compose && composer.draft.ready == nil {
+        if acceptsDraftItems {
             for payload in contents { composer.toggle(ShelfItem(clipboard: payload)) }
             return true
         }
@@ -652,6 +767,8 @@ final class ShelfSession: ObservableObject {
 
     func leave() {
         endItemDrag()
+        editResult = nil
+        draftOrigin = nil
         settingsPage = nil
         showsOptions = false
         library.stopWatching()

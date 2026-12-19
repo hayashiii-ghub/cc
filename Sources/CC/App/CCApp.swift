@@ -74,9 +74,11 @@ final class CCApplication: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
-        app.delegate = shared
-        terminateDuplicateInstances()
-        app.run()
+        // Constructing the shelf also opens its private stores. Only load it for explicit recovery.
+        let delegate: NSApplicationDelegate = CommandLine.arguments.dropFirst().contains("--legacy-shelf")
+            ? shared : FinderApplication()
+        app.delegate = delegate
+        withExtendedLifetime(delegate) { app.run() }
     }
 
     private static func activateRunningInstance() {
@@ -84,15 +86,6 @@ final class CCApplication: NSObject, NSApplicationDelegate, NSMenuDelegate {
             $0.bundleIdentifier == bundleIdentifier
         }
         runningInstance?.activate(options: [])
-    }
-
-    private static func terminateDuplicateInstances() {
-        let currentProcessIdentifier = ProcessInfo.processInfo.processIdentifier
-        for application in NSWorkspace.shared.runningApplications where
-            application.processIdentifier != currentProcessIdentifier
-            && application.bundleIdentifier == bundleIdentifier {
-            application.terminate()
-        }
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -317,16 +310,8 @@ final class CCApplication: NSObject, NSApplicationDelegate, NSMenuDelegate {
             guard let statusItem else { return }
             menuBarShelfController.hideShelf()
             statusMenu?.show(on: statusItem)
-        } else {
-            let eventWindow = event?.window
-            let eventLocation = event.flatMap { event in
-                eventWindow?.convertPoint(toScreen: event.locationInWindow)
-            }
-            toggleShelf(
-                relativeTo: sender,
-                clickLocation: eventLocation ?? NSEvent.mouseLocation,
-                clickScreen: eventWindow?.screen
-            )
+        } else if let anchor = StatusMenu.anchor(for: sender, event: event) {
+            menuBarShelfController.toggleSettings(relativeTo: sender, below: anchor.frame, on: anchor.screen)
         }
     }
 
@@ -478,27 +463,19 @@ final class CCApplication: NSObject, NSApplicationDelegate, NSMenuDelegate {
         )
     }
 
-    private func toggleShelf(
-        relativeTo clickedButton: NSStatusBarButton? = nil,
-        clickLocation: NSPoint? = nil,
-        clickScreen: NSScreen? = nil
-    ) {
+    private func toggleShelf() {
         guard !shelfSession.isChoosing else { return }
-        let location = clickLocation ?? NSEvent.mouseLocation
-        guard let screen = targetScreen(location: location, preferredScreen: clickScreen) else { return }
-        guard let button = clickedButton ?? statusItem?.button else { return }
+        let location = NSEvent.mouseLocation
+        guard let screen = targetScreen(location: location), let button = statusItem?.button else { return }
         menuBarShelfController.toggleShelf(
             relativeTo: button,
             clickLocation: location,
             clickScreen: screen,
-            nearPointer: clickedButton == nil
+            nearPointer: true
         )
     }
 
-    private func targetScreen(
-        location: NSPoint,
-        preferredScreen: NSScreen? = nil
-    ) -> NSScreen? {
+    private func targetScreen(location: NSPoint) -> NSScreen? {
         let screens = NSScreen.screens
         let descriptors = screens.compactMap { screen -> ShelfScreenDescriptor? in
             guard let id = screen.ccShelfDisplayID else { return nil }
@@ -509,8 +486,7 @@ final class CCApplication: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         guard let id = ShelfScreenPolicy.displayID(
             screens: descriptors,
-            location: location,
-            preferredScreenID: preferredScreen?.ccShelfDisplayID
+            location: location
         ) else {
             return nil
         }

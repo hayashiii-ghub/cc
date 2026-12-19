@@ -40,7 +40,10 @@ final class ShelfStore: ObservableObject {
     }
     @Published private(set) var items: [ShelfItem] = []
     @Published private(set) var unreadRowIDs: Set<UUID> = []
-    var unreadItemIDs: Set<UUID> { Set(items.map(\.id)).subtracting(seenItemIDs) }
+    var unreadItemIDs: Set<UUID> { Set(unreadItems.map(\.id)) }
+    private var unreadItems: [ShelfItem] {
+        items.filter { $0.source != "human" && !seenItemIDs.contains($0.id) }
+    }
     @Published private(set) var pendingRemoval: ShelfRemovalRequest?
     @Published private(set) var storageError: String?
     @Published private(set) var isExporting = false
@@ -132,14 +135,14 @@ final class ShelfStore: ObservableObject {
         }
     }
 
-    func markSeen() {
-        guard !unreadRowIDs.isEmpty else { return }
-        rememberSeen(unreadItemIDs)
+    func markSeen(rowID: UUID) {
+        guard unreadRowIDs.contains(rowID) else { return }
+        rememberSeen(Set(unreadItems.filter { $0.shelfRowID == rowID }.map(\.id)))
     }
 
     private func updateUnreadRows() {
         // A later reply must light up a previously read request, so persist individual IDs.
-        let rows = Set(items.lazy.filter { !self.seenItemIDs.contains($0.id) }.map(\.shelfRowID))
+        let rows = Set(unreadItems.map(\.shelfRowID))
         if unreadRowIDs != rows { unreadRowIDs = rows }
     }
 

@@ -13,7 +13,7 @@ struct ShortcutRecorder: View {
     var body: some View {
         ZStack {
             if isRecording {
-                Text("キーを入力…").foregroundStyle(Color.ccAccent)
+                Text("Press keys…").foregroundStyle(Color.ccAccent)
             } else {
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 4) {
@@ -65,9 +65,9 @@ private struct ShortcutButton: NSViewRepresentable {
         button.onBegin = onBegin
         button.onCancel = onCancel
         button.onRecord = onRecord
-        button.setAccessibilityLabel("\(actionName)のショートカット")
-        button.setAccessibilityValue(isRecording ? "入力中" : binding.accessibilityString)
-        button.toolTip = isRecording ? "キーを入力してください。Escで取り消します。" : "クリックしてショートカットを変更"
+        button.setAccessibilityLabel("\(actionName) shortcut")
+        button.setAccessibilityValue(isRecording ? "Recording" : binding.accessibilityString)
+        button.toolTip = isRecording ? "Press a shortcut or Esc to cancel." : "Click to change the shortcut"
         button.setRecording(isRecording)
     }
 

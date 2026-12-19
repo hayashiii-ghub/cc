@@ -1,0 +1,287 @@
+import AppKit
+import CCCore
+import SwiftUI
+
+@MainActor
+final class FinderApplication: NSObject, NSApplicationDelegate {
+    private let folder = BoxController()
+    private lazy var services = FinderServices(folder: folder)
+    private let tools = AgentToolsStatusController()
+    private let updates = AppUpdateController()
+    private let navigation = SettingsNavigation<FinderSettings.Page>()
+    private lazy var shortcuts = ShortcutController(
+        preferences: ShortcutPreferences(),
+        onAddFinderSelection: { [weak self] in self?.copySelection() },
+        onToggleShelf: { [weak self] in self?.openFolder() }
+    )
+    private lazy var settings = PanelController(title: "cc:", onClose: { [weak self] in
+        self?.navigation.page = nil
+        self?.updates.clearResult()
+    }) { [unowned self] close in
+        FinderSettings(folder: self.folder, tools: self.tools, updates: self.updates, navigation: self.navigation,
+                       shortcuts: self.shortcuts, preferences: self.shortcuts.preferences, close: close)
+    }
+    private var statusItem: NSStatusItem?
+    private var statusMenu: StatusMenu?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        item.button?.image = ShelfIcon.templateImage()
+        item.button?.setAccessibilityLabel("cc:")
+        item.button?.target = self
+        item.button?.action = #selector(statusClick(_:))
+        item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
+        statusItem = item
+
+        let menu = NSMenu()
+        menu.addItem(withTitle: "Open in Finder", action: #selector(openFolder), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Copy Files…", action: #selector(chooseFiles), keyEquivalent: "o").target = self
+        menu.addItem(.separator())
+        statusMenu = StatusMenu(appName: "cc:", helpURL: SettingsView.helpURL, menu: menu) { [weak self] in
+            self?.settings.show()
+        }
+
+        NSApp.servicesProvider = services
+        folder.observeExistingFolder()
+        tools.checkAfterVersionChange()
+        updates.onNeedsAttention = { [weak self] in
+            self?.navigation.page = .about
+            self?.settings.showForUpdate()
+        }
+#if DEBUG
+        if UserDefaults.standard.object(forKey: "SUEnableAutomaticChecks") == nil {
+            updates.updater.automaticallyChecksForUpdates = false
+        }
+#endif
+        updates.start()
+        shortcuts.start(finderIsFrontmost: finderIsFrontmost)
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self, selector: #selector(frontmostChanged), name: NSWorkspace.didActivateApplicationNotification, object: nil
+        )
+        if notification.userInfo?[NSApplication.launchIsDefaultUserInfoKey] as? Bool == true,
+           !LaunchAtLogin.wasLaunchedAtLogin {
+            settings.show()
+        }
+    }
+
+    private var finderIsFrontmost: Bool {
+        NSWorkspace.shared.frontmostApplication?.bundleIdentifier == FinderSelectionReader.finderBundleIdentifier
+    }
+
+    @objc private func frontmostChanged() {
+        shortcuts.updateFinderAvailability(finderIsFrontmost)
+    }
+
+    @objc private func statusClick(_ button: NSStatusBarButton) {
+        let event = NSApp.currentEvent
+        if StatusMenu.isMenuClick(event), let statusItem {
+            settings.closeMenu()
+            statusMenu?.show(on: statusItem)
+        } else if let anchor = StatusMenu.anchor(for: button, event: event) {
+            settings.toggleMenu(below: anchor.frame, on: anchor.screen)
+        }
+    }
+
+    @objc private func openFolder() {
+        settings.closeMenu()
+        folder.open()
+    }
+
+    @objc private func chooseFiles() {
+        folder.chooseFiles()
+    }
+
+    private func copySelection() {
+        guard finderIsFrontmost else { return }
+        do {
+            let urls = try FinderSelectionReader().selectedFileURLs()
+            if urls.isEmpty {
+                openFolder()
+            } else if try !services.copySnippetIfSelected(urls) {
+                folder.copyFiles(urls)
+            }
+        } catch {
+            NSApp.presentError(error)
+        }
+    }
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        for url in urls {
+            switch CCDeepLink(url: url) {
+            case .settings: settings.show()
+            case .shelf: openFolder()
+            case .item(let id):
+                Task {
+                    do {
+                        try await services.openShelfItem(id, in: CCRepository(), with: ShelfItemOpener())
+                    } catch {
+                        NSApp.presentError(error)
+                    }
+                }
+            default: continue
+            }
+        }
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        settings.show()
+        return true
+    }
+
+    func applicationDidChangeScreenParameters(_ notification: Notification) {
+        settings.closeMenu()
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        tools.isInstalling || folder.isCopying ? .terminateCancel : .terminateNow
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        NSWorkspace.shared.notificationCenter.removeObserver(self)
+        shortcuts.stop()
+    }
+}
+
+@MainActor
+final class BoxController: ObservableObject {
+    @Published private(set) var box: CCBox
+    @Published private(set) var isCopying = false
+    @Published private(set) var itemCount: Int?
+    @Published private(set) var icon: NSImage?
+    private var monitor: DispatchSourceFileSystemObject?
+    private var countTask: Task<Void, Never>?
+
+    init(box: CCBox = .configured) {
+        self.box = box
+    }
+
+    deinit {
+        monitor?.cancel()
+        countTask?.cancel()
+    }
+
+    func observeExistingFolder() {
+        if monitor != nil {
+            refreshCount()
+            return
+        }
+        guard FileManager.default.fileExists(atPath: box.root.path),
+              (try? box.prepare()) != nil else { return }
+        observePreparedFolder()
+    }
+
+    private func observePreparedFolder() {
+        stopObserving()
+        icon = BoxFolderIcon.installIfNeeded(at: box.root)
+        let fd = Darwin.open(box.root.path, O_EVTONLY | O_DIRECTORY | O_NOFOLLOW)
+        if fd >= 0 {
+            let source = DispatchSource.makeFileSystemObjectSource(
+                fileDescriptor: fd, eventMask: [.write, .rename, .delete, .revoke], queue: .main
+            )
+            source.setCancelHandler { Darwin.close(fd) }
+            source.setEventHandler { [weak self] in
+                guard let self, let events = self.monitor?.data else { return }
+                if !events.intersection([.rename, .delete, .revoke]).isEmpty {
+                    self.stopObserving()
+                } else {
+                    self.refreshCount()
+                }
+            }
+            monitor = source
+            source.resume()
+        }
+        refreshCount()
+    }
+
+    private func stopObserving() {
+        monitor?.cancel()
+        monitor = nil
+        countTask?.cancel()
+        itemCount = nil
+        icon = nil
+    }
+
+    private func refreshCount() {
+        countTask?.cancel()
+        countTask = Task { [weak self, box] in
+            // A copy can generate several directory events before its final rename.
+            try? await Task.sleep(for: .milliseconds(75))
+            guard !Task.isCancelled else { return }
+            let count = await Task.detached(priority: .utility) { try? box.transferCount() }.value
+            guard !Task.isCancelled else { return }
+            self?.itemCount = count
+        }
+    }
+
+    func open() {
+        do {
+            try box.prepare()
+            if monitor == nil { observePreparedFolder() }
+            if !NSWorkspace.shared.open(box.root) {
+                throw CCRepositoryError(code: "open_failed", message: "Finder could not open this folder.")
+            }
+        } catch {
+            NSApp.presentError(error)
+        }
+    }
+
+    func chooseFolder() {
+        guard !isCopying else { return }
+        let picker = NSOpenPanel()
+        picker.canChooseDirectories = true
+        picker.canChooseFiles = false
+        picker.canCreateDirectories = true
+        picker.directoryURL = box.root.deletingLastPathComponent()
+        picker.prompt = "Use Folder"
+        picker.message = "AI tools can access this folder, including Pinned and Snippets. cc: adds a folder icon if you haven’t set one. Existing files stay in place."
+        guard picker.runModal() == .OK, let url = picker.url else { return }
+        do {
+            let selected = CCBox(root: url)
+            try selected.select()
+            box = selected
+            observePreparedFolder()
+        } catch {
+            NSApp.presentError(error)
+        }
+    }
+
+    func chooseFiles() {
+        guard !isCopying else { return }
+        let picker = NSOpenPanel()
+        picker.allowsMultipleSelection = true
+        picker.canChooseDirectories = true
+        picker.prompt = "Copy"
+        picker.message = "Copy files and folders to \(box.root.path). Originals stay in place."
+        if picker.runModal() == .OK { copyFiles(picker.urls) }
+    }
+
+    func copyFiles(_ urls: [URL]) {
+        guard !isCopying, !urls.isEmpty else { return }
+        isCopying = true
+        Task { [box] in
+            let (copies, errors) = await Task.detached(priority: .userInitiated) {
+                var copies: [URL] = []
+                var errors: [String] = []
+                for url in urls {
+                    do {
+                        copies.append(URL(fileURLWithPath: try box.add(url).path))
+                    } catch {
+                        errors.append("\(url.lastPathComponent) — \(error.localizedDescription)")
+                    }
+                }
+                return (copies, errors)
+            }.value
+            isCopying = false
+            if !copies.isEmpty {
+                observeExistingFolder()
+                NSWorkspace.shared.activateFileViewerSelecting(copies)
+            }
+            if !errors.isEmpty {
+                let alert = NSAlert()
+                alert.messageText = "Couldn’t copy \(errors.count) item(s)"
+                alert.informativeText = errors.joined(separator: "\n")
+                alert.runModal()
+            }
+        }
+    }
+}

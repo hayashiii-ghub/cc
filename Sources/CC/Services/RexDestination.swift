@@ -1,3 +1,4 @@
+import CCCore
 import Foundation
 
 struct RexDestination: Identifiable, Equatable, Sendable {
@@ -65,13 +66,19 @@ struct RexDestination: Identifiable, Equatable, Sendable {
 
     private static func status(_ session: String, _ block: String, _ title: String) throws -> Self? {
         let records = try rows("records", ["block", "call", "-s", session, "-b", block, "program_status"])
-        guard let record = records.max(by: {
-            ($0["updated_at"] as? String ?? "") < ($1["updated_at"] as? String ?? "")
-        }), let app = (record["effective_app"] ?? record["app"]) as? String,
-           let agent = ["codex": "Codex", "claude-code": "Claude Code", "claude": "Claude Code"][app],
+        return destination(session: session, block: block, title: title, records: records)
+    }
+
+    static func destination(session: String, block: String, title: String, records: [[String: Any]]) -> Self? {
+        // A worker can report idle while the program accepting terminal input is still busy.
+        guard let record = records.first(where: { $0["id"] == nil || $0["id"] as? String == "" }),
+           let app = record["effective_app"] as? String ?? record["app"] as? String,
+           let source = ["codex": "codex", "claude-code": "claude", "claude": "claude",
+                         "grok": "grok", "grok-build": "grok"][app],
            let owner = record["owner"] as? [String: Any], let pid = owner["pid"] as? Int,
            let state = record["state"] as? String else { return nil }
-        return Self(session: session, block: block, process: pid, agent: agent, title: title, state: state)
+        return Self(session: session, block: block, process: pid, agent: CCSource.displayName(for: source),
+                    title: title, state: state)
     }
 
     func place(reference: String) throws {

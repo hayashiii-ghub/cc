@@ -8,6 +8,69 @@ import Testing
 struct ShelfSessionTests {
     private let fixture = ShelfStoreTestFixture()
 
+    @Test func directPickingAndSavingPreserveOrigin() async throws {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let model = ShelfSession(store: fixture.makeStore(), clipboard: { board })
+        let extra = try fixture.repository.addText("extra")
+        model.store.refresh()
+        model.showHistory(.text("original"))
+        model.startSearch()
+        model.search.query = "orig"
+        let origin = try #require(model.focused)
+        model.handoff(model.targets)
+        model.composer.draft.text = "instructions"
+        model.selectTab(.shelf)
+        let row = try #require(model.visible.first)
+        model.click(row)
+        #expect(model.detail == .compose && !model.composer.picking)
+        #expect(model.composer.draft.items.map(\.id) == [origin.id, extra.id])
+        model.click(row)
+        #expect(model.composer.draft.items.count == 1)
+        model.click(row)
+        await model.saveRequest()?.value
+        let id = try #require(model.composer.draft.ready)
+        #expect(board.string(forType: .string) == HandoffComposer.reference(for: id))
+        #expect(model.composer.draft.copied && model.store.unreadRowIDs.isEmpty)
+        #expect(try fixture.repository.request(id).count == 3)
+        #expect(model.saveRequest() == nil)
+        model.dismissDetail()
+        #expect(model.tab == .history && model.focused?.id == origin.id)
+        #expect(model.search.query == "orig" && model.showsSearch)
+    }
+
+    @Test func failedSaveLeavesClipboardAndDraftAlone() async throws {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        board.setString("keep", forType: .string)
+        let model = ShelfSession(store: fixture.makeStore(), clipboard: { board })
+        let missing = fixture.repository.rootURL.appendingPathComponent("missing-file")
+        model.handoff([ShelfItem(clipboard: .file(missing))])
+        model.composer.draft.text = "retry"
+        await model.saveRequest()?.value
+        #expect(board.string(forType: .string) == "keep")
+        #expect(model.composer.draft.ready == nil && model.composer.error != nil)
+        #expect(model.composer.draft.text == "retry")
+    }
+
+    @Test func editedReplyStaysOnTheRequestAndCanBeHandedOff() throws {
+        let repo = fixture.repository
+        let id = try repo.createRequest(title: "request", target: "manual", instruction: "fix", inputs: [])
+        let reply = try repo.addText("before", source: "codex", note: CCHandoff(.reply, id: id).note)
+        let model = ShelfSession(store: fixture.makeStore())
+        model.search.query = "before"
+        model.edit(try #require(model.preview))
+        model.finishEditing(.text("after"))
+        #expect(model.focused?.id == reply.id && model.preview?.text == "after")
+        #expect(model.tab == .shelf && model.search.query == "before")
+        let copy = try #require(model.editedCopyID)
+        model.chooseVariant(reply.id)
+        #expect(model.preview?.text == "before")
+        model.chooseVariant(copy)
+        model.handoff(model.targets)
+        #expect(model.composer.draft.items.first?.text == "after")
+    }
+
     @Test func incomingReplyPreservesSelectionOrderAndFocus() throws {
         let repo = fixture.repository
         let id = try repo.createRequest(title: "確認", target: "手動", instruction: "確認", inputs: [.text("素材")])

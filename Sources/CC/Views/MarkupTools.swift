@@ -66,6 +66,8 @@ struct MarkupTools: View {
             }
             nib(.pen, tint: Color(red: 1, green: 0.32, blue: 0.35))
             nib(.marker, tint: .cyan)
+            Divider().frame(height: 21)
+            control("切り抜き", "crop", active: tool == .crop) { tool = tool == .crop ? .select : .crop }
         }
         .font(.system(size: 16, weight: .medium)).buttonStyle(.plain)
         .padding(.horizontal, 4).frame(height: 40)

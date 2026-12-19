@@ -12,7 +12,7 @@ struct ShelfItemRow: View {
     private var unread: Bool { model.tab == .shelf && model.store.unreadRowIDs.contains(item.shelfRowID) }
     private var active: Bool { model.focused?.id == item.id }
     private var marked: Int? {
-        if model.composer.picking { return model.composer.draft.items.firstIndex { $0.id == material.id } }
+        if model.acceptsDraftItems { return model.composer.draft.items.firstIndex { $0.id == material.id } }
         return model.multiple || model.order.count > 1 ? model.order.firstIndex(of: item.id) : nil
     }
 
@@ -65,7 +65,7 @@ struct ShelfItemRow: View {
                 .padding(.horizontal, 10).frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .shelfRowBackground(active: active, hover: hover, marked: marked != nil)
+        .shelfRowBackground(active: active, hover: hover, marked: marked != nil, accent: .ccAccent)
         .overlay {
             if active && (model.composer.picking || model.multiple || model.order.count > 1) {
                 RoundedRectangle(cornerRadius: 11, style: .continuous)
@@ -101,7 +101,7 @@ struct ShelfItemRow: View {
             number(marked + 1)
         } else if model.tab == .shelf {
             thumb(39)
-        } else if hover || model.multiple || model.composer.picking {
+        } else if hover || model.multiple || model.acceptsDraftItems {
             Image(systemName: "circle").font(.system(size: 17)).foregroundStyle(.secondary)
                 .frame(width: 21)
         } else if model.expanded, let color = item.clipColor {

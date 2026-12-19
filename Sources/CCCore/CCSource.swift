@@ -18,6 +18,7 @@ public enum CCSource {
         case "codex": "Codex"
         case "claude": "Claude Code"
         case "antigravity": "Antigravity"
+        case "grok", "grok-build": "Grok Build"
         case "grokbot": "Grokbot"
         default: source
         }

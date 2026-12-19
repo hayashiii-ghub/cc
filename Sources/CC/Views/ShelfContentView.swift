@@ -6,7 +6,7 @@ struct ShelfContentView: View {
 
     var body: some View {
         ScrollViewReader { reader in
-            ShelfScrollView {
+            PanelScrollView {
                 LazyVGrid(
                     columns: Array(
                         repeating: GridItem(.flexible(), spacing: 6),
@@ -29,19 +29,5 @@ struct ShelfContentView: View {
             }
         }
         .accessibilityLabel("一覧、新しい順")
-    }
-}
-
-struct ShelfScrollView<Content: View>: View {
-    @ViewBuilder var content: () -> Content
-
-    var body: some View {
-        GeometryReader { area in
-            ScrollView {
-                content()
-                    .frame(maxWidth: .infinity, minHeight: area.size.height, alignment: .topLeading)
-                    .background { WindowMoveBackground() }
-            }
-        }
     }
 }

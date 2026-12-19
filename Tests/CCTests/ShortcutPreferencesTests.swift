@@ -1,4 +1,5 @@
 import AppKit
+import CCCore
 import Carbon.HIToolbox
 import Foundation
 import Testing
@@ -69,6 +70,37 @@ struct ShortcutPreferencesTests {
             key.handler(.pressed(4))
             key.handler(.released(4.1))
             #expect(actions == [.toggleShelf, .addFinderSelection, .toggleShelf])
+        }
+    }
+
+    @Test func aFinderHoldCopiesSnippetTextWhileATapOnlyOpensTheFolder() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let clipboard = NSPasteboard.withUniqueName()
+        defer {
+            clipboard.releaseGlobally()
+            try? FileManager.default.removeItem(at: root)
+        }
+        let box = CCBox(root: root)
+        let file = try box.addText("Hello\n", title: "Greeting", to: .snippets)
+        let services = FinderServices(folder: BoxController(box: box), clipboard: { clipboard })
+        var opens = 0
+        try withFixture(onAdd: {
+            do {
+                let copied = try services.copySnippetIfSelected([URL(fileURLWithPath: file.path)])
+                #expect(copied)
+            } catch { Issue.record(error) }
+        }, onToggle: { opens += 1 }) { _, _, registrar, controller in
+            controller.start(finderIsFrontmost: true)
+            let key = try #require(registrar.active.first)
+            key.handler(.pressed(1))
+            key.handler(.released(1.2))
+            #expect(opens == 1)
+            #expect(clipboard.string(forType: .string) == nil)
+            key.handler(.pressed(2))
+            key.handler(.released(2.35))
+            #expect(opens == 1)
+            #expect(clipboard.string(forType: .string) == "Hello\n")
+            #expect(try box.list().isEmpty)
         }
     }
 

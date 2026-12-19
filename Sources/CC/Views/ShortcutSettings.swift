@@ -3,37 +3,45 @@ import SwiftUI
 struct ShortcutSettings: View {
     let controller: ShortcutController
     @ObservedObject var preferences: ShortcutPreferences
+    var usesFinder = false
     @State private var showsMore = false
 
     var body: some View {
-        PreferenceGroup("棚の呼び出し") {
+        PreferenceGroup(usesFinder ? "Finder" : "Shelf") {
             let combined = preferences.values.addFinderSelection == nil
-            PreferenceRow("棚を開く・閉じる", detail: combined
-                ? "Finderで長押しすると、選択項目をcc: に追加します。" : nil) {
-                recorder(.toggleShelf, "棚の表示")
+            let title = usesFinder ? "Open in Finder" : "Toggle shelf"
+            let hint = usesFinder ? "Hold to copy files in Finder or text from Snippets." : "In Finder, hold to copy selected items."
+            PreferenceRow(title, detail: combined ? hint : nil) {
+                recorder(.toggleShelf, title)
             }
             if !combined {
-                PreferenceRow("Finderの選択項目を追加") { recorder(.addFinderSelection, "Finderから追加") }
+                PreferenceRow("Add Finder selection", detail: usesFinder ? "Copies text from Snippets." : nil) {
+                    recorder(.addFinderSelection, "Add Finder selection")
+                }
             }
             if preferences.values != .defaults {
-                Button("標準の ⌥C に戻す") { controller.restoreDefaults() }
+                Button("Reset to ⌥C") { controller.restoreDefaults() }
                     .buttonStyle(ClipLinkButton()).settingsCell()
             }
             if let message = preferences.errorMessage { SettingsNote(message, isWarning: true) }
         }
-        PreferenceGroup("棚を開いているとき") {
-            PreferenceRow("選択した項目を編集", detail: "編集後のコピーを履歴に保存") {
+        if !usesFinder { shelfGuide }
+    }
+
+    @ViewBuilder private var shelfGuide: some View {
+        PreferenceGroup("While the shelf is open") {
+            PreferenceRow("Edit selection", detail: "Saves a copy in History.") {
                 KeyCaps(keys: ["⌘", "E"])
             }
-            PreferenceRow("画面の色を取得") {
+            PreferenceRow("Pick a screen color") {
                 KeyCaps(keys: ["⌃", "⌘", "C"])
             }
-            PreferenceRow("画面の文字を抽出", detail: "選択範囲から履歴に保存") {
+            PreferenceRow("Capture screen text", detail: "Saves text in History.") {
                 KeyCaps(keys: ["⌃", "⌘", "S"])
             }
         }
-        DisclosureGroup("キー操作一覧", isExpanded: $showsMore) {
-            ShelfKeyGuide()
+        DisclosureGroup("All shortcuts", isExpanded: $showsMore) {
+            ShelfKeyGuide(english: true)
                 .padding(.top, 8)
         }.padding(.horizontal, 12)
     }
@@ -55,33 +63,39 @@ struct ShelfKeyGuide: View {
     private typealias Entry = (title: String, keys: [String])
     @AppStorage("cc.returnPaste") private var returnPaste = true
 
+    var english = false
+
+    private func label(_ shelf: String, _ settings: String) -> String {
+        english ? settings : shelf
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            section("移動と検索", [
-                ("cc:・履歴・ピン・ダウンロード", ["⌘", "1〜4"]),
-                ("次のタブ", ["⌃", "Tab"]), ("前のタブ", ["⌃", "⇧", "Tab"]),
-                ("検索", ["⌘", "F"]), ("検索から一覧へ", ["↓"]),
-                ("項目を移動", ["↑↓"]), ("範囲選択", ["⇧", "↑↓"]),
-                ("複数選択", ["⌘", "クリック"]), ("すべて選択", ["⌘", "A"])
+            section(label("移動と検索", "Navigation and search"), [
+                (label("cc:・履歴・ピン・ダウンロード", "Switch tabs"), ["⌘", label("1〜4", "1–4")]),
+                (label("次のタブ", "Next tab"), ["⌃", "Tab"]), (label("前のタブ", "Previous tab"), ["⌃", "⇧", "Tab"]),
+                (label("検索", "Search"), ["⌘", "F"]), (label("検索から一覧へ", "Return to list"), ["↓"]),
+                (label("項目を移動", "Move selection"), ["↑↓"]), (label("範囲選択", "Select a range"), ["⇧", "↑↓"]),
+                (label("複数選択", "Select multiple items"), ["⌘", label("クリック", "Click")]), (label("すべて選択", "Select all"), ["⌘", "A"])
             ]).id(SectionID.navigation)
-            section("項目の操作", [
-                ("cc: で編集・開く", ["Return"]),
-                (returnPaste ? "ほかのタブで貼り付け" : "ほかのタブでコピー", ["Return"]),
-                ("コピー", ["⌘", "C"]), ("編集", ["⌘", "E"]), ("編集内容を保存", ["⌘", "S"]),
-                ("ピン留め・解除", ["⌘", "P"]), ("削除・ピンを外す", ["⌫"]),
-                ("削除を元に戻す", ["⌘", "Z"])
+            section(label("項目の操作", "Items"), [
+                (label("cc: で編集・開く", "Edit or open in cc:"), ["Return"]),
+                (returnPaste ? label("ほかのタブで貼り付け", "Paste in other tabs") : label("ほかのタブでコピー", "Copy in other tabs"), ["Return"]),
+                (label("コピー", "Copy"), ["⌘", "C"]), (label("編集", "Edit"), ["⌘", "E"]), (label("編集内容を保存", "Save edits"), ["⌘", "S"]),
+                (label("ピン留め・解除", "Pin or unpin"), ["⌘", "P"]), (label("削除・ピンを外す", "Delete or unpin"), ["⌫"]),
+                (label("削除を元に戻す", "Undo removal"), ["⌘", "Z"])
             ]).id(SectionID.items)
-            section("AIとの受け渡し", [
-                ("新しい依頼", ["⌘", "N"]), ("選んだ素材をAIに渡す", ["⌘", "↩"]),
-                ("依頼中に素材を追加・完了", ["⌘", "⇧", "A"]),
-                ("依頼を保存", ["⌘", "S"]), ("依頼文をコピー", ["⌘", "⇧", "C"]),
-                ("素材・返信を切り替え", ["⌥", "←→"]),
-                ("cc: にファイルを追加", ["⌘", "O"]), ("cc: に貼り付け", ["⌘", "V"])
+            section(label("AIとの受け渡し", "AI handoff"), [
+                (label("新しい依頼", "New request"), ["⌘", "N"]), (label("選んだ素材をAIに渡す", "Send selection to AI"), ["⌘", "↩"]),
+                (label("依頼中に素材を追加・完了", "Select attachments or finish"), ["⌘", "⇧", "A"]),
+                (label("保存して依頼文をコピー", "Save and copy request"), ["⌘", "S"]), (label("依頼文をコピー", "Copy request"), ["⌘", "⇧", "C"]),
+                (label("素材・返信を切り替え", "Browse files and replies"), ["⌥", "←→"]),
+                (label("cc: にファイルを追加", "Add files to cc:"), ["⌘", "O"]), (label("cc: に貼り付け", "Paste into cc:"), ["⌘", "V"])
             ]).id(SectionID.handoff)
-            section("表示とツール", [
-                ("拡大・元に戻す", ["Space"]), ("画面の文字を抽出", ["⌃", "⌘", "S"]),
-                ("画面の色を取得", ["⌃", "⌘", "C"]), ("設定", ["⌘", ","]),
-                ("キー操作", ["⌘", "/"]), ("戻る", ["Esc"]), ("棚を閉じる", ["⌘", "W"])
+            section(label("表示とツール", "View and tools"), [
+                (label("拡大・元に戻す", "Resize shelf"), ["Space"]), (label("画面の文字を抽出", "Capture screen text"), ["⌃", "⌘", "S"]),
+                (label("画面の色を取得", "Pick a screen color"), ["⌃", "⌘", "C"]), (label("設定", "Settings"), ["⌘", ","]),
+                (label("キー操作", "Shortcuts"), ["⌘", "/"]), (label("戻る", "Back"), ["Esc"]), (label("棚を閉じる", "Close shelf"), ["⌘", "W"])
             ]).id(SectionID.tools)
         }
     }

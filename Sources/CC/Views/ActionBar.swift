@@ -49,6 +49,7 @@ struct ActionBar: View {
                 }
                 Spacer(minLength: 0)
                 Button("取消", action: model.cancelRemoval)
+                    .buttonStyle(ClipSecondaryButton())
                 Button("消去", role: .destructive, action: model.confirmRemoval)
                     .buttonStyle(.borderedProminent).tint(.red)
             } else if model.composer.picking {
@@ -59,17 +60,21 @@ struct ActionBar: View {
             } else if let notice = model.notice {
                 Text(notice).lineLimit(2).help(notice)
                 Spacer(minLength: 0)
-                Button { model.announce(nil) } label: { Image(systemName: "xmark.circle.fill").shelfIcon("閉じる") }
+                Button { model.announce(nil) } label: { Image(systemName: "xmark").shelfIcon("閉じる") }
+                    .buttonStyle(ClipIconButton())
             } else if model.tab == .shelf && model.selected.count <= 1 && !model.multiple {
                 if model.detail == .preview, let row = model.focused {
                     let isRequest = row.handoff != nil
-                    Button(action: model.deleteFromList) {
+                    Group {
                         if isRequest {
-                            Label("依頼ごと削除", systemImage: "trash").frame(height: 28)
-                                .contentShape(Rectangle())
+                            Button(action: model.deleteFromList) {
+                                Label("依頼ごと削除", systemImage: "trash").frame(height: 28)
+                                    .contentShape(Rectangle())
+                            }
                         } else {
-                            Image(systemName: "trash").frame(width: 28, height: 28)
-                                .contentShape(Rectangle()).accessibilityLabel("削除")
+                            Button(action: model.deleteFromList) {
+                                Image(systemName: "trash").accessibilityLabel("削除")
+                            }.buttonStyle(ClipIconButton())
                         }
                     }
                     .disabled(model.busy)
@@ -95,15 +100,15 @@ struct ActionBar: View {
                 Spacer(minLength: 2)
                 if !model.selected.isEmpty {
                     Button { model.copy() } label: { Label("コピー", systemImage: "doc.on.doc") }
+                        .buttonStyle(ClipLinkButton())
                         .help("コピー（⌘C）")
                 }
                 if model.tab != .downloads, model.detail == .preview,
                    !model.multiple || !model.selected.isEmpty {
                     let label = model.tab == .pins ? "ピンを外す" : "削除"
                     Button(action: model.deleteFromList) {
-                        Image(systemName: model.tab == .pins ? "pin.slash" : "trash").frame(width: 28, height: 28)
-                            .contentShape(Rectangle())
-                    }.accessibilityLabel(label)
+                        Image(systemName: model.tab == .pins ? "pin.slash" : "trash")
+                    }.buttonStyle(ClipIconButton()).accessibilityLabel(label)
                         .help("\(label)（⌫）").disabled(model.busy)
                 }
             } else if model.tab == .history {

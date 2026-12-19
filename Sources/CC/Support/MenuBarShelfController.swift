@@ -3,7 +3,7 @@ import Combine
 import SwiftUI
 
 @MainActor
-final class MenuBarShelfController: NSObject, NSWindowDelegate {
+final class MenuBarShelfController: NSObject, NSWindowDelegate, PanelDragHandling {
     private let store: ShelfStore
     private let model: ShelfSession
     private let settings: SettingsView
@@ -55,6 +55,20 @@ final class MenuBarShelfController: NSObject, NSWindowDelegate {
         panel?.isVisible == true
     }
 
+    func toggleSettings(relativeTo button: NSStatusBarButton, below icon: NSRect, on screen: NSScreen) {
+        guard !model.isChoosing else { return }
+        if let panel, model.showsSettings, WindowServerPresentation.isOnScreen(panel),
+           screen.ccShelfDisplayID == presentedScreenID {
+            model.closeSettingsWindow()
+            return
+        }
+        if let panel, panel.isVisible, !WindowServerPresentation.isOnScreen(panel) { hideShelf() }
+        // Only offer a way back to the shelf if the user already had it open.
+        model.showSettings(.home, fromMenuBar: !isShelfVisible)
+        guard model.showsSettings else { return }
+        showShelf(relativeTo: button, clickScreen: screen, statusFrame: icon)
+    }
+
     func showSettings(_ page: SettingsPage?, relativeTo button: NSStatusBarButton) {
         if let panel, WindowServerPresentation.isOnScreen(panel) {
             model.showSettings(page)
@@ -72,6 +86,7 @@ final class MenuBarShelfController: NSObject, NSWindowDelegate {
         relativeTo button: NSStatusBarButton,
         clickLocation: NSPoint? = nil,
         clickScreen: NSScreen? = nil,
+        statusFrame: NSRect? = nil,
         nearPointer: Bool = false
     ) {
         store.refreshIfAvailable()
@@ -91,9 +106,9 @@ final class MenuBarShelfController: NSObject, NSWindowDelegate {
             relativeTo: button,
             clickLocation: clickLocation,
             clickScreen: clickScreen,
+            statusFrame: statusFrame,
             nearPointer: nearPointer
         ) else { return }
-        if model.tab == .shelf && !model.showsSettings { store.markSeen() }
         startEventMonitors()
         panel.orderFrontRegardless()
         panel.makeKey()
@@ -110,9 +125,11 @@ final class MenuBarShelfController: NSObject, NSWindowDelegate {
         let targetScreen = clickScreen ?? clickLocation.flatMap { location in
             NSScreen.screens.first { $0.frame.contains(location) }
         } ?? button.window?.screen
-        if let panel, WindowServerPresentation.isOnScreen(panel), targetScreen?.ccShelfDisplayID == presentedScreenID {
+        if !model.showsSettings, let panel, WindowServerPresentation.isOnScreen(panel),
+           targetScreen?.ccShelfDisplayID == presentedScreenID {
             hideShelf()
         } else {
+            model.dismissSettings()
             showShelf(
                 relativeTo: button,
                 clickLocation: clickLocation,
@@ -152,10 +169,7 @@ final class MenuBarShelfController: NSObject, NSWindowDelegate {
 
     func dragHandle(at x: CGFloat) -> (pane: ShelfLayout.Pane, offset: CGFloat) {
         guard let panel, model.showsBothPanes else { return (.list, x) }
-        let width = model.layout.listWidth(in: panel.frame.width)
-        if x >= listOffset, x < listOffset + width { return (.list, x - listOffset) }
-        let detailOffset = model.detailOnLeft ? 0 : width + ShelfLayout.gap
-        return (.detail(onLeft: model.detailOnLeft), x - detailOffset)
+        return model.layout.dragHandle(at: x, in: panel.frame, listOffset: listOffset)
     }
 
     func drag(_ pane: ShelfLayout.Pane, to origin: NSPoint, pointer: NSPoint) {
@@ -217,11 +231,12 @@ final class MenuBarShelfController: NSObject, NSWindowDelegate {
         relativeTo button: NSStatusBarButton,
         clickLocation: NSPoint?,
         clickScreen: NSScreen?,
+        statusFrame: NSRect?,
         nearPointer: Bool
     ) -> Bool {
         // Status-item clicks use screen coordinates; opening without a click
         // uses the host window instead of the button's local coordinate space.
-        guard let anchorCenterX = clickLocation?.x ?? button.window?.frame.midX else { return false }
+        guard let anchorCenterX = statusFrame?.midX ?? clickLocation?.x ?? button.window?.frame.midX else { return false }
         let screen = clickScreen ?? clickLocation.flatMap { location in
             NSScreen.screens.first { $0.frame.contains(location) }
         } ?? button.window?.screen
@@ -232,10 +247,10 @@ final class MenuBarShelfController: NSObject, NSWindowDelegate {
             // Resizing must not move the list to the other side of the pointer.
             anchor = placement.listAnchor
         } else {
-            anchor = .menu(anchorCenterX)
+            anchor = .menu(anchorCenterX, bottom: statusFrame?.minY)
         }
         let buttonCenter = nearPointer ? (button.window?.frame.midX ?? anchorCenterX) : anchorCenterX
-        anchorFrame = NSRect(
+        anchorFrame = statusFrame ?? NSRect(
             x: buttonCenter - button.bounds.width / 2,
             y: screen.visibleFrame.maxY,
             width: button.bounds.width,
@@ -348,7 +363,7 @@ final class MenuBarShelfController: NSObject, NSWindowDelegate {
 
     private func hideShelfIfClickedOutside(at location: NSPoint) {
         guard let panel, panel.isVisible else { return }
-        guard !store.staysOpen, !model.isChoosing, !model.showsOptions, !model.editingImage,
+        guard (!store.staysOpen || model.settingsFromMenuBar), !model.isChoosing, !model.showsOptions, !model.editingImage,
               !(model.showsSettings && model.isEditing),
               NSApp.modalWindow == nil else { return }
         guard !panel.frame.contains(location), !anchorFrame.contains(location) else { return }

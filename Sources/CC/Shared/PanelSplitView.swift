@@ -1,8 +1,9 @@
 import SwiftUI
 
-struct ShelfSplitView<ListContent: View, Detail: View>: View {
-    let layout: ShelfLayout
+struct PanelSplitView<ListContent: View, Detail: View>: View {
+    let layout: PanelLayout
     let detailOnLeft: Bool
+    let accent: Color
     var showsDetail = true
     var showsMarker = true
     var isTargeted = false
@@ -22,7 +23,7 @@ struct ShelfSplitView<ListContent: View, Detail: View>: View {
                     .modifier(ClipPanel())
                     .overlay {
                         if isTargeted {
-                            RoundedRectangle(cornerRadius: 23).strokeBorder(Color.ccAccent, lineWidth: 2)
+                            RoundedRectangle(cornerRadius: 23).strokeBorder(accent, lineWidth: 2)
                                 .allowsHitTesting(false)
                         }
                     }
@@ -30,7 +31,7 @@ struct ShelfSplitView<ListContent: View, Detail: View>: View {
                 if showsDetail {
                     detail
                         .padding(14)
-                        .frame(width: max(0, space.size.width - width - ShelfLayout.gap), height: space.size.height)
+                        .frame(width: max(0, space.size.width - width - PanelLayout.gap), height: space.size.height)
                         .modifier(ClipPanel(marker: showsMarker ? marker : nil, pointsRight: detailOnLeft))
                         .frame(maxWidth: .infinity, alignment: detailOnLeft ? .leading : .trailing)
                 }
@@ -93,10 +94,10 @@ private struct PanelOutline: Shape {
 }
 
 extension View {
-    func shelfRowBackground(active: Bool, hover: Bool, marked: Bool = false) -> some View {
+    func shelfRowBackground(active: Bool, hover: Bool, marked: Bool = false, accent: Color) -> some View {
         self
             .background(
-                (marked || active ? Color.ccAccent : Color.primary)
+                (marked || active ? accent : Color.primary)
                     .opacity(active || marked ? (hover ? 0.21 : 0.14) : (hover ? 0.075 : 0)),
                 in: RoundedRectangle(cornerRadius: 11, style: .continuous)
             )
@@ -107,5 +108,19 @@ extension View {
                     }
                 }
             }
+    }
+}
+
+struct PanelScrollView<Content: View>: View {
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        GeometryReader { area in
+            ScrollView {
+                content()
+                    .frame(maxWidth: .infinity, minHeight: area.size.height, alignment: .topLeading)
+                    .background { WindowMoveBackground() }
+            }
+        }
     }
 }

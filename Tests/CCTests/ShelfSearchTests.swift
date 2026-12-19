@@ -168,13 +168,13 @@ struct ShelfSearchTests {
         }
         #expect(try key(kVK_ANSI_Comma, .command))
         #expect(model.settingsPage == .home && !model.searchFocused)
-        #expect(model.workspaceSize == model.layout.listSize)
+        #expect(model.workspaceSize == CGSize(width: 342, height: 400))
         #expect(try key(kVK_UpArrow))
         #expect(model.settingsPage == .home)
         for page in SettingsPage.details {
             #expect(try key(kVK_DownArrow))
             #expect(model.settingsPage == page)
-            #expect(model.workspaceSize == size)
+            #expect(model.workspaceSize == CGSize(width: 698, height: 400))
         }
         #expect(try key(kVK_DownArrow))
         #expect(model.settingsPage == .about)
@@ -187,7 +187,7 @@ struct ShelfSearchTests {
         #expect(reads == 0 && model.history.items.count == 3)
         #expect(try key(kVK_Escape))
         #expect(model.settingsPage == .home && !model.searchFocused)
-        #expect(model.workspaceSize == model.layout.listSize)
+        #expect(model.workspaceSize == CGSize(width: 342, height: 400))
         #expect(try key(kVK_Escape))
         #expect(!model.showsSettings && model.tab == .history)
         #expect(model.workspaceSize == size)
@@ -226,7 +226,7 @@ struct ShelfSearchTests {
         #expect(!model.showsSettings && model.pendingRemoval != nil)
     }
 
-    @Test func settingsDoNotMarkUnseenItemsReadUntilTheShelfIsShown() throws {
+    @Test func returningFromSettingsDoesNotMarkUnseenItemsRead() throws {
         let model = ShelfSession(store: fixture.makeStore())
         model.showSettings(.about)
         let item = try fixture.repository.addText("Incoming", source: "codex")
@@ -239,7 +239,7 @@ struct ShelfSearchTests {
         #expect(model.store.unreadItemIDs == [item.id])
         model.showSettings()
         model.dismissSettings()
-        #expect(model.store.unreadItemIDs.isEmpty)
+        #expect(model.store.unreadItemIDs == [item.id])
         #expect(model.preview?.id == item.id)
     }
 

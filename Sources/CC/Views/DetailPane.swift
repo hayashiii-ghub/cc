@@ -12,11 +12,26 @@ struct DetailTitle: View {
             Spacer(minLength: 4)
             if let back {
                 Button(action: back) {
-                    Image(systemName: "xmark").font(ShelfType.action)
+                    Image(systemName: "xmark")
                         .shelfIcon("戻る", help: "戻る（Esc）")
-                }.buttonStyle(ClipSecondaryButton(horizontalPadding: 0))
+                }.buttonStyle(ClipIconButton())
             }
-        }.frame(height: 28)
+        }.frame(minHeight: 32)
+    }
+}
+
+@MainActor
+struct RequestDragHandle: View {
+    let reference: String
+
+    var body: some View {
+        Label("依頼をドラッグ", systemImage: "circle.grid.3x3.fill")
+            .labelStyle(ShelfLabelStyle()).font(ShelfType.note.weight(.medium))
+            .imageScale(.small).padding(.horizontal, 8).frame(height: 28)
+            .background(Color.primary.opacity(0.065), in: RoundedRectangle(cornerRadius: 9))
+            .fixedSize()
+            .overlay { MaterialDragSource(item: ShelfItem(clipboard: .text(reference))) }
+            .help("このMacのAIの入力欄にドラッグすると、保存した指示と元の素材を読み込むための依頼文が入ります")
     }
 }
 
@@ -35,7 +50,7 @@ struct DetailPane: View {
             VStack {
                 DetailTitle(title: "キー操作", icon: "keyboard", back: model.dismissDetail)
                 ScrollViewReader { reader in
-                    ShelfScrollView { ShelfKeyGuide() }
+                    PanelScrollView { ShelfKeyGuide() }
                         .onChange(of: model.keySection) { _, section in reader.scrollTo(section, anchor: .top) }
                 }
             }
@@ -55,7 +70,7 @@ private struct BatchPreview: View {
             ScrollView {
                 ForEach(Array(model.selection.enumerated()), id: \.element.id) { index, row in
                     let item = model.material(for: row)
-                    HStack(spacing: 9) {
+                    HStack(spacing: 5) {
                         Text("\(index+1)").font(.caption.bold()).foregroundStyle(Color.ccOnAccent)
                             .frame(width: 21, height: 21).background(Color.ccAccent, in: Circle())
                         if item.kind == .image { ShelfItemPreview(item: item, size: 36) }
@@ -65,7 +80,7 @@ private struct BatchPreview: View {
                         Button { model.reorder(index, by: 1) } label: { Image(systemName: "chevron.down") }
                             .disabled(index + 1 == model.order.count).help("\(index+1)番目を下へ")
                         Button { model.toggle(row.id) } label: { Image(systemName: "xmark") }.help("外す")
-                    }.buttonStyle(.plain).padding(.horizontal, 6).frame(minHeight: 43)
+                    }.buttonStyle(ClipIconButton(size: 26)).padding(.horizontal, 6).frame(minHeight: 43)
                     Divider()
                 }
             }
@@ -116,7 +131,7 @@ private struct ItemDetail: View {
     @State private var showingInput = false
     private var color: ClipColor? { adjusted ?? item.clipColor }
     private var output: ShelfItem { model.targets.first ?? item }
-    private var request: ShelfItem? { model.results.header(for: item) }
+    private var request: ShelfItem? { model.results.header(for: model.focused ?? item) }
     private var options: [ShelfItem] { model.variants }
 
     var body: some View {
@@ -124,13 +139,15 @@ private struct ItemDetail: View {
             if let request {
                 HStack(spacing: 4) {
                     DetailTitle(title: request.title, icon: "arrow.down.left")
+                        .minimumScaleFactor(0.88).help(request.title)
+                    RequestDragHandle(reference: HandoffComposer.reference(for: request.id))
                     Button { model.copyRequest(request.id) } label: {
                         Image(systemName: "doc.on.doc").shelfIcon("依頼文をコピー", help: "依頼文をコピー（⌘⇧C）")
-                    }.buttonStyle(ClipSecondaryButton(horizontalPadding: 0))
+                    }.buttonStyle(ClipIconButton()).foregroundStyle(Color.ccAccent)
                 }
-                if !options.isEmpty { variants }
             }
-            ShelfScrollView {
+            if !options.isEmpty { variants }
+            PanelScrollView {
                 VStack(alignment: .leading, spacing: 10) {
                     material
                     if let request {
@@ -138,7 +155,7 @@ private struct ItemDetail: View {
                             VStack(alignment: .leading, spacing: 6) {
                                 Text(verbatim: request.text ?? "").textSelection(.enabled)
                                 ForEach(options.filter { $0.handoff?.role == .input }) { input in
-                                    Button { model.activeVariant = input.id } label: {
+                                    Button { model.chooseVariant(input.id) } label: {
                                         Label(input.title, systemImage: "paperclip").lineLimit(1)
                                     }.buttonStyle(ClipLinkButton())
                                 }
@@ -210,10 +227,10 @@ private struct ItemDetail: View {
                         case .request: "依頼文"
                         case .input: "元の素材 \(variant.note ?? "")"
                         case .reply: "案 \(index - firstReply + 1)"
-                        case nil: variant.title
+                        case nil: variant.id == model.editedCopyID ? "編集後" : "元の素材"
                         }
                         Button {
-                            model.activeVariant = variant.id
+                            model.chooseVariant(variant.id)
                         } label: {
                             Text(verbatim: label)
                                 .font(ShelfType.note.weight(.semibold)).padding(.horizontal, 11).frame(height: 26)
@@ -255,7 +272,7 @@ private struct ItemDetail: View {
                         Text("認識した文字").foregroundStyle(.secondary)
                         Spacer()
                         Button { model.showHistory(.text(text)) } label: { Image(systemName: "text.badge.plus").shelfIcon("文字だけ取り出す") }
-                            .buttonStyle(.plain)
+                            .buttonStyle(ClipIconButton())
                     }
                     Text(verbatim: text).textSelection(.enabled)
                 }.font(ShelfType.note).padding(10)
@@ -316,11 +333,13 @@ private struct ItemDetail: View {
             let pinned = model.library.pin(for: output) != nil
             Button { model.pin([output]) } label: {
                 Image(systemName: pinned ? "pin.fill" : "pin").foregroundStyle(pinned ? Color.ccAccent : Color.primary)
-            }.accessibilityLabel(pinned ? "ピンを外す" : "ピン留め").help(pinned ? "ピンを外す（⌘P）" : "ピン留め（⌘P）")
+            }.buttonStyle(ClipIconButton())
+                .accessibilityLabel(pinned ? "ピンを外す" : "ピン留め").help(pinned ? "ピンを外す（⌘P）" : "ピン留め（⌘P）")
             if item.canEdit {
                 Button { model.edit(item) } label: {
-                    Image(systemName: "pencil").font(ShelfType.toolbar)
-                }.accessibilityLabel("編集").help(model.tab == .shelf && item.kind != .link ? "編集（Return・⌘E）" : "編集（⌘E）")
+                    Image(systemName: "pencil")
+                }.buttonStyle(ClipIconButton())
+                    .accessibilityLabel("編集").help(model.tab == .shelf && item.kind != .link ? "編集（Return・⌘E）" : "編集（⌘E）")
             }
             if item.kind == .image {
                 Button("変換") { model.detail = .convert }.help("形式とサイズを変更")

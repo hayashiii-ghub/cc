@@ -8,6 +8,27 @@ import UniformTypeIdentifiers
 struct ShelfDragTests {
     private let shelfFixture = ShelfStoreTestFixture()
 
+    @Test func onlySingleRequestRowsExportAReference() throws {
+        let repo = shelfFixture.repository
+        let requestID = try repo.createRequest(title: "整理", target: "手動", instruction: "要約して", inputs: [.text("原文")])
+        let note = try repo.addText("メモ")
+        let model = ShelfSession(store: shelfFixture.makeStore())
+        let request = try #require(model.results.row(requestID))
+        let other = try #require(model.results.row(note.id))
+        let input = model.material(for: request)
+        let source = ShelfItemsDragSourceView(items: [input], isEnabled: true)
+        #expect(source.pasteboardItems(modifiers: []) == [input])
+        source.session = model
+        source.row = other
+        source.items = model.dragItems(for: other)
+        #expect(source.pasteboardItems(modifiers: []) == [other])
+        model.toggle(other.id)
+        model.toggle(request.id)
+        source.row = request
+        source.items = model.dragItems(for: request)
+        #expect(source.pasteboardItems(modifiers: []) == [other, input])
+    }
+
     @Test func dragKeepsStartingOrderAndAddsOnlyMissingItemsToAnUnsentDraft() throws {
         let model = ShelfSession(store: shelfFixture.makeStore())
         for text in ["A", "B", "C"] { model.showHistory(.text(text)) }

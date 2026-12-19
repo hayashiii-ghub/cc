@@ -34,8 +34,8 @@ struct ContentView: View {
     }
 
     private var workspace: some View {
-        ShelfSplitView(
-            layout: model.layout, detailOnLeft: model.detailOnLeft, showsDetail: model.showsDetail,
+        PanelSplitView(
+            layout: model.layout, detailOnLeft: model.detailOnLeft, accent: .ccAccent, showsDetail: model.showsDetail,
             showsMarker: model.detail == .preview && model.pendingRemoval == nil && !model.showsDropTargets,
             isTargeted: model.isTargeted
         ) {

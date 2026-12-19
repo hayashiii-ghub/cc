@@ -12,7 +12,7 @@ struct PreferenceGroup<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
             if let title {
-                Text(title).font(ShelfType.action)
+                Text(title).font(SettingsStyle.action)
                     .foregroundStyle(.secondary).padding(.leading, 13)
                     .accessibilityAddTraits(.isHeader)
             }
@@ -34,11 +34,13 @@ struct PreferenceRow<Control: View>: View {
     let title: String
     let detail: String?
     let control: Control
+    let isWarning: Bool
 
-    init(_ title: String, detail: String? = nil, @ViewBuilder control: () -> Control) {
+    init(_ title: String, detail: String? = nil, isWarning: Bool = false, @ViewBuilder control: () -> Control) {
         self.title = title
         self.detail = detail
         self.control = control()
+        self.isWarning = isWarning
     }
 
     var body: some View {
@@ -47,8 +49,8 @@ struct PreferenceRow<Control: View>: View {
                 Text(title)
                 if let detail {
                     Text(detail)
-                        .font(ShelfType.note)
-                        .foregroundStyle(.secondary)
+                        .font(SettingsStyle.note)
+                        .foregroundStyle(isWarning ? Color.orange : Color.secondary)
                         .lineSpacing(2).fixedSize(horizontal: false, vertical: true)
                 }
             }

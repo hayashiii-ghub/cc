@@ -16,11 +16,12 @@ struct ShelfToolbar: View {
             VStack(spacing: 8) {
                 HStack(spacing: 8) {
                     ShelfSearchBar(model: model)
-                    HStack(spacing: 0) {
+                    HStack(spacing: 6) {
                         options
                         ShelfExpandButton(model: model)
                     }
-                    .frame(width: actionsWidth).shelfCapsule()
+                    .buttonStyle(ClipIconButton())
+                    .frame(width: actionsWidth, height: 34)
                 }
                 HStack(spacing: 8) {
                     HStack(spacing: 2) {
@@ -50,7 +51,7 @@ struct ShelfToolbar: View {
                         }
                     }
                     .padding(3).shelfCapsule()
-                    HStack(spacing: 0) {
+                    HStack(spacing: 6) {
                         Button(action: model.toggleLayout) {
                             Image(systemName: model.showsIcons ? "list.bullet" : "square.grid.2x2")
                                 .shelfIcon(model.showsIcons ? "リストで表示" : "アイコンで表示")
@@ -68,7 +69,8 @@ struct ShelfToolbar: View {
                             .disabled(model.isEditing)
                         }
                     }
-                    .frame(width: actionsWidth, height: 34).shelfCapsule()
+                    .buttonStyle(ClipIconButton())
+                    .frame(width: actionsWidth, height: 34)
                 }
             }
         }
@@ -113,8 +115,6 @@ struct ShelfToolbar: View {
     private var options: some View {
         Button { model.showsOptions.toggle() } label: {
             Image(systemName: "ellipsis").font(.system(size: 16, weight: .semibold))
-                .frame(width: 34, height: 34).contentShape(Rectangle())
-                .background(Color.primary.opacity(model.showsOptions ? 0.1 : 0), in: Circle())
         }
         .accessibilityLabel("その他の操作").help("その他の操作")
         .popover(isPresented: $model.showsOptions, arrowEdge: .bottom) {
@@ -130,7 +130,6 @@ struct ShelfExpandButton: View {
         Button { model.expanded.toggle() } label: {
             Image(systemName: model.expanded ? "arrow.down.right.and.arrow.up.left" :
                 "arrow.up.left.and.arrow.down.right")
-                .frame(width: 34, height: 34).contentShape(Rectangle())
         }
         .help(model.expanded ? "元の大きさに戻す（Space）" : "拡大（Space）")
         .accessibilityLabel(model.expanded ? "元の大きさに戻す" : "拡大")

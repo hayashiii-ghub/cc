@@ -57,6 +57,8 @@ struct ShelfItemAppearanceTests {
         ("codex", "Codex"),
         ("claude", "Claude Code"),
         ("antigravity", "Antigravity"),
+        ("grok", "Grok Build"),
+        ("grok-build", "Grok Build"),
         ("grokbot", "Grokbot"),
         ("Research Bot", "Research Bot"),
         ("調査アシスタント", "調査アシスタント")

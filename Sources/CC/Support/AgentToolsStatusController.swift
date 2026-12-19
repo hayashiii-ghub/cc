@@ -1,3 +1,4 @@
+import CCCore
 import Combine
 import Foundation
 
@@ -20,36 +21,61 @@ struct AgentToolsReport: Codable, Equatable, Sendable {
     let codex: Status
     let claude: Status
     let antigravity: Status
+    let grok: Status
     let legacyCLI: LegacyCLI
     /// What stands in the way of setup, and where it is. The check's JSON has neither; `AgentToolsChecker` adds them.
     var blocker: String?
     var blockerPath: String?
 
     enum CodingKeys: String, CodingKey {
-        case status, cli, codex, claude, antigravity, blocker, blockerPath
+        case status, cli, codex, claude, antigravity, grok, blocker, blockerPath
         case legacyCLI = "legacy_cli"
     }
 
     static let unknown = AgentToolsReport(
-        status: .unknown, cli: .unknown, codex: .unknown, claude: .unknown, antigravity: .unknown, legacyCLI: .unknown
+        status: .unknown, cli: .unknown, codex: .unknown, claude: .unknown, antigravity: .unknown,
+        grok: .unknown, legacyCLI: .unknown
     )
 
+    struct Component: Identifiable, Sendable {
+        let id: String
+        let status: Status
+        var name: String { CCSource.displayName(for: id) }
+    }
+
+    var skills: [Component] {
+        [Component(id: "codex", status: codex), Component(id: "claude", status: claude),
+         Component(id: "grok", status: grok), Component(id: "antigravity", status: antigravity)]
+    }
+
+    var command: Component { Component(id: "cc-box", status: cli) }
+    var components: [Component] { skills + [command] }
+
     var isConfigured: Bool {
-        [status, cli, codex, claude, antigravity].allSatisfy { $0 == .upToDate }
+        status == .upToDate && components.allSatisfy { $0.status == .upToDate }
             && (legacyCLI == .absent || legacyCLI == .unrelated)
     }
 
     var canSetUp: Bool {
         [.notInstalled, .outdated].contains(status)
-            && [cli, codex, claude, antigravity].allSatisfy { [.upToDate, .notInstalled, .outdated].contains($0) }
+            && components.allSatisfy { [.upToDate, .notInstalled, .outdated].contains($0.status) }
             && legacyCLI != .unknown
     }
+
+    // The installer always handles the full set. Only offer a row action when that row is the sole change.
+    var singleChange: Component? {
+        guard canSetUp, legacyCLI != .managed else { return nil }
+        let pending = components.filter { $0.status != .upToDate }
+        return pending.count == 1 ? pending.first : nil
+    }
+
+    var needsUpdate: Bool { status == .outdated && singleChange?.status != .notInstalled }
 
     var message: String {
         switch status {
         case .upToDate: isConfigured ? "AI tools are configured." : "AI tool status needs another check."
         case .notInstalled: "AI tools are not set up."
-        case .outdated: "AI tools need an update."
+        case .outdated: needsUpdate ? "AI tools need an update." : "AI tools are not set up."
         case .userModified: "A skill was edited. Review your changes before setup."
         case .blocked: "Existing files or links need review before setup."
         case .unknown: "Couldn’t check AI tools."
@@ -57,11 +83,8 @@ struct AgentToolsReport: Codable, Equatable, Sendable {
     }
 
     var menuNotice: String? {
-        switch status {
-        case .notInstalled: "Set Up AI Tools"
-        case .outdated: "Update AI Tools"
-        default: nil
-        }
+        guard canSetUp else { return nil }
+        return needsUpdate ? "Update AI Tools" : "Set Up AI Tools"
     }
 }
 
@@ -186,7 +209,7 @@ final class AgentToolsStatusController: ObservableObject {
         self.defaults = defaults
         let bundle = Bundle.main
         self.version = version ?? [
-            bundle.bundleURL.path,
+            bundle.bundleURL.path, "cc-box",
             bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0",
             bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "0"
         ].joined(separator: "|")
@@ -211,7 +234,8 @@ final class AgentToolsStatusController: ObservableObject {
 
     var isWorking: Bool { isChecking || isInstalling }
     var canSetUp: Bool { !isWorking && report?.canSetUp == true }
-    var setupTitle: String { report?.status == .outdated ? "更新" : "セットアップ" }
+    var setupTitle: String { report?.needsUpdate == true ? "Update" : "Set Up" }
+    var needsAttention: Bool { errorMessage != nil || report?.isConfigured == false }
 
     var message: String {
         if isInstalling { return "Configuring AI tools…" }
@@ -252,7 +276,7 @@ final class AgentToolsStatusController: ObservableObject {
             guard let self else { return }
             publish(result)
             if finished && result.isConfigured {
-                operationMessage = "AI tools are configured for Codex, Claude Code, and Antigravity. Start a new assistant session."
+                operationMessage = "AI tools are configured for \(result.skills.map(\.name).joined(separator: ", ")). Start a new assistant session."
             } else {
                 errorMessage = finished
                     ? "Setup finished, but the tools could not be confirmed."

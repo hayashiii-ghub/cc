@@ -400,7 +400,7 @@ struct CCRepositoryTests {
         for index in 0..<6 {
             let process = Process()
             process.executableURL = executable
-            process.arguments = ["add", "--text", "writer \(index)\n" + String(repeating: "material", count: 500), "--source", "codex"]
+            process.arguments = ["shelf", "add", "--text", "writer \(index)\n" + String(repeating: "material", count: 500), "--source", "codex"]
             var environment = ProcessInfo.processInfo.environment
             environment["CC_DATA_DIR"] = fixture.data.path
             process.environment = environment
@@ -433,14 +433,16 @@ struct CCRepositoryTests {
             #expect(response.status == 0)
             #expect(response.error.isEmpty)
             let help = try #require(String(data: response.output, encoding: .utf8))
-            #expect(help.contains("cc-shelf list\n"))
-            #expect(help.contains("cc-shelf request REQUEST_UUID"))
-            #expect(help.contains("cc-shelf reply REQUEST_UUID"))
-            #expect(help.contains("cc-shelf add PATH "))
-            #expect(help.contains("cc-shelf add --text "))
-            #expect(help.contains("cc-shelf get UUID "))
-            #expect(help.contains("cc-shelf open UUID"))
-            #expect(help.contains("cc-shelf remove UUID"))
+            #expect(help.contains("cc-box shelf list\n"))
+            #expect(help.contains("cc-box shelf copy UUID [--to Pinned|Snippets]"))
+            #expect(!help.contains("cc-box remove UUID"))
+            #expect(help.contains("cc-box request REQUEST_UUID"))
+            #expect(help.contains("cc-box reply REQUEST_UUID"))
+            #expect(help.contains("cc-box shelf add PATH "))
+            #expect(help.contains("cc-box shelf add --text "))
+            #expect(help.contains("cc-box shelf get UUID "))
+            #expect(help.contains("cc-box shelf open UUID"))
+            #expect(help.contains("cc-box shelf remove UUID"))
         }
     }
 
@@ -449,15 +451,19 @@ struct CCRepositoryTests {
         defer { fixture.remove() }
         let executable = try cliExecutable()
         let cases: [(arguments: [String], code: String, guidance: String)] = [
-            ([], "usage", "cc-shelf --help"),
-            (["unknown-command"], "unknown_command", "cc-shelf --help"),
-            (["get", "not-an-id"], "invalid_id", "cc-shelf list"),
-            (["open"], "usage", "cc-shelf --help"),
-            (["open", UUID().uuidString, "extra"], "usage", "cc-shelf --help"),
-            (["open", "not-an-id"], "invalid_id", "cc-shelf list"),
-            (["remove"], "usage", "cc-shelf --help"),
-            (["remove", UUID().uuidString, "extra"], "usage", "cc-shelf --help"),
-            (["remove", "not-an-id"], "invalid_id", "cc-shelf list"),
+            ([], "usage", "cc-box shelf --help"),
+            (["unknown-command"], "unknown_command", "cc-box shelf --help"),
+            (["copy"], "usage", "cc-box shelf --help"),
+            (["copy", "not-an-id"], "invalid_id", "cc-box shelf list"),
+            (["copy", UUID().uuidString, "--to"], "usage", "cc-box shelf --help"),
+            (["add", "--text"], "usage", "cc-box shelf --help"),
+            (["get", "not-an-id"], "invalid_id", "cc-box shelf list"),
+            (["open"], "usage", "cc-box shelf --help"),
+            (["open", UUID().uuidString, "extra"], "usage", "cc-box shelf --help"),
+            (["open", "not-an-id"], "invalid_id", "cc-box shelf list"),
+            (["remove"], "usage", "cc-box shelf --help"),
+            (["remove", UUID().uuidString, "extra"], "usage", "cc-box shelf --help"),
+            (["remove", "not-an-id"], "invalid_id", "cc-box shelf list"),
         ]
         for example in cases {
             let response = try runCLI(executable, arguments: example.arguments, data: fixture.data)
@@ -653,7 +659,8 @@ struct CCRepositoryTests {
         #expect(try !repo.list().contains { $0.text == "bad reply" })
     }
 
-    @Test func replyReceiptsDistinguishTheParentFromTheNewItemAndRejectConflictingTargets() throws {
+    @Test(arguments: ["codex", "grok"])
+    func replyReceiptsDistinguishTheParentFromTheNewItemAndRejectConflictingTargets(_ agent: String) throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
         let repo = CCRepository(rootURL: fixture.data)
@@ -661,7 +668,7 @@ struct CCRepositoryTests {
         let id = try repo.createRequest(title: "依頼", target: "手動", instruction: "確認", inputs: [.text("素材")])
         let input = try #require(try repo.request(id).last)
         let body = "結果\n--reply-to も本文です。"
-        let response = try runCLI(cli, arguments: ["reply", id.uuidString, "--source", "codex",
+        let response = try runCLI(cli, arguments: ["reply", id.uuidString, "--source", agent,
             "--stdin", "--title", "結果", "--note", "案 A"], data: fixture.data, input: Data(body.utf8))
         let envelope = try #require(JSONSerialization.jsonObject(with: response.output) as? [String: Any])
         let item = try #require(envelope["item"] as? [String: Any])
@@ -670,6 +677,7 @@ struct CCRepositoryTests {
         #expect(handoff == ["requestId": id.uuidString, "role": "reply", "label": "案 A"])
         let result = try #require(try repo.list().last)
         #expect(result.text == body && result.id != id)
+        #expect(result.source == agent && item["source"] as? String == agent)
         #expect(item["id"] as? String == result.id.uuidString)
         #expect(try repo.request(id).count == 2)
         for args in [
@@ -719,21 +727,103 @@ struct CCRepositoryTests {
         for initial in [Bundle.main.bundleURL, URL(fileURLWithPath: CommandLine.arguments[0])] {
             var directory = initial.deletingLastPathComponent()
             for _ in 0..<5 {
-                candidates.append(directory.appendingPathComponent("cc-shelf"))
+                candidates.append(directory.appendingPathComponent("cc-box"))
                 directory.deleteLastPathComponent()
             }
         }
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        candidates.append(root.appendingPathComponent(".build/debug/cc-shelf"))
-        return try #require(candidates.first { FileManager.default.isExecutableFile(atPath: $0.path) }, "Build the cc-shelf CLI, or set CC_CLI_TEST_BINARY, to run cross-process tests.")
+        candidates.append(root.appendingPathComponent(".build/debug/cc-box"))
+        return try #require(candidates.first { FileManager.default.isExecutableFile(atPath: $0.path) }, "Build the cc-box CLI, or set CC_CLI_TEST_BINARY, to run cross-process tests.")
     }
 
-    private func runCLI(_ executable: URL, arguments: [String], data: URL, input: Data? = nil) throws -> (status: Int32, output: Data, error: Data) {
+    @Test func defaultCLIUsesFinderFilesWithoutOpeningShelfStorage() throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let executable = try cliExecutable()
+        let box = fixture.root.appendingPathComponent("cc")
+        func call(_ args: String...) throws -> (status: Int32, output: Data, error: Data) {
+            try runCLI(executable, arguments: args, data: fixture.data, box: box)
+        }
+        let added = try call("add", "--text", "Hello", "--title", "Test")
+        #expect(added.status == 0)
+        #expect(try call("add", "--text", "Other", "--title", "Test").status != 0)
+        let renamed = box.appendingPathComponent("Renamed in Finder.txt")
+        try FileManager.default.moveItem(at: box.appendingPathComponent("Test.txt"), to: renamed)
+        let listing = try call("list")
+        let json = try JSONSerialization.jsonObject(with: listing.output) as? [String: Any]
+        let items = try #require(json?["items"] as? [[String: Any]])
+        #expect(items.compactMap { $0["id"] as? String } == [renamed.lastPathComponent])
+        #expect(try call("get", renamed.lastPathComponent, "--text").output == Data("Hello".utf8))
+        #expect(try call("get", "../secret").status != 0)
+        #expect(!FileManager.default.fileExists(atPath: fixture.data.appendingPathComponent("records.json").path))
+    }
+
+    @Test func shelfCopyReturnsAFinderIDAndRefusesAnExistingName() throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let executable = try cliExecutable()
+        let box = fixture.root.appendingPathComponent("cc")
+        let shelf = CCRepository(rootURL: fixture.data)
+        let note = try shelf.addText("Hello\n", title: "Reply")
+        func call(_ args: String...) throws -> (status: Int32, output: Data, error: Data) {
+            try runCLI(executable, arguments: args, data: fixture.data, box: box)
+        }
+        let id = note.id.uuidString
+        #expect(try call("shelf", "copy", id, "--to", "Elsewhere").status != 0)
+        #expect(!FileManager.default.fileExists(atPath: box.path))
+        let copied = try call("shelf", "copy", id, "--to", "Snippets")
+        #expect(copied.status == 0)
+        let receipt = try JSONSerialization.jsonObject(with: copied.output) as? [String: Any]
+        #expect((receipt?["item"] as? [String: Any])?["id"] as? String == "Snippets/Reply.txt")
+        #expect(try call("shelf", "copy", id, "--to", "Snippets").status != 0)
+        #expect(try call("get", "Snippets/Reply.txt", "--text").output == Data("Hello\n".utf8))
+        #expect(try call("shelf", "copy", id).status == 0)
+        #expect(try call("get", "Reply.txt", "--text").output == Data("Hello\n".utf8))
+        #expect(try shelf.get(note.id) == note)
+    }
+
+    @Test func finderCLIUsesFolderIDsAndRejectsOtherPaths() throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let executable = try cliExecutable()
+        let box = fixture.root.appendingPathComponent("cc")
+        func call(_ args: String...) throws -> (status: Int32, output: Data, error: Data) {
+            try runCLI(executable, arguments: args, data: fixture.data, box: box)
+        }
+        let logo = fixture.root.appendingPathComponent("Logo.svg")
+        try Data("original".utf8).write(to: logo)
+        let pin = try call("add", logo.path, "--to", "Pinned")
+        #expect(pin.status == 0)
+        let receipt = try JSONSerialization.jsonObject(with: pin.output) as? [String: Any]
+        #expect((receipt?["item"] as? [String: Any])?["id"] as? String == "Pinned/Logo.svg")
+        let snippet = try runCLI(executable, arguments: ["add", "--to", "Snippets", "--stdin", "--title", "Follow up"],
+                                 data: fixture.data, input: Data("Thank you.\n".utf8), box: box)
+        #expect(snippet.status == 0)
+        for (folder, id) in [("Pinned", "Pinned/Logo.svg"), ("Snippets", "Snippets/Follow up.txt")] {
+            let listing = try call("list", folder)
+            let json = try JSONSerialization.jsonObject(with: listing.output) as? [String: Any]
+            let items = try #require(json?["items"] as? [[String: Any]])
+            #expect(items.compactMap { $0["id"] as? String } == [id])
+        }
+        #expect(try call("get", "Snippets/Follow up.txt", "--text").output == Data("Thank you.\n".utf8))
+        #expect(try call("get", "Pinned/Logo.svg", "--text").output == Data("original".utf8))
+        #expect(try call("add", "--to", "Snippets", "--title", "../escape", "--text", "bad").status != 0)
+        #expect(try call("list", "../").status != 0)
+        #expect(try call("add", logo.path, "--to", "Other").status != 0)
+        #expect(try call("get", "Snippets/../Pinned/Logo.svg").status != 0)
+        #expect(try call("remove", "Pinned").status != 0)
+        #expect(try call("shelf", "add", "--to", "Pinned", logo.path).status != 0)
+        #expect(!FileManager.default.fileExists(atPath: fixture.data.appendingPathComponent("records.json").path))
+    }
+
+    private func runCLI(_ executable: URL, arguments: [String], data: URL, input: Data? = nil,
+                        box: URL? = nil) throws -> (status: Int32, output: Data, error: Data) {
         let process = Process()
         process.executableURL = executable
-        process.arguments = arguments
+        process.arguments = box == nil ? ["shelf"] + arguments : arguments
         var environment = ProcessInfo.processInfo.environment
         environment["CC_DATA_DIR"] = data.path
+        environment["CC_BOX_DIR"] = (box ?? data.deletingLastPathComponent().appendingPathComponent("cc")).path
         process.environment = environment
         let output = Pipe()
         let error = Pipe()

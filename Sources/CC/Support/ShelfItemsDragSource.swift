@@ -79,7 +79,9 @@ struct ShelfItemsDragSource: NSViewRepresentable {
         dragSourceView.items = session.dragItems(for: item)
         dragSourceView.allowsDragging = !session.busy
         dragSourceView.row = item
-        dragSourceView.toolTip = ShelfItemAppearance(item: session.material(for: item)).help
+        let help = ShelfItemAppearance(item: session.material(for: item)).help
+        dragSourceView.toolTip = dragSourceView.dragRequest == nil ? help :
+            "AIへドラッグで指示と元の素材を渡す\n⌥ドラッグで表示中の素材や返信だけを渡す\n\(help)"
     }
 }
 
@@ -137,7 +139,9 @@ final class ShelfItemsDragSourceView: NSImageView, NSDraggingSource {
         defer { mouseDownEvent = nil }
         guard let row, let session, let down = mouseDownEvent, !isDraggingItems,
               bounds.contains(convert(event.locationInWindow, from: nil)) else { return }
-        if down.clickCount == 2 && !down.modifierFlags.contains(.command) && !session.composer.picking {
+        if session.acceptsDraftItems {
+            if down.clickCount == 1 { session.click(row) }
+        } else if down.clickCount == 2 && !down.modifierFlags.contains(.command) {
             session.activate([session.material(for: row)])
         } else {
             if !session.showsIcons, session.tab != .shelf, !session.composer.picking,
@@ -159,7 +163,7 @@ final class ShelfItemsDragSourceView: NSImageView, NSDraggingSource {
         if session.tab == .history {
             append("cc: に追加", #selector(saveItems))
         }
-        if !multiple && material.canEdit && !session.composer.picking {
+        if !multiple && material.canEdit && !session.acceptsDraftItems {
             append("cc: で編集", #selector(editItem))
         }
         if !multiple && material.url != nil && material.kind != .text {
@@ -196,12 +200,24 @@ final class ShelfItemsDragSourceView: NSImageView, NSDraggingSource {
         if let row, let session { session.remove(session.selected.contains(row.id) ? session.selected : [row.id]) }
     }
 
+    var dragRequest: ShelfItem? {
+        guard items.count == 1, let row else { return nil }
+        return session?.results.header(for: row)
+    }
+
+    func pasteboardItems(modifiers: NSEvent.ModifierFlags) -> [ShelfItem] {
+        guard !modifiers.contains(.option), let request = dragRequest, let material = items.first else { return items }
+        // The internal drop marker must still resolve to the displayed material.
+        return [ShelfItem(id: material.id, kind: .text, title: request.title, detail: "",
+                          text: HandoffComposer.reference(for: request.id))]
+    }
+
     override func mouseDragged(with event: NSEvent) {
         guard isEnabled, !isDraggingItems, let mouseDownEvent else { return }
         let a = event.locationInWindow, b = mouseDownEvent.locationInWindow
         guard hypot(a.x - b.x, a.y - b.y) >= 3 else { return }
         let location = convert(b, from: nil)
-        let payload = items
+        let payload = pasteboardItems(modifiers: event.modifierFlags)
         guard let preview = Self.dragPreview(for: payload) else { return }
         isDraggingItems = true
         let frame = NSRect(x: location.x - preview.size.width / 2, y: location.y - preview.size.height / 2,
@@ -214,7 +230,7 @@ final class ShelfItemsDragSourceView: NSImageView, NSDraggingSource {
             item.setDraggingFrame(frame, contents: index == 0 ? preview : nil)
             return item
         }
-        session?.beginItemDrag(payload)
+        session?.beginItemDrag(items)
         beginDraggingSession(with: draggingItems, event: event, source: self)
     }
 

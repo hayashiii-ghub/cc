@@ -145,7 +145,7 @@ public struct CCRepository: Sendable {
         if (rootURL.resolvingSymlinksInPath().path + "/").hasPrefix(sourceURL.resolvingSymlinksInPath().path + "/") {
             throw failure("invalid_input", "Cannot include the cc: data folder.")
         }
-        try validateSourceTree(sourceURL)
+        try validateTransferTree(sourceURL)
         let name = sourceURL.lastPathComponent
         guard !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               name != "/", name != ".", name != ".." else {
@@ -165,7 +165,7 @@ public struct CCRepository: Sendable {
             if !committed { try? FileManager.default.removeItem(at: directory) }
         }
         try FileManager.default.copyItem(at: sourceURL, to: destination)
-        try validateSourceTree(destination)
+        try validateTransferTree(destination)
         try protectTree(destination)
         let duplicateIDs = Set(candidates.compactMap { record -> UUID? in
             guard let existing = try? managedContentURL(record),
@@ -524,33 +524,8 @@ public struct CCRepository: Sendable {
         guard attributes[.type] as? FileAttributeType == expected else {
             throw failure("unsafe_path", "The registered snapshot is not the expected file or folder.")
         }
-        if validatesTree { try validateSourceTree(url) }
+        if validatesTree { try validateTransferTree(url) }
         return url
-    }
-
-    private func validateSourceTree(_ url: URL) throws {
-        guard let attributes = try attributesIfPresent(url) else {
-            throw failure("not_found", "The file or folder does not exist.")
-        }
-        let type = attributes[.type] as? FileAttributeType
-        guard type == .typeRegular || type == .typeDirectory else {
-            throw failure("unsafe_path", "cc: accepts regular files and folders without symbolic links.")
-        }
-        if type == .typeDirectory {
-            var enumerationError: Error?
-            guard let enumerator = FileManager.default.enumerator(
-                at: url,
-                includingPropertiesForKeys: nil,
-                errorHandler: { _, error in enumerationError = error; return false }
-            ) else { throw failure("io_error", "The folder could not be read.") }
-            for case let child as URL in enumerator {
-                let type = try FileManager.default.attributesOfItem(atPath: child.path)[.type] as? FileAttributeType
-                guard type == .typeRegular || type == .typeDirectory else {
-                    throw failure("unsafe_path", "Folders must not contain symbolic links or special files.")
-                }
-            }
-            if let enumerationError { throw enumerationError }
-        }
     }
 
     private func protectTree(_ url: URL) throws {
@@ -618,5 +593,33 @@ public struct CCRepository: Sendable {
         if failedCleanup {
             throw failure("cleanup_failed", "Removed from the shelf; saved-copy cleanup failed. Original files were not changed.")
         }
+    }
+}
+
+func validateTransferTree(_ url: URL) throws {
+    let attributes: [FileAttributeKey: Any]
+    do {
+        attributes = try FileManager.default.attributesOfItem(atPath: url.path)
+    } catch let error as CocoaError where error.code == .fileNoSuchFile || error.code == .fileReadNoSuchFile {
+        throw CCRepositoryError(code: "not_found", message: "The file or folder does not exist.")
+    }
+    let type = attributes[.type] as? FileAttributeType
+    guard type == .typeRegular || type == .typeDirectory else {
+        throw CCRepositoryError(code: "unsafe_path", message: "cc: accepts regular files and folders without symbolic links.")
+    }
+    if type == .typeDirectory {
+        var enumerationError: Error?
+        guard let enumerator = FileManager.default.enumerator(
+            at: url,
+            includingPropertiesForKeys: nil,
+            errorHandler: { _, error in enumerationError = error; return false }
+        ) else { throw CCRepositoryError(code: "io_error", message: "The folder could not be read.") }
+        for case let child as URL in enumerator {
+            let type = try FileManager.default.attributesOfItem(atPath: child.path)[.type] as? FileAttributeType
+            guard type == .typeRegular || type == .typeDirectory else {
+                throw CCRepositoryError(code: "unsafe_path", message: "Folders must not contain symbolic links or special files.")
+            }
+        }
+        if let enumerationError { throw enumerationError }
     }
 }

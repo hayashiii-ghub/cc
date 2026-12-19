@@ -1,0 +1,240 @@
+import AppKit
+import Carbon.HIToolbox
+import CCCore
+import SwiftUI
+import Testing
+@testable import CC
+
+@MainActor
+struct FinderSettingsTests {
+    @Test func setupIsOfferedOnceAndDoesNotOverrideAnOpenPage() throws {
+        let suite = "cc.setup.\(UUID())"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let first = SettingsNavigation<FinderSettings.Page>(defaults: defaults)
+        first.page = .about
+        #expect(!first.showSetupOnce(.agents, needed: true))
+        #expect(first.page == .about)
+        first.page = nil
+        #expect(first.showSetupOnce(.agents, needed: true))
+        #expect(first.page == .agents)
+        first.page = nil
+        let next = SettingsNavigation<FinderSettings.Page>(defaults: defaults)
+        #expect(!next.showSetupOnce(.agents, needed: true))
+        #expect(next.page == nil)
+    }
+
+    @Test func everyAssistantHasAMark() {
+        for assistant in AgentToolsReport.unknown.skills {
+            #expect(AgentMark.images[assistant.id]?.isValid == true)
+        }
+    }
+
+    @Test func finderChangesUpdateTheCountAndKeepACustomIcon() async throws {
+        let files = FileManager.default
+        let root = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? files.removeItem(at: root) }
+        let box = CCBox(root: root.appendingPathComponent("cc"))
+        try box.prepare()
+        let icon = box.root.appendingPathComponent("Icon\r")
+        let existing = Data("existing".utf8)
+        try existing.write(to: icon)
+        let folder = BoxController(box: box)
+        folder.observeExistingFolder()
+        func waitForCount(_ count: Int?) async throws {
+            for _ in 0..<100 {
+                if folder.itemCount == count { return }
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            #expect(folder.itemCount == count)
+        }
+        try await waitForCount(0)
+        let note = box.root.appendingPathComponent("Reply.txt")
+        try Data("Hi!".utf8).write(to: note)
+        try await waitForCount(1)
+        try files.moveItem(at: note, to: box.root.appendingPathComponent("Snippets/Reply.txt"))
+        try await waitForCount(0)
+        _ = try box.addText("new", title: "Report")
+        try await waitForCount(1)
+        #expect(try Data(contentsOf: icon) == existing)
+        try files.moveItem(at: box.root, to: root.appendingPathComponent("Elsewhere"))
+        try await waitForCount(nil)
+        folder.observeExistingFolder()
+        #expect(!files.fileExists(atPath: box.root.path))
+        try files.moveItem(at: root.appendingPathComponent("Elsewhere"), to: box.root)
+        folder.observeExistingFolder()
+        try await waitForCount(1)
+        _ = try box.addText("second", title: "Second")
+        try await waitForCount(2)
+        #expect(try Data(contentsOf: icon) == existing)
+    }
+
+    private func folderArtwork() throws -> NSImage {
+        let assets = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("Assets")
+        let mark = try #require(NSImage(contentsOf: assets.appendingPathComponent("MenuBarTemplate.svg")))
+        let artwork = try #require(NSImage(contentsOf: assets.appendingPathComponent("cc.icon/Assets/Folder.svg")))
+        return try #require(BoxFolderIcon.makeImage(mark: mark, artwork: artwork))
+    }
+
+    @Test func finderFolderHasAWhiteMarkOnBlue() throws {
+        let image = try folderArtwork()
+        let cg = try #require(image.cgImage(forProposedRect: nil, context: nil, hints: nil))
+        // colorAt labels samples as calibrated RGB even for a display-profile bitmap.
+        let bitmap = try #require(NSBitmapImageRep(cgImage: cg).converting(to: .sRGB, renderingIntent: .default))
+        func color(_ x: Double, _ y: Double) throws -> NSColor {
+            try #require(bitmap.colorAt(x: Int(x * Double(cg.width)), y: Int(y * Double(cg.height))))
+        }
+        // Sample inside the first C and the upper colon dot, away from antialiased edges.
+        for pixel in [try color(0.27, 0.58), try color(0.72, 0.51)] {
+            #expect(min(pixel.redComponent, pixel.greenComponent, pixel.blueComponent, pixel.alphaComponent) > 0.95)
+        }
+        // Sample just inside the front flap so edge antialiasing does not affect the gradient endpoints.
+        for (y, accent) in [(0.27, Color.ccLightBlue), (0.86, Color.ccBlue)] {
+            let actual = try color(0.5, y)
+            let expected = try #require(NSColor(accent).usingColorSpace(.sRGB))
+            #expect(abs(actual.redComponent - expected.redComponent) < 0.025)
+            #expect(abs(actual.greenComponent - expected.greenComponent) < 0.025)
+            #expect(abs(actual.blueComponent - expected.blueComponent) < 0.025)
+        }
+    }
+
+    @Test func finderSettingsNavigation() async throws {
+        guard let output = ProcessInfo.processInfo.environment["CC_TEST_RENDER"] else { return }
+        _ = NSApplication.shared
+        let suite = "cc.finder.\(UUID())"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        // Match the short default path so the setup actions are visible without scrolling.
+        let temporary = URL(fileURLWithPath: "/tmp/cc-\(UUID().uuidString.prefix(8))", isDirectory: true)
+        try FileManager.default.createDirectory(at: temporary, withIntermediateDirectories: false,
+                                                attributes: [.posixPermissions: 0o700])
+        defer { try? FileManager.default.removeItem(at: temporary) }
+        let box = CCBox(root: temporary)
+        try box.prepare()
+        for index in 1...5 { _ = try box.addText("Sample", title: "File \(index)") }
+        let image = try folderArtwork()
+        try #require(NSWorkspace.shared.setIcon(image, forFile: box.root.path, options: []))
+        let folder = BoxController(box: box)
+        folder.observeExistingFolder()
+        let icon = try #require(folder.icon)
+        let folderPreview = NSImage(size: NSSize(width: 256, height: 256), flipped: false) { rect in
+            icon.draw(in: rect)
+            return true
+        }
+        let bitmap = try #require(folderPreview.cgImage(forProposedRect: nil, context: nil, hints: nil))
+        let data = try #require(NSBitmapImageRep(cgImage: bitmap).representation(using: .png, properties: [:]))
+        try data.write(to: URL(fileURLWithPath: output).appendingPathComponent("folder.png"))
+        actor Preview {
+            typealias Status = AgentToolsReport.Status
+            var status = Status.notInstalled
+            func change(to status: Status) { self.status = status }
+            func check() -> AgentToolsReport {
+                let skill: Status = status == .outdated ? .upToDate : status
+                return AgentToolsReport(status: status, cli: status, codex: skill, claude: skill,
+                                        antigravity: skill, grok: skill, legacyCLI: .absent)
+            }
+        }
+        let preview = Preview()
+        let tools = AgentToolsStatusController(defaults: defaults, installer: {
+            await preview.change(to: .upToDate)
+            return true
+        }, checker: { await preview.check() })
+        let updates = AppUpdateController()
+        let navigation = SettingsNavigation<FinderSettings.Page>(defaults: defaults)
+        let preferences = ShortcutPreferences(defaults: defaults)
+        let shortcuts = ShortcutController(preferences: preferences, onAddFinderSelection: {}, onToggleShelf: {})
+        let controller = PanelController(title: "cc:") { close in
+            FinderSettings(folder: folder, tools: tools, updates: updates, navigation: navigation, shortcuts: shortcuts,
+                           preferences: preferences, close: close)
+        }
+        let screen = try #require(NSScreen.main)
+        let button = NSRect(x: screen.visibleFrame.minX + 220, y: screen.visibleFrame.maxY, width: 24, height: 24)
+        controller.toggleMenu(below: button, on: screen)
+        defer { controller.closeMenu() }
+        let window = try #require(NSApp.windows.first { $0.delegate === controller })
+        let host = try #require(window.contentView)
+        let base = URL(fileURLWithPath: output)
+        func render(_ name: String) async throws {
+            try await Task.sleep(for: .milliseconds(240))
+            host.layoutSubtreeIfNeeded()
+            let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: bitmap)
+            let png = try #require(bitmap.representation(using: .png, properties: [:]))
+            try png.write(to: base.appendingPathComponent("finder-\(name).png"))
+        }
+        func press(_ code: Int) async throws {
+            let event = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+                characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: UInt16(code)))
+            window.sendEvent(event)
+            try await Task.sleep(for: .milliseconds(180))
+        }
+        window.appearance = NSAppearance(named: .darkAqua)
+        try await render("first-setup")
+        #expect(folder.itemCount == 5)
+        #expect(navigation.page == .agents)
+        #expect(window.frame.width == 698)
+        try await press(kVK_Escape)
+        tools.refresh()
+        try await render("deferred")
+        #expect(navigation.page == nil)
+        await preview.change(to: .upToDate)
+        tools.refresh()
+        try await render("dark")
+        let home = window.frame
+        #expect(home.size == NSSize(width: 342, height: 400))
+        #expect(home.midX == button.midX)
+        window.appearance = NSAppearance(named: .aqua)
+        try await render("light")
+        for page in FinderSettings.Page.allCases {
+            try await press(kVK_DownArrow)
+            #expect(window.frame.width == 698 && window.frame.minX == home.minX)
+            try await render(page.rawValue)
+            if page == .agents {
+                window.appearance = NSAppearance(named: .darkAqua)
+                try await render("tools-dark")
+                for state in [AgentToolsReport.Status.outdated, .notInstalled] {
+                    await preview.change(to: state)
+                    tools.refresh()
+                    try await render("tools-\(state.rawValue)")
+                    let point = NSPoint(x: 638, y: host.bounds.height - (state == .outdated ? 308 : 365))
+                    for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                        let event = try #require(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
+                            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                            context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+                        window.sendEvent(event)
+                    }
+                    try await render("tools-\(state.rawValue)-done")
+                    #expect(tools.report?.isConfigured == true)
+                    #expect(tools.operationMessage != nil)
+                }
+                window.appearance = NSAppearance(named: .aqua)
+            }
+        }
+        try await press(kVK_Escape)
+        #expect(window.frame == home)
+        updates.onNeedsAttention = {
+            navigation.page = .about
+            controller.showForUpdate()
+        }
+        updates.offerUpdate(version: "0.6.1", info: URL(string: "https://example.invalid/"),
+                            informationOnly: false, userInitiated: false) { _ in }
+        try await render("available")
+        #expect(navigation.page == .about && window.isVisible)
+        let about = window.frame
+        #expect(about.minX == home.minX && about.width == 698)
+        updates.showDownloadInitiated {}
+        updates.showDownloadDidReceiveExpectedContentLength(100)
+        updates.showDownloadDidReceiveData(ofLength: 62)
+        try await render("download")
+        #expect(window.frame == about)
+        updates.showReady { _ in }
+        try await render("ready")
+        #expect(window.frame == about && window.isVisible)
+        updates.dismissUpdateInstallation()
+        try await press(kVK_Escape)
+        try await press(kVK_Escape)
+        #expect(!window.isVisible)
+    }
+}

@@ -16,6 +16,7 @@ struct HandoffDraft {
     var templates: [UUID] = []
     var ready: UUID?
     var placed = false
+    var copied = false
     var canPrepare: Bool {
         !items.isEmpty || !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !templates.isEmpty
     }
@@ -128,9 +129,9 @@ final class HandoffComposer: ObservableObject {
     }
 
     static func reference(for id: UUID) -> String {
-        let cli = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/cc-shelf")
+        let cli = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/cc-box")
         let command = FileManager.default.isExecutableFile(atPath: cli.path)
-            ? "'" + cli.path.replacingOccurrences(of: "'", with: "'\\''") + "'" : "cc-shelf"
+            ? "'" + cli.path.replacingOccurrences(of: "'", with: "'\\''") + "'" : "cc-box"
         return "cc: の依頼を進めてください。\(command) request \(id.uuidString) で指示と素材を読み、成果物は同じCLIで reply \(id.uuidString) に --source を付けて返してください。"
     }
 

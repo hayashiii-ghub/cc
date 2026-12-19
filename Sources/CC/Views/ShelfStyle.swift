@@ -40,8 +40,8 @@ struct ShelfWordmark: View {
 }
 
 extension View {
-    func shelfCapsule(tint: Color? = nil) -> some View {
-        modifier(ShelfCapsule(tint: tint))
+    func shelfCapsule() -> some View {
+        modifier(ShelfCapsule())
     }
 
     func shelfFocusRing(_ focused: Bool) -> some View {
@@ -53,32 +53,20 @@ extension View {
     }
 
     func shelfIcon(_ name: String, help: String? = nil) -> some View {
-        frame(width: 32, height: 32).contentShape(Circle())
-            .accessibilityLabel(name).help(help ?? name)
+        accessibilityLabel(name).help(help ?? name)
     }
 }
 
 private struct ShelfCapsule: ViewModifier {
-    let tint: Color?
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     func body(content: Content) -> some View {
         if reduceTransparency {
             content
-                .background(tint ?? .clear, in: Capsule())
                 .background(Color(nsColor: .controlBackgroundColor), in: Capsule())
                 .overlay { Capsule().strokeBorder(.primary.opacity(0.2)).allowsHitTesting(false) }
         } else {
-            content.glassEffect(.regular.tint(tint), in: Capsule())
-        }
-    }
-}
-
-struct ShelfLabelStyle: LabelStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 5) {
-            configuration.icon
-            configuration.title
+            content.glassEffect(.regular, in: Capsule())
         }
     }
 }
@@ -101,14 +89,17 @@ private let actionShape = RoundedRectangle(cornerRadius: 10, style: .continuous)
 
 struct ClipPrimaryButton: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
+    @State private var hovered = false
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(ShelfType.primaryAction)
             .foregroundStyle(enabled ? Color.ccOnAccent : Color.secondary)
             .padding(.horizontal, 12).frame(height: 32).fixedSize()
             .background(enabled ? Color.ccAccent : Color.primary.opacity(0.08), in: actionShape)
-            .opacity(configuration.isPressed ? 0.75 : 1)
+            .opacity(enabled ? (configuration.isPressed ? 0.75 : hovered ? 0.9 : 1) : 1)
             .contentShape(actionShape)
+            .onHover { hovered = $0 }
     }
 }
 

@@ -1,6 +1,6 @@
 # cc:
 
-Keep user instructions in `README.md` and repository rules here. Ask before adding other documentation. Retain licenses and the functional `skills/cc-handoff/SKILL.md`. PR descriptions state the change and validation.
+Keep user instructions in `README.md` and repository rules here. Ask before adding other documentation. Retain licenses and the functional `skills/cc-box/SKILL.md`. PR descriptions state the change and validation.
 
 ## Agent setup
 
@@ -14,19 +14,22 @@ Locate the installed `cc.app` and use its bundled installer. These commands assu
 
 `--check` is read-only: inspect JSON `status`; exit 0 alone does not mean current. Failed/invalid inspection means unknown. Run the final command only for requested setup/update. It installs CLI/skills without network or shell changes; rerun after app updates. Preserve edited skills, unrelated commands/settings, and rollback on failure. Remove only links owned by the selected app.
 
-The `cc-handoff` skill is installed for Codex, Claude Code, and Antigravity (`~/.gemini/config/skills/cc-handoff`).
+The `cc-box` skill is installed for Codex, Claude Code, Antigravity (`~/.gemini/config/skills/cc-box`), and Grok Build (`~/.grok/skills/cc-box`, reply source `grok`).
 
-For shelf handoff/read/open/remove requests, follow [cc-handoff](skills/cc-handoff/SKILL.md). Setup does not start agents or read chats. For a requested app install/update, use `make install-latest` or GitHub Releases; preserve existing data and unrelated installations.
+For Finder transfers and earlier shelf requests, follow [cc-box](skills/cc-box/SKILL.md). Setup does not start agents or read chats. For a requested app install/update, use `make install-latest` or GitHub Releases; preserve existing data and unrelated installations.
 
 ## App
 
+- `FinderApplication` opens the shared settings panel. `CCBox` uses regular files in the selected folder (default `~/Documents/cc`). Keep the app and CLI on the same folder, copy originals, reject collisions and trash replaced or removed copies. Test with `CC_BOX_DIR` pointing to a temporary directory.
+- Keep the legacy shelf and pins separate. Only `--legacy-shelf` starts the old app delegate. Use `cc-box shelf` for old CLI commands and `CC_DATA_DIR` to isolate old storage tests.
+
 - `Sources/CC`, `CCCore`, `CCCLI`: app, storage, CLI; matching tests are in `Tests/`. `Tools/CCDemo` is debug-only. Source builds require Xcode and macOS 26+.
 - `Sources/CC/Shared` (settings panel, shelf glass controls, footer, Sparkle user driver) is mirrored by hand in ato?'s `Sources/UsageRings/Shared`. Keep both copies identical to nee.'s `Sources/Nee/Shared`; `make check` compares them when both checkouts sit side by side. Do not add a dependency between the repositories. Update progress renders inside the settings panel, not in Sparkle's standard windows.
-- Preserve product `cc:`, CLI `cc-shelf` (`Contents/Helpers/cc-shelf`, installed at `~/.local/bin/cc-shelf`), identity `work.hayashigoto.cc`, store `~/Library/Application Support/cc`, and scheme `cc:`. Do not use the system `cc` compiler as the CLI or add aliases.
+- Preserve product `cc:`, CLI `cc-box` (`Contents/Helpers/cc-box`, installed at `~/.local/bin/cc-box`), identity `work.hayashigoto.cc`, store `~/Library/Application Support/cc`, and scheme `cc:`. Do not use the system `cc` compiler as the CLI or add aliases.
 
 ## Development
 
-- `make check` validates app/CLI/installer/packaging scripts; `make run` builds/opens. `swift run cc-shelf --help` inspects CLI options. `swift run cc-demo add-finder-selection` targets the running debug app; releases omit demo triggers.
+- `make check` validates app/CLI/installer/packaging scripts; `make run` builds/opens. `swift run cc-box --help` inspects CLI options. `swift run cc-demo add-finder-selection` targets the running debug app; releases omit demo triggers.
 - `make install-agent-tools` uses `/Applications/cc.app`; set `CC_INSTALL_APP` for another app and `CC_INSTALL_HOME` for isolated tests.
 - Preserve ignored raw recordings during cleanup.
 

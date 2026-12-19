@@ -136,10 +136,11 @@ struct WorkspaceTests {
                 let anchor = ShelfLayout.Anchor.menu(x)
                 model.showSettings()
                 let home = model.placement(at: anchor, in: screen)
-                #expect(home.frame.size == model.layout.listSize)
+                #expect(home.frame.size == CGSize(width: 342, height: 400))
                 for page in SettingsPage.details {
                     model.showSettings(page)
                     let split = model.placement(at: anchor, in: screen)
+                    #expect(split.frame.size == CGSize(width: 698, height: 400))
                     #expect(split.detailOnLeft == (x > screen.midX))
                     #expect(split.frame.minX + split.listOffset == home.frame.minX)
                     #expect(split.frame.maxY == home.frame.maxY)
@@ -200,14 +201,15 @@ struct WorkspaceTests {
         let request = try repo.createRequest(title: "画像", target: "手動", instruction: "確認", inputs: [.text("素材")])
         store.refresh()
         #expect(model.visible.count == 1)
-        #expect(store.unreadRowIDs == [request])
-        #expect(store.unreadItemIDs.count == 2)
+        #expect(store.unreadRowIDs.isEmpty)
+        #expect(store.unreadItemIDs.isEmpty)
         let second = try repo.createRequest(title: "資料", target: "手動", instruction: "", inputs: [.text("A"), .text("B")])
         let plain = try repo.addText("メモ", source: "codex")
         store.refresh()
         #expect(model.visible.count == 3)
-        #expect(store.unreadRowIDs == [request, second, plain.id])
-        store.markSeen()
+        #expect(!store.unreadRowIDs.contains(second))
+        #expect(store.unreadRowIDs == [plain.id])
+        store.markSeen(rowID: plain.id)
         #expect(fixture.makeStore().unreadRowIDs.isEmpty)
 
         let tag = CCHandoff(.reply, id: request).note
@@ -216,14 +218,71 @@ struct WorkspaceTests {
         store.refresh()
         #expect(store.unreadRowIDs == [request])
         #expect(model.visible.first?.handoff?.id == request)
-        store.markSeen()
+        store.markSeen(rowID: request)
         #expect(fixture.makeStore().unreadRowIDs.isEmpty)
         _ = try repo.addText("案3", source: "codex", note: tag)
         store.refresh()
         #expect(store.unreadRowIDs == [request])
+        let other = try repo.addText("別の返信", source: "claude", note: CCHandoff(.reply, id: second).note)
+        store.refresh()
         model.selectTab(.shelf)
+        #expect(store.unreadRowIDs == [request, second])
+        model.click(try #require(model.visible.first { $0.shelfRowID == request }))
+        #expect(fixture.makeStore().unreadItemIDs == [other.id])
+        model.click(try #require(model.visible.first { $0.shelfRowID == second }))
         #expect(store.unreadRowIDs.isEmpty)
         #expect(store.unreadItemIDs.isEmpty)
+    }
+
+    @Test(arguments: [false, true])
+    func requestRowDragsOneReferenceAndKeepsTheDisplayedMaterialForOptionDrag(icons: Bool) throws {
+        _ = NSApplication.shared
+        let repo = fixture.repository
+        let png = try #require(try sampleImage().clipboardImage?.data)
+        let id = try repo.createRequest(title: "比較", target: "手動", instruction: "違いを教えて",
+                                        inputs: [.image(png, "png"), .text("比較用のメモ")])
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let model = ShelfSession(store: fixture.makeStore())
+        let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: icons ? 106 : 330, height: icons ? 86 : 51),
+                            styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        panel.isReleasedWhenClosed = false
+        defer { panel.close() }
+        let container = try #require(panel.contentView)
+
+        func checkRow() throws {
+            let row = try #require(model.focused)
+            let material = try #require(model.preview)
+            let host = NSHostingView(rootView: ShelfItemRow(item: row, model: model, icons: icons))
+            host.sizingOptions = []
+            host.frame = container.bounds
+            container.addSubview(host)
+            defer { host.removeFromSuperview() }
+            container.layoutSubtreeIfNeeded()
+            let center = NSPoint(x: container.bounds.midX, y: container.bounds.midY)
+            let source = try #require(container.hitTest(center) as? ShelfItemsDragSourceView)
+            let payload = source.pasteboardItems(modifiers: [])
+            board.clearContents()
+            #expect(board.writeObjects(payload.map { ShelfItemDragWriter(item: $0) }))
+            #expect(board.pasteboardItems?.count == 1)
+            #expect(board.string(forType: .fileURL) == nil)
+            #expect(board.string(forType: ShelfDragPayload.pasteboardType) == material.id.uuidString)
+            let field = NSTextView()
+            #expect(field.readSelection(from: board, type: .string))
+            #expect(field.string == HandoffComposer.reference(for: id))
+            #expect(source.pasteboardItems(modifiers: .option) == [material])
+            #expect(source.items == [material])
+        }
+
+        #expect(model.preview?.kind == .image)
+        try checkRow()
+        let reply = try repo.addText("提案", source: "codex", note: CCHandoff(.reply, id: id).note)
+        model.store.refresh()
+        #expect(model.preview?.id == reply.id)
+        try checkRow()
+        model.search.query = "比較用のメモ"
+        #expect(model.preview?.text == "比較用のメモ")
+        try checkRow()
     }
 
     @Test func imageRequestDisplaysAndDragsTheActualMaterialAndRespectsVariantChoice() async throws {
@@ -235,7 +294,7 @@ struct WorkspaceTests {
         let prepared = await model.composer.prepare()
         let id = try #require(prepared)
         model.store.refresh()
-        #expect(model.store.unreadRowIDs == [id])
+        #expect(model.store.unreadRowIDs.isEmpty)
         model.selectTab(.shelf)
         let row = try #require(model.visible.first)
         #expect(row.title == "PNG Image - コピー.png")
@@ -266,6 +325,62 @@ struct WorkspaceTests {
         model.undoRemoval()
         #expect(try fixture.repository.list().count == 3)
         #expect(try Data(contentsOf: #require(input.url)) == bytes)
+    }
+
+    @Test func savedRequestDragsTheSameReferenceFromReceiptAndReplyPreview() async throws {
+        _ = NSApplication.shared
+        let board = NSPasteboard.withUniqueName()
+        let drag = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally(); drag.releaseGlobally() }
+        let model = ShelfSession(store: fixture.makeStore(), clipboard: { board })
+        model.handoff([ShelfItem(clipboard: .text("原稿")), ShelfItem(clipboard: .text("メモ"))])
+        model.composer.draft.text = "書き直して"
+        await model.saveRequest()?.value
+        let id = try #require(model.composer.draft.ready)
+        let reference = try #require(board.string(forType: .string))
+        #expect(reference.contains("request \(id.uuidString)"))
+        board.clearContents()
+        board.setString("別のコピー", forType: .string)
+
+        func dragSources(_ view: NSView) -> [ShelfItemsDragSourceView] {
+            if let source = view as? ShelfItemsDragSourceView { return [source] }
+            return view.subviews.flatMap { dragSources($0) }
+        }
+
+        func checkHandle() throws {
+            let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 310, height: 370),
+                                styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+            panel.isReleasedWhenClosed = false
+            defer { panel.close() }
+            let container = try #require(panel.contentView)
+            let host = NSHostingView(rootView: DetailPane(model: model))
+            host.sizingOptions = []
+            host.frame = container.bounds
+            container.addSubview(host)
+            container.layoutSubtreeIfNeeded()
+            let handle = try #require(dragSources(host).first { $0.items.first?.text == reference })
+            let center = handle.convert(NSPoint(x: handle.bounds.midX, y: handle.bounds.midY), to: container)
+            let hitsHandle = container.hitTest(center) === handle
+            #expect(hitsHandle, "ドラッグ位置 \(center)・領域 \(handle.bounds)")
+            drag.clearContents()
+            #expect(drag.writeObjects(handle.items.map { ShelfItemDragWriter(item: $0) }))
+            #expect(drag.pasteboardItems?.count == 1)
+            #expect(drag.string(forType: .fileURL) == nil)
+            let field = NSTextView()
+            #expect(field.readSelection(from: drag, type: .string))
+            #expect(field.string == reference)
+            #expect(board.string(forType: .string) == "別のコピー")
+        }
+
+        try checkHandle()
+        model.dismissDetail()
+        let reply = try fixture.repository.addText("返信", source: "codex", note: CCHandoff(.reply, id: id).note)
+        model.store.refresh()
+        #expect(model.preview?.id == reply.id)
+        try checkHandle()
+        let row = try #require(model.focused)
+        #expect(model.dragItems(for: row).map(\.id) == [reply.id])
+        #expect(try fixture.repository.request(id).compactMap(\.text) == ["書き直して", "原稿", "メモ"])
     }
 
     @Test func draggingClipboardImageProvidesBothFileURLAndOriginalBytes() throws {
@@ -349,6 +464,45 @@ struct WorkspaceTests {
         let prepared = await model.composer.prepare()
         let id = try #require(prepared)
         #expect(try fixture.repository.request(id).dropFirst().compactMap(\.text) == ["Two", "One", "Three"])
+    }
+
+    @Test func agentDetailsFoldBeforeLeavingSettings() throws {
+        let model = ShelfSession(store: fixture.makeStore())
+        model.showSettings(.agents)
+        let size = model.workspaceSize
+        model.agentDetailsExpanded = true
+        #expect(try press(kVK_Escape, in: model))
+        #expect(!model.agentDetailsExpanded && model.settingsPage == .agents && model.workspaceSize == size)
+        #expect(try press(kVK_Escape, in: model, repeating: true))
+        #expect(model.settingsPage == .agents)
+        #expect(try press(kVK_Escape, in: model))
+        #expect(model.settingsPage == .home)
+        model.showSettings(.agents)
+        model.agentDetailsExpanded = true
+        model.showSettings(.clipboard)
+        #expect(!model.agentDetailsExpanded)
+    }
+
+    @Test func rexRecognizesGrokWithoutTreatingOtherTerminalsAsGrok() throws {
+        func route(_ records: [[String: Any]]) -> RexDestination? {
+            RexDestination.destination(session: "s", block: "b", title: "仕事", records: records)
+        }
+        let owner: [String: Any] = ["pid": 42, "name": "agent-host-2.0.21-macos-aarch64"]
+        let root: [String: Any] = ["id": "", "app": "grok", "owner": owner, "state": "blocked"]
+        let child: [String: Any] = ["id": "worker", "effective_app": "grok", "state": "idle", "owner": owner]
+        let blocked = try #require(route([child, root]))
+        #expect(blocked.agent == "Grok Build" && !blocked.idle)
+        #expect(route([child]) == nil)
+        for (app, name) in [("grok", "Grok Build"), ("grok-build", "Grok Build"), ("codex", "Codex"),
+                            ("claude", "Claude Code"), ("claude-code", "Claude Code")] {
+            let waiting = try #require(route([["effective_app": app, "owner": owner, "state": "idle"]]))
+            #expect(waiting.agent == name && waiting.idle)
+        }
+        for app in ["cursor", "cursor-agent", "agent", "grokbot", "shell"] {
+            #expect(route([["app": app, "owner": owner, "state": "idle"]]) == nil)
+        }
+        #expect(route([["app": "grok", "state": "idle"]]) == nil)
+        #expect(route([["app": "grok", "owner": owner, "state": "working"]])?.idle == false)
     }
 
     @Test func draftsTemplatesAndRepliesStayWithTheSelectedWork() async throws {
@@ -596,6 +750,24 @@ struct WorkspaceTests {
         #expect(!receivesClick(NSPoint(x: shift - ShelfLayout.gap / 2, y: 136)))
     }
 
+    @Test func escapeFromMenuSettingsNeverRevealsTheShelf() throws {
+        let model = ShelfSession(store: fixture.makeStore())
+        var closed = false
+        model.close = { closed = true; model.leave() }
+        defer { model.close = {} }
+        model.showSettings(.home, fromMenuBar: true)
+        #expect(try press(kVK_DownArrow, in: model))
+        #expect(model.settingsPage == .clipboard && model.settingsFromMenuBar)
+        #expect(try press(kVK_Escape, in: model))
+        #expect(model.settingsPage == .home && !closed)
+        #expect(try press(kVK_Escape, in: model))
+        #expect(closed && !model.showsSettings && !model.settingsFromMenuBar)
+        closed = false
+        model.showSettings()
+        #expect(try press(kVK_Escape, in: model))
+        #expect(!closed && !model.showsSettings)
+    }
+
     @Test func settingsPanelRoutesKeysAtTheRightScreenEdge() async throws {
         guard ProcessInfo.processInfo.environment["CC_TEST_RENDER"] != nil else { return }
         _ = NSApplication.shared
@@ -636,6 +808,22 @@ struct WorkspaceTests {
         #expect(model.settingsPage == .home && panel.frame == homeFrame)
         try await key(kVK_Escape, "\u{1b}")
         #expect(!model.showsSettings && controller.isShelfVisible)
+
+        controller.hideShelf()
+        model.close = { [weak controller] in controller?.hideShelf() }
+        let icon = NSRect(x: screen.visibleFrame.midX - 16, y: screen.visibleFrame.maxY, width: 32, height: 24)
+        let button = NSStatusBarButton(frame: icon)
+        controller.toggleSettings(relativeTo: button, below: icon, on: screen)
+        try await Task.sleep(for: .milliseconds(150))
+        #expect(model.settingsPage == .home && model.settingsFromMenuBar)
+        #expect(panel.frame.midX == icon.midX && panel.frame.maxY == icon.minY - 4)
+        #expect(panel.frame.size == CGSize(width: 342, height: 400))
+        controller.toggleSettings(relativeTo: button, below: icon, on: screen)
+        #expect(!controller.isShelfVisible && !model.showsSettings)
+        controller.toggleSettings(relativeTo: button, below: icon, on: screen)
+        controller.toggleShelf(relativeTo: button, clickLocation: corner, clickScreen: screen, nearPointer: true)
+        #expect(controller.isShelfVisible && !model.showsSettings)
+        #expect(panel.frame.maxX < corner.x)
     }
 
     @Test func nativePreviewLayout() async throws {
@@ -661,9 +849,28 @@ struct WorkspaceTests {
         guard let path = ProcessInfo.processInfo.environment["CC_TEST_RENDER"] else { return }
         let shortcuts = ShortcutController(preferences: ShortcutPreferences(defaults: defaults),
                                            onAddFinderSelection: {}, onToggleShelf: {})
-        let tools = AgentToolsStatusController(defaults: defaults, installer: { false }, checker: { .unknown })
-        let settings = SettingsView(model: model, shortcutController: shortcuts, agentTools: tools,
-                                    updates: AppUpdateController())
+        actor PreviewTools {
+            typealias Status = AgentToolsReport.Status
+            private var grok = Status.notInstalled
+            private var otherSkills = Status.upToDate
+            func simulate(grok: Status, otherSkills: Status = .upToDate) {
+                self.grok = grok
+                self.otherSkills = otherSkills
+            }
+            func check() -> AgentToolsReport {
+                let status: Status = grok == otherSkills ? grok : .outdated
+                return AgentToolsReport(status: status, cli: status == .notInstalled ? .notInstalled : .upToDate,
+                                        codex: otherSkills, claude: otherSkills, antigravity: otherSkills,
+                                        grok: grok, legacyCLI: .absent)
+            }
+        }
+        let preview = PreviewTools()
+        let tools = AgentToolsStatusController(defaults: defaults, installer: {
+            await preview.simulate(grok: .upToDate)
+            return true
+        }, checker: { await preview.check() })
+        let updates = AppUpdateController()
+        let settings = SettingsView(model: model, shortcutController: shortcuts, agentTools: tools, updates: updates)
         let host = NSHostingView(rootView: ContentView(model: model, settings: settings).defaultAppStorage(defaults))
         host.sizingOptions = []
         let window = NSPanel(contentRect: NSRect(origin: .zero, size: model.workspaceSize),
@@ -699,9 +906,9 @@ struct WorkspaceTests {
         model.expanded = true
         try await render("image-expanded")
         model.showSettings()
-        try await render("settings-home-expanded")
+        #expect(model.workspaceSize == CGSize(width: 342, height: 400))
         model.showSettings(.shortcuts)
-        try await render("settings-expanded")
+        #expect(model.workspaceSize == CGSize(width: 698, height: 400))
         model.dismissSettings()
         model.expanded = false
         for page in SettingsPage.allCases {
@@ -713,6 +920,24 @@ struct WorkspaceTests {
         window.center()
         window.orderFrontRegardless()
         try await render("settings-returned")
+        var closed = false
+        model.close = { closed = true }
+        try await click(313, 30)
+        try #require(closed && !model.expanded)
+        model.showSettings(.about)
+        var cancelled = false
+        updates.showUserInitiatedUpdateCheck { cancelled = true }
+        try await render("settings-checking")
+        try await click(644, 362)
+        try #require(cancelled)
+        var deferred = false
+        updates.showReady(toInstallAndRelaunch: { deferred = $0 == .dismiss })
+        try await render("settings-update")
+        try await click(559, 362)
+        try #require(deferred)
+        updates.dismissUpdateInstallation()
+        try await click(668, 30)
+        try #require(model.settingsPage == .home)
         try await click(302, 75)
         #expect(model.store.staysOpen)
         try await click(302, 75)
@@ -721,15 +946,58 @@ struct WorkspaceTests {
         try #require(model.settingsPage == .clipboard)
         try await click(110, 289)
         try #require(model.settingsPage == .agents)
+        try await render("agents-missing")
+        try #require(model.agentDetailsExpanded && tools.report?.grok == .notInstalled)
+        try await click(636, 174)
+        try await render("agents-installed")
+        try #require(tools.report?.isConfigured == true && !model.agentDetailsExpanded)
+        tools.refresh()
+        try await render("agents-ready")
+        try await click(600, 80)
+        try await render("agents-open")
+        try #require(model.agentDetailsExpanded)
+        await preview.simulate(grok: .outdated)
+        try await click(630, 30)
+        try #require(tools.report?.grok == .outdated)
+        try await click(600, 80)
+        try #require(!model.agentDetailsExpanded)
+        await preview.simulate(grok: .upToDate)
+        tools.refresh()
+        try await render("agents-current")
+        await preview.simulate(grok: .outdated)
+        tools.refresh()
+        window.appearance = NSAppearance(named: .darkAqua)
+        try await render("agents-update-dark")
+        try #require(model.agentDetailsExpanded && tools.report?.needsUpdate == true)
+        window.appearance = NSAppearance(named: .aqua)
+        await preview.simulate(grok: .notInstalled, otherSkills: .outdated)
+        tools.refresh()
+        try await render("agents-upgrade")
+        try #require(tools.canSetUp && tools.report?.singleChange == nil)
+        try await click(646, 80)
+        try #require(tools.report?.isConfigured == true && !model.agentDetailsExpanded)
+        await preview.simulate(grok: .notInstalled, otherSkills: .notInstalled)
+        tools.refresh()
+        try await render("agents-fresh")
+        try #require(model.agentDetailsExpanded && tools.setupTitle == "Set Up")
+        try await click(646, 80)
+        try #require(tools.report?.isConfigured == true && !model.agentDetailsExpanded)
         try await click(668, 30)
         try #require(model.settingsPage == .home)
         try await click(29, 26)
         try #require(!model.showsSettings)
-        model.detail = .edit
+        try await click(313, 26)
+        try #require(model.expanded)
+        try await click(model.layout.listSize.width - 29, 26)
+        try #require(!model.expanded)
+        try await click(423, 371)
+        try #require(model.editingImage)
         try await render("editor")
         model.showSettings()
         try await render("settings-over-editor")
-        try await click(29, 26)
+        closed = false
+        try await click(313, 30)
+        #expect(!closed)
         try #require(!model.showsSettings)
         #expect(model.editingImage && model.workspaceSize == CGSize(width: 800, height: 560))
         window.orderOut(nil)
@@ -756,13 +1024,18 @@ struct WorkspaceTests {
         if ProcessInfo.processInfo.environment["CC_TEST_REX"] == "1" {
             await model.composer.discover()
             print("Rex candidates", model.composer.routes.count, "unique", Set(model.composer.routes.map(\.id)).count)
+            if let block = ProcessInfo.processInfo.environment["CC_TEST_GROK_BLOCK"] {
+                let target = try #require(model.composer.routes.first { $0.block == block })
+                #expect(target.agent == "Grok Build" && target.process > 0)
+                print("Grok Build pane found", target.state)
+            }
         }
         model.composer.draft.templates = model.composer.templates.map(\.id)
         model.composer.draft.text = "表紙案を2つ作って"
         try await render("compose")
-        let id = await model.composer.prepare()
+        await model.saveRequest()?.value
         try await render("ready")
-        let tag = CCHandoff(.reply, id: try #require(id))
+        let tag = CCHandoff(.reply, id: try #require(model.composer.draft.ready))
         _ = try fixture.repository.addText("朝の湖畔", source: "codex", note: tag.note)
         _ = try fixture.repository.addText("静かな湖畔に、朝が来た。", source: "codex", note: tag.note)
         model.store.refresh()

@@ -28,7 +28,7 @@ struct ImageEditor: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            GlassEffectContainer(spacing: 4) { header }
+            header
             if let image {
                 MarkupCanvas(image: image, mosaic: mosaic, markup: markup, tool: $tool, color: color, weight: weight,
                              zoom: zoom, selected: $selected, commit: commit, enterText: enterText)
@@ -67,10 +67,11 @@ struct ImageEditor: View {
         HStack(spacing: 8) {
             Button(action: finish) {
                 HStack(spacing: 6) {
-                    Text("完了").font(ShelfType.section)
+                    Text("完了")
                     Image(systemName: "checkmark")
-                }.padding(.horizontal, 12).frame(height: 38).shelfCapsule()
+                }
             }
+            .buttonStyle(ClipSecondaryButton())
             .focused($finishFocused).focusEffectDisabled()
             .shelfFocusRing(finishFocused)
             .keyboardShortcut(.cancelAction)
@@ -80,16 +81,13 @@ struct ImageEditor: View {
             MarkupTools(tool: $tool, color: $color, weight: $weight, sample: pickColor)
                 .disabled(image == nil || textPoint != nil)
             Spacer(minLength: 0)
-            Button { tool = tool == .crop ? .select : .crop } label: {
-                Image(systemName: "crop").frame(width: 38, height: 38)
-                    .foregroundStyle(tool == .crop ? Color.ccOnAccent : .primary)
-                    .shelfCapsule(tint: tool == .crop ? .ccAccent : nil)
-            }.help("切り抜き").accessibilityLabel("切り抜き")
-            HStack(spacing: 0) {
+            HStack(spacing: 6) {
                 Button(action: saveFile) {
-                    Image(systemName: "square.and.arrow.down").frame(width: 36, height: 38).contentShape(Rectangle())
-                }.help("PNGを保存…").accessibilityLabel("PNGを保存").keyboardShortcut("s")
-                    .disabled(output == nil || image == nil)
+                    Image(systemName: "square.and.arrow.down").font(ShelfType.toolbar)
+                }
+                .buttonStyle(ClipPrimaryButton())
+                .help("PNGを保存…（⌘S）").accessibilityLabel("PNGを保存").keyboardShortcut("s")
+                .disabled(output == nil || image == nil)
                 Menu {
                     Button("コピー", systemImage: "doc.on.doc") { if let output { model.copy([output]) } }
                         .keyboardShortcut("c").disabled(output == nil)
@@ -99,11 +97,11 @@ struct ImageEditor: View {
                     Divider()
                     Button("編集を破棄して戻る", role: .destructive, action: model.dismissDetail)
                 } label: {
-                    Image(systemName: "ellipsis").frame(width: 36, height: 38).contentShape(Rectangle())
-                }.menuStyle(.button).menuIndicator(.hidden).accessibilityLabel("編集のその他の操作")
-            }.padding(.horizontal, 2).shelfCapsule()
-        }.font(.system(size: 16, weight: .medium))
-            .background { WindowMoveBackground() }
+                    Image(systemName: "ellipsis").font(.system(size: 16, weight: .semibold))
+                }.menuStyle(.button).menuIndicator(.hidden).buttonStyle(ClipIconButton())
+                    .accessibilityLabel("編集のその他の操作").help("編集のその他の操作")
+            }
+        }.background { WindowMoveBackground() }
     }
 
     private var footer: some View {
@@ -142,7 +140,8 @@ struct ImageEditor: View {
             Spacer(minLength: 0)
             if let output {
                 Label("ドラッグ", systemImage: "photo").labelStyle(ShelfLabelStyle())
-                    .padding(.horizontal, 13).frame(height: 34).shelfCapsule()
+                    .padding(.horizontal, 10).frame(height: 32)
+                    .background(Color.primary.opacity(0.065), in: RoundedRectangle(cornerRadius: 10))
                     .overlay { MaterialDragSource(item: output) }
                     .help("画像をほかのアプリにドラッグ")
             } else if error == nil { ProgressView().controlSize(.small).frame(width: 90) }
@@ -154,6 +153,7 @@ struct ImageEditor: View {
             TextField("画像に入れる文字", text: $text).textFieldStyle(.roundedBorder).focused($enteringText)
                 .onSubmit(addText)
             Button("取消") { textPoint = nil }
+                .buttonStyle(ClipSecondaryButton())
             Button("追加", action: addText).buttonStyle(ClipPrimaryButton()).disabled(text.isEmpty)
         }
         .padding(12).frame(maxWidth: 330).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
@@ -241,7 +241,7 @@ struct ImageEditor: View {
         if textPoint != nil { textPoint = nil; return }
         if !edited { model.dismissDetail(); return }
         guard let payload = rendered?.clipboardPayload else { return }
-        model.showHistory(payload, title: name)
+        model.finishEditing(payload, title: name)
     }
 
     private func saveFile() {

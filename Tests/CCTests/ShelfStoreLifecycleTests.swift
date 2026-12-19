@@ -99,7 +99,7 @@ struct ShelfStoreLifecycleTests {
         let confirmed = try repository.addFile(source)
         var errors: [Error] = []
         let store = ShelfStore(repository: repository, errorPresenter: { errors.append($0) })
-        store.markSeen()
+        #expect(store.unreadItemIDs.isEmpty)
         let expectedIDs = Set(store.items.map(\.id))
         let agent = try CCRepository(rootURL: repository.rootURL).addFile(agentSource, source: "codex")
         let managed = try #require(try repository.contentURL(for: confirmed))
@@ -201,7 +201,7 @@ struct ShelfStoreLifecycleTests {
         store.addClipboardText("Human note")
         #expect(store.items.count == 2)
         #expect(store.unreadItemIDs == [external.id])
-        store.markSeen()
+        store.markSeen(rowID: external.id)
         #expect(store.unreadItemIDs.isEmpty)
         #expect(ShelfStore(repository: repository).unreadItemIDs.isEmpty)
     }
@@ -216,7 +216,7 @@ struct ShelfStoreLifecycleTests {
         try Data("saved copy".utf8).write(to: source)
         try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
         let store = ShelfStore(repository: repository)
-        store.markSeen()
+        #expect(store.unreadItemIDs.isEmpty)
 
         let importing = store.addFileURLs([source])
         #expect(store.isImporting)

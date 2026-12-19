@@ -47,9 +47,9 @@ struct ComposerView: View {
                                 Button {
                                     composer.picking = true
                                 } label: {
-                                    Label("素材を追加", systemImage: "paperclip")
+                                    Label("一覧から追加", systemImage: "paperclip")
                                 }.labelStyle(ShelfLabelStyle()).buttonStyle(ClipLinkButton()).font(ShelfType.action)
-                                    .help("素材を追加（⌘⇧A）")
+                                    .help("一覧をクリックで追加・解除。キーボードで選ぶ（⌘⇧A）")
                             }
                         }.padding(.top, 5)
                         attachments
@@ -103,9 +103,9 @@ struct ComposerView: View {
                         .disabled(composer.picking)
                         .foregroundStyle(.secondary)
                     Spacer()
-                    Button("依頼を保存", action: model.saveRequest)
+                    Button("保存して依頼文をコピー") { model.saveRequest() }
                         .buttonStyle(ClipPrimaryButton()).disabled(!composer.draft.canPrepare || composer.picking)
-                        .help("依頼をこのMacに保存（⌘S）")
+                        .help("依頼をこのMacに保存して依頼文をコピー（⌘S）")
                 }
                 Text("AIには自動送信されません。")
                     .font(ShelfType.note).foregroundStyle(.secondary)
@@ -124,11 +124,16 @@ struct ComposerView: View {
         VStack(alignment: .leading, spacing: 10) {
             DetailTitle(title: "渡す相手", icon: "arrow.up.right") { composer.choosingDestination = false }
             Button("自分で貼り付ける") { composer.switchTo(nil); composer.choosingDestination = false }
+                .buttonStyle(ClipSecondaryButton())
             HStack {
                 Text("Rex の候補").font(.headline)
                 Spacer()
                 if composer.loading { ProgressView().controlSize(.small) }
-                else { Button("更新") { Task { await composer.discover() } }.buttonStyle(ClipLinkButton()) }
+                else {
+                    Button { Task { await composer.discover() } } label: {
+                        Image(systemName: "arrow.clockwise").shelfIcon("Rexの候補を更新")
+                    }.buttonStyle(ClipIconButton())
+                }
             }
             Text("ペイン名と末尾のIDで区別します。会話の内容は確認しません。")
                 .font(.caption).foregroundStyle(.secondary)
@@ -168,8 +173,8 @@ struct ComposerView: View {
                 }.overlay { MaterialDragSource(item: item) }
                 if composer.draft.ready == nil {
                     Button { composer.toggle(item) } label: {
-                        Image(systemName: "xmark.circle.fill").frame(width: 24, height: 24).contentShape(Rectangle())
-                    }.buttonStyle(.plain).foregroundStyle(.secondary).help("素材を外す").accessibilityLabel("素材を外す")
+                        Image(systemName: "xmark").font(ShelfType.metadata).shelfIcon("素材を外す")
+                    }.buttonStyle(ClipIconButton(size: 24)).foregroundStyle(.secondary)
                 }
             }.font(ShelfType.body)
         }
@@ -180,15 +185,19 @@ struct ComposerView: View {
             DetailTitle(title: "依頼を保存しました", icon: "checkmark.circle", back: model.dismissDetail)
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    Label(composer.destination?.name ?? "自分で貼り付ける", systemImage: "paperplane")
-                        .font(ShelfType.action).lineLimit(2)
+                    HStack {
+                        Label(composer.destination?.name ?? "自分で貼り付ける", systemImage: "paperplane")
+                            .font(ShelfType.action).lineLimit(2)
+                        Spacer(minLength: 4)
+                        RequestDragHandle(reference: text)
+                    }
                     if !composer.instruction.isEmpty {
                         Text(verbatim: composer.instruction).textSelection(.enabled).lineSpacing(3)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(12).background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
                     }
                     attachments
-                    DisclosureGroup("コピーする依頼文") {
+                    DisclosureGroup("依頼文を確認") {
                         Text(verbatim: text).font(ShelfType.note).textSelection(.enabled).padding(.vertical, 6)
                     }.font(ShelfType.action)
                 }
@@ -201,23 +210,27 @@ struct ComposerView: View {
                     Text("会話は未確認です。\(route.name) の入力欄が空で、目的の相手かを確認してください。")
                         .font(.caption).foregroundStyle(.orange)
                     Button("このペインに入力のみ") { Task { await composer.place() } }
+                        .buttonStyle(ClipSecondaryButton())
                 } else {
                     Button("Rexの入力欄に置く…") { confirmPlacement = true }
+                        .buttonStyle(ClipSecondaryButton())
                 }
             }
             if !composer.draft.placed && !confirmPlacement {
-                Text("未送信です。依頼文をコピーしてAIに貼り付けてください。")
+                Text(composer.draft.copied ? "コピー済み・未送信です。AIへドラッグまたは ⌘V" : "未送信です。AIの入力欄に依頼をドラッグできます。")
                     .font(ShelfType.note).foregroundStyle(.secondary)
             }
             Divider()
             HStack {
                 Button("編集に戻る") {
                     composer.draft.ready = nil
+                    composer.draft.copied = false
+                    composer.error = nil
                     composer.draft.placed = false
                     confirmPlacement = false
                 }.buttonStyle(ClipSecondaryButton()).help("保存済みの依頼は残ります。再度保存すると別の依頼になります。")
                 Spacer()
-                Button("依頼文をコピー") { if let id = composer.draft.ready { model.copyRequest(id) } }
+                Button(composer.draft.copied ? "もう一度コピー" : "依頼文をコピー") { if let id = composer.draft.ready { model.copyRequest(id) } }
                     .buttonStyle(ClipPrimaryButton()).help("依頼文をコピー（⌘⇧C）")
             }
         }
@@ -243,6 +256,7 @@ struct TemplateEditor: View {
                     }.labelsHidden()
                 }
                 Button("指示を追加", systemImage: "plus") { rules.append(HandoffTemplate()); index = rules.count - 1 }
+                    .buttonStyle(ClipLinkButton())
                     .disabled(rules.contains { !$0.valid })
             }
             if rules.indices.contains(index) {

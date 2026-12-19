@@ -1,17 +1,23 @@
 import SwiftUI
 
+@MainActor
+protocol PanelDragHandling: AnyObject {
+    func dragHandle(at x: CGFloat) -> (pane: PanelLayout.Pane, offset: CGFloat)
+    func drag(_ pane: PanelLayout.Pane, to origin: NSPoint, pointer: NSPoint)
+}
+
 struct WindowMoveBackground: NSViewRepresentable {
     func makeNSView(context: Context) -> MoveView { MoveView() }
     func updateNSView(_ view: MoveView, context: Context) {}
 
     @MainActor
     struct Drag {
-        private let pane: ShelfLayout.Pane
+        private let pane: PanelLayout.Pane
         private let offset: NSPoint
 
         init(_ down: NSEvent) {
             let point = down.locationInWindow
-            let controller = down.window?.delegate as? MenuBarShelfController
+            let controller = down.window?.delegate as? PanelDragHandling
             let handle = controller?.dragHandle(at: point.x) ?? (.list, point.x)
             pane = handle.pane
             offset = NSPoint(x: handle.offset, y: point.y)
@@ -21,7 +27,7 @@ struct WindowMoveBackground: NSViewRepresentable {
             // Queued events can still be relative to the panel's previous origin.
             let point = event.cgEvent?.unflippedLocation ?? window.convertPoint(toScreen: event.locationInWindow)
             let origin = NSPoint(x: point.x - offset.x, y: point.y - offset.y)
-            if let controller = window.delegate as? MenuBarShelfController {
+            if let controller = window.delegate as? PanelDragHandling {
                 controller.drag(pane, to: origin, pointer: point)
             } else {
                 window.setFrameOrigin(origin)

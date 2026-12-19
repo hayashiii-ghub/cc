@@ -1,3 +1,4 @@
+import AppKit
 import CCCore
 import Foundation
 
@@ -18,13 +19,123 @@ struct CCCLI {
     @MainActor
     private static func run(_ arguments: [String]) async throws {
         guard let command = arguments.first else { throw usage() }
+        let args = Array(arguments.dropFirst())
+        let box = CCBox.configured
+        switch command {
+        case "path":
+            guard args.isEmpty else { throw usage() }
+            try box.prepare()
+            emit(FolderResult(path: box.root.path))
+        case "list":
+            guard args.count <= 1 else { throw usage() }
+            emit(BoxList(items: try box.list(in: args.first.map(folder))))
+        case "add":
+            let options = try AddOptions(args, replyingTo: nil, finder: true)
+            guard options.replyTo == nil, CCSource.isValid(options.source) else { throw usage() }
+            let saved: CCBox.Item
+            if let path = options.path {
+                saved = try box.add(URL(fileURLWithPath: path), to: options.destination)
+            } else {
+                let text = try options.inputText()
+                saved = try box.addText(text, title: options.title, to: options.destination)
+            }
+            emit(BoxResult(item: saved))
+        case "replace":
+            guard args.count == 2 else { throw usage() }
+            emit(BoxResult(item: try box.add(URL(fileURLWithPath: args[1]), replacing: args[0])))
+        case "get":
+            guard let name = args.first, args.count == 1 || args.count == 2 && args[1] == "--text"
+                    || args.count == 3 && args[1] == "--output" else { throw usage() }
+            let item = try box.get(name)
+            let url = URL(fileURLWithPath: item.path)
+            if args.count == 2 {
+                guard item.kind == "file", let text = try? String(contentsOf: url, encoding: .utf8) else {
+                    throw CCRepositoryError(code: "not_text", message: "Choose a UTF-8 text file.")
+                }
+                FileHandle.standardOutput.write(Data(text.utf8))
+                return
+            }
+            if args.count == 3 {
+                let output = URL(fileURLWithPath: args[2]).standardizedFileURL
+                guard !output.resolvingSymlinksInPath().path.hasPrefix(box.root.resolvingSymlinksInPath().path + "/") else {
+                    throw CCRepositoryError(code: "overlap", message: "Export to a new path outside cc:.")
+                }
+                try FileManager.default.copyItem(at: url, to: output)
+            }
+            emit(BoxResult(item: item))
+        case "open":
+            guard args.count <= 1 else { throw usage() }
+            if let name = args.first {
+                let item = try box.get(name)
+                NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: item.path)])
+            } else {
+                try box.prepare()
+                guard NSWorkspace.shared.open(box.root) else {
+                    throw CCRepositoryError(code: "open_failed", message: "Finder could not open the folder.")
+                }
+            }
+            emit(BoxAction(id: args.first, status: "requested"))
+        case "remove":
+            guard args.count == 1 else { throw usage() }
+            try box.trash(args[0])
+            emit(BoxAction(id: args[0], status: "trashed"))
+        case "shelf":
+            try await runShelf(args)
+        case "request", "reply":
+            try await runShelf(arguments)
+        case "--help", "help", "-h":
+            print("""
+            cc-box — share ordinary files through the Finder folder selected in cc:
+
+              cc-box path
+              cc-box list [Pinned|Snippets]
+              cc-box add PATH [--to Pinned|Snippets]
+              cc-box add --text TEXT|--stdin [--title NAME] [--to Pinned|Snippets]
+              cc-box get ID [--text | --output NEW_PATH]
+              cc-box replace ID SOURCE_PATH
+              cc-box remove ID
+              cc-box open [ID]
+
+            List and add use the main folder by default. Use Pinned for reusable files
+            and Snippets for text. Use the exact item ID from list, e.g. Snippets/Reply.txt.
+            Add always copies. The two built-in folders cannot be replaced or removed.
+            Legacy --source and --note flags on add are accepted without storing metadata.
+            Duplicate names fail. Replace and remove send the previous item to the Trash.
+            Open reveals the item in Finder. JSON on stdout or errors on stderr.
+            Legacy shelf data stays separate. Use cc-box shelf --help to list or copy old items.
+            """)
+        default:
+            throw CCRepositoryError(code: "unknown_command", message: "Unknown command. Use cc-box --help.")
+        }
+    }
+
+    private struct FolderResult: Encodable { let ok = true; let path: String }
+    private struct BoxResult: Encodable { let ok = true; let item: CCBox.Item }
+    private struct BoxList: Encodable { let ok = true; let items: [CCBox.Item] }
+    private struct BoxAction: Encodable { let ok = true; let id: String?; let status: String }
+
+    private static func folder(_ name: String) throws -> CCBox.Folder {
+        guard let folder = CCBox.Folder(rawValue: name) else {
+            throw CCRepositoryError(code: "invalid_folder", message: "Choose Pinned or Snippets.")
+        }
+        return folder
+    }
+
+    @MainActor
+    private static func runShelf(_ arguments: [String]) async throws {
+        guard let command = arguments.first else { throw shelfUsage() }
         let repository = CCRepository()
         let arguments = Array(arguments.dropFirst())
         switch command {
         case "list":
-            guard arguments.isEmpty else { throw usage() }
+            guard arguments.isEmpty else { throw shelfUsage() }
             let items = try repository.list().map { CLIItem(record: $0, path: nil, includesText: false) }
             emit(ItemsEnvelope(ok: true, items: items))
+        case "copy":
+            guard arguments.count == 1 || arguments.count == 3 && arguments[1] == "--to" else { throw shelfUsage() }
+            let id = try itemID([arguments[0]])
+            let destination = arguments.count == 3 ? try folder(arguments[2]) : nil
+            emit(BoxResult(item: try CCBox.configured.copyFromShelf(id, in: repository, to: destination)))
         case "request":
             let records = try repository.request(requestID(arguments))
             let items = try records.map {
@@ -38,21 +149,13 @@ struct CCCLI {
                 _ = try repository.request(id)
                 options.note = CCHandoff(.reply, id: id, label: options.note ?? "").note
             } else if let note = options.note, CCHandoff.isReserved(note) {
-                throw CCRepositoryError(code: "invalid_note", message: "Use cc-shelf reply REQUEST_UUID to return a result.")
+                throw CCRepositoryError(code: "invalid_note", message: "Use cc-box reply REQUEST_UUID to return a result.")
             }
             let record: CCRecord
             if let path = options.path {
                 record = try repository.addFile(URL(fileURLWithPath: path), source: options.source, note: options.note)
             } else {
-                let text: String
-                if options.stdin {
-                    guard let value = String(data: FileHandle.standardInput.readDataToEndOfFile(), encoding: .utf8) else {
-                        throw CCRepositoryError(code: "invalid_input", message: "Standard input must contain UTF-8 text.")
-                    }
-                    text = value
-                } else {
-                    text = options.text ?? ""
-                }
+                let text = try options.inputText()
                 record = try repository.addText(text, title: options.title, source: options.source, note: options.note)
             }
             let path = try repository.contentURL(for: record)?.path
@@ -63,7 +166,7 @@ struct CCCLI {
             let contentURL = try repository.contentURL(for: record)
             if options.text {
                 guard let text = record.text else {
-                    throw CCRepositoryError(code: "not_text", message: "This item is a file or folder. Use cc-shelf get or cc-shelf get --output instead.")
+                    throw CCRepositoryError(code: "not_text", message: "This item is a file or folder. Use cc-box shelf get UUID --output NEW_PATH.")
                 }
                 FileHandle.standardOutput.write(Data(text.utf8))
             } else {
@@ -82,46 +185,49 @@ struct CCCLI {
             emit(RemoveEnvelope(ok: true, id: id))
         case "--help", "help", "-h":
             let help = """
-            cc-shelf — local files and messages for cc:
+            cc-box shelf — items saved by the previous version of cc:
+
+              cc-box shelf list
+              cc-box shelf copy UUID [--to Pinned|Snippets]
+              cc-box shelf get UUID [--text | --output NEW_PATH]
+              cc-box shelf open UUID
+              cc-box shelf remove UUID
+
+            Use a UUID from cc-box shelf list. Copy adds one saved item to the Finder
+            folder. Text and links become .txt files. Existing names are never replaced.
+            Get reads the saved item or exports a copy to a new path.
+            Open asks cc: to open a saved file or link, or copy text to the clipboard.
+            It requires the standard data directory and only confirms the request.
+            Remove deletes the shelf item and its saved copy. Originals stay unchanged.
 
             Work on one request
-              cc-shelf request REQUEST_UUID
-              cc-shelf reply REQUEST_UUID PATH --source NAME [--note TEXT]
-              cc-shelf reply REQUEST_UUID --stdin|--text TEXT --source NAME [--title TEXT] [--note TEXT]
+              cc-box request REQUEST_UUID
+              cc-box reply REQUEST_UUID PATH --source NAME [--note TEXT]
+              cc-box reply REQUEST_UUID --stdin|--text TEXT --source NAME [--title TEXT] [--note TEXT]
 
             Use the UUID from the user's request. Read items[0].text for the instruction, then
             items[1...] in order. Use text for text and links, path for the saved copy of a file.
             Replies are separate from the inputs. Verify item.handoff.requestId and item.id.
 
-            Individual items
+            Save to the old shelf
+              cc-box shelf add PATH [--source NAME] [--note TEXT] [--reply-to UUID]
+              cc-box shelf add --text TEXT|--stdin [--title TEXT] [--source NAME] [--note TEXT] [--reply-to UUID]
 
-            cc-shelf list
-            cc-shelf add PATH [--source NAME] [--note TEXT] [--reply-to UUID]
-            cc-shelf add --text TEXT|--stdin [--title TEXT] [--source NAME] [--note TEXT] [--reply-to UUID]
-            cc-shelf get UUID [--text | --output PATH]
-            cc-shelf open UUID
-            cc-shelf remove UUID
-
-            Use add for independent items. The earlier add --reply-to REQUEST_UUID syntax still works.
-            Use get UUID --text for raw text or --output for a new file or folder.
             JSON goes to stdout on success or stderr on error (nonzero exit). Help and raw text are plain text.
-            Open requests cc: to open the saved copy with the macOS default app. Stored text is copied to the clipboard.
-            Open requires the app's standard data directory. Its receipt confirms the request, not the final opening.
-            Remove deletes only the selected shelf item and its saved copy. Original files stay unchanged.
 
-            Source names: human (default), codex, claude, grokbot, or your own name.
+            Source names: human (default), codex, claude, antigravity, grok, grokbot, or your own name.
             Names support spaces and Unicode, up to 64 characters / 256 UTF-8 bytes, without control characters or surrounding whitespace.
             """
-            FileHandle.standardOutput.write(Data((help + "\n").utf8))
+            print(help)
         default:
-            throw CCRepositoryError(code: "unknown_command", message: "Unknown command. Use cc-shelf --help.")
+            throw CCRepositoryError(code: "unknown_command", message: "Unknown shelf command. Use cc-box shelf --help.")
         }
     }
 
     private static func export(record: CCRecord, contentURL: URL?, to output: URL) throws {
         do {
             _ = try FileManager.default.attributesOfItem(atPath: output.path)
-            throw CCRepositoryError(code: "output_exists", message: "The output path already exists. cc-shelf will not overwrite it.")
+            throw CCRepositoryError(code: "output_exists", message: "The output path already exists. cc-box will not overwrite it.")
         } catch let error as CocoaError where error.code == .fileNoSuchFile || error.code == .fileReadNoSuchFile {
             // The output must be a new path so existing documents remain untouched.
         }
@@ -135,7 +241,11 @@ struct CCCLI {
     }
 
     private static func usage() -> CCRepositoryError {
-        CCRepositoryError(code: "usage", message: "Invalid arguments. Use cc-shelf --help.")
+        CCRepositoryError(code: "usage", message: "Invalid arguments. Use cc-box --help.")
+    }
+
+    private static func shelfUsage() -> CCRepositoryError {
+        CCRepositoryError(code: "usage", message: "Invalid shelf arguments. Use cc-box shelf --help.")
     }
 
     private static func requestID(_ arguments: [String]) throws -> UUID {
@@ -146,9 +256,9 @@ struct CCCLI {
     }
 
     private static func itemID(_ arguments: [String]) throws -> UUID {
-        guard arguments.count == 1 else { throw usage() }
+        guard arguments.count == 1 else { throw shelfUsage() }
         guard let id = UUID(uuidString: arguments[0]) else {
-            throw CCRepositoryError(code: "invalid_id", message: "The item ID must be a UUID from cc-shelf list.")
+            throw CCRepositoryError(code: "invalid_id", message: "Use a UUID from cc-box shelf list.")
         }
         return id
     }
@@ -162,7 +272,7 @@ struct CCCLI {
             data.append(10)
             handle.write(data)
         } catch {
-            FileHandle.standardError.write(Data("{\"ok\":false,\"error\":{\"code\":\"encoding_error\",\"message\":\"Could not encode cc-shelf response.\"}}\n".utf8))
+            FileHandle.standardError.write(Data("{\"ok\":false,\"error\":{\"code\":\"encoding_error\",\"message\":\"Could not encode cc-box response.\"}}\n".utf8))
             exit(1)
         }
     }
@@ -175,8 +285,18 @@ struct CCCLI {
         var source = "human"
         var note: String?
         var replyTo: UUID?
+        var destination: CCBox.Folder?
 
-        init(_ arguments: [String], replyingTo: UUID?) throws {
+        func inputText() throws -> String {
+            guard stdin else { return text ?? "" }
+            guard let value = String(data: FileHandle.standardInput.readDataToEndOfFile(), encoding: .utf8) else {
+                throw CCRepositoryError(code: "invalid_input", message: "Standard input must contain UTF-8 text.")
+            }
+            return value
+        }
+
+        init(_ arguments: [String], replyingTo: UUID?, finder: Bool = false) throws {
+            let invalidArguments = finder ? usage() : shelfUsage()
             replyTo = replyingTo
             var index = 0
             var positionalOnly = false
@@ -186,10 +306,9 @@ struct CCCLI {
                 index += 1
                 if !positionalOnly, argument == "--" { positionalOnly = true; continue }
                 if !positionalOnly, argument.hasPrefix("--") {
-                    guard seen.insert(argument).inserted else { throw usage() }
+                    guard seen.insert(argument).inserted else { throw invalidArguments }
                     if argument == "--stdin" { stdin = true; continue }
-                    guard ["--text", "--title", "--source", "--note", "--reply-to"].contains(argument),
-                          index < arguments.count else { throw usage() }
+                    guard index < arguments.count else { throw invalidArguments }
                     let value = arguments[index]
                     index += 1
                     switch argument {
@@ -197,18 +316,19 @@ struct CCCLI {
                     case "--title": title = value
                     case "--source": source = value
                     case "--note": note = value
+                    case "--to" where finder: destination = try folder(value)
                     case "--reply-to":
-                        guard replyingTo == nil else { throw usage() }
+                        guard replyingTo == nil else { throw invalidArguments }
                         replyTo = try requestID([value])
-                    default: break
+                    default: throw invalidArguments
                     }
                 } else {
-                    guard path == nil else { throw usage() }
+                    guard path == nil else { throw invalidArguments }
                     path = argument
                 }
             }
             let inputCount = (path == nil ? 0 : 1) + (text == nil ? 0 : 1) + (stdin ? 1 : 0)
-            guard inputCount == 1, path == nil || title == nil else { throw usage() }
+            guard inputCount == 1, path == nil || title == nil else { throw invalidArguments }
             if replyingTo != nil, !seen.contains("--source") {
                 throw CCRepositoryError(code: "missing_source", message: "Include --source NAME to identify who is replying.")
             }
@@ -221,11 +341,7 @@ struct CCCLI {
         var output: String?
 
         init(_ arguments: [String]) throws {
-            guard let value = arguments.first else { throw usage() }
-            guard let id = UUID(uuidString: value) else {
-                throw CCRepositoryError(code: "invalid_id", message: "The item ID must be a UUID from cc-shelf list.")
-            }
-            self.id = id
+            id = try itemID(Array(arguments.prefix(1)))
             var index = 1
             while index < arguments.count {
                 let argument = arguments[index]
@@ -236,7 +352,7 @@ struct CCCLI {
                     output = arguments[index]
                     index += 1
                 } else {
-                    throw usage()
+                    throw shelfUsage()
                 }
             }
         }

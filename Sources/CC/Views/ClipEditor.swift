@@ -89,7 +89,7 @@ struct ClipEditor: View {
             // TextEditor publishes Japanese input only after the composition is committed.
             let editor = NSApp.keyWindow?.firstResponder as? NSTextView
             let value = typing && editor?.hasMarkedText() == true ? editor?.string ?? text : text
-            model.showHistory(ClipText.edited(value, from: item))
+            model.finishEditing(ClipText.edited(value, from: item))
             return
         }
         guard let image else { return }
@@ -100,8 +100,9 @@ struct ClipEditor: View {
                 let data = try await Task.detached(priority: .userInitiated) { [format, scale] in
                     try ClipImage.render(image, format: format, percent: scale, strokes: [])
                 }.value
+                guard model.preview?.id == item.id, model.detail == .convert else { return }
                 let stem = (item.displayTitle as NSString).deletingPathExtension
-                model.showHistory(.picture(data, format.rawValue), title: "\(stem) - コピー.\(format.rawValue)")
+                model.finishEditing(.picture(data, format.rawValue), title: "\(stem) - コピー.\(format.rawValue)")
             } catch { self.error = "画像を書き出せませんでした。" }
         }
     }

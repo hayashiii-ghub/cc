@@ -49,11 +49,13 @@ extension ShelfSession {
 
     private func handleSettingsKey(_ key: Int, _ flags: NSEvent.ModifierFlags, _ event: NSEvent, page: SettingsPage) -> Bool {
         if key == kVK_Escape {
-            if !event.isARepeat { backInSettings() }
+            if event.isARepeat { return true }
+            if page == .agents && agentDetailsExpanded { agentDetailsExpanded = false }
+            else { backInSettings() }
             return true
         }
         if flags == .command && key == kVK_ANSI_W {
-            dismissSettings()
+            if !event.isARepeat { closeSettingsWindow() }
             return true
         }
         if flags.isEmpty, key == kVK_UpArrow || key == kVK_DownArrow {
