@@ -1,28 +1,19 @@
 import Foundation
 
-struct PanelLayout: Equatable {
-    static let compact = PanelLayout(expanded: false)
+enum PanelLayout {
     static let gap: CGFloat = 14
+    static let listSize = CGSize(width: 342, height: 400)
 
-    let expanded: Bool
-    var singlePaneSize: CGSize? = nil
-
-    var listSize: CGSize {
-        expanded ? CGSize(width: 412, height: 880) : CGSize(width: 342, height: 400)
-    }
-
-    func size(showsDetail: Bool) -> CGSize {
-        if let singlePaneSize { return singlePaneSize }
+    static func size(showsDetail: Bool) -> CGSize {
         guard showsDetail else { return listSize }
-        let detailWidth: CGFloat = expanded ? 436 : listSize.width
-        return CGSize(width: listSize.width + Self.gap + detailWidth, height: listSize.height)
+        return CGSize(width: listSize.width * 2 + gap, height: listSize.height)
     }
 
-    func listWidth(in width: CGFloat) -> CGFloat {
+    static func listWidth(in width: CGFloat) -> CGFloat {
         min(listSize.width, (width * 0.49).rounded())
     }
 
-    func dragHandle(at x: CGFloat, in frame: CGRect, listOffset: CGFloat) -> (pane: Pane, offset: CGFloat) {
+    static func dragHandle(at x: CGFloat, in frame: CGRect, listOffset: CGFloat) -> (pane: Pane, offset: CGFloat) {
         let width = listWidth(in: frame.width)
         if x >= listOffset, x < listOffset + width { return (.list, x - listOffset) }
         let onLeft = listOffset > 0
@@ -33,7 +24,6 @@ struct PanelLayout: Equatable {
         let frame: CGRect
         var listOffset: CGFloat = 0
         var detailOnLeft: Bool { listOffset > 0 }
-        var listAnchor: Anchor { .topLeft(CGPoint(x: frame.minX + listOffset, y: frame.maxY)) }
     }
 
     enum Pane {
@@ -41,10 +31,10 @@ struct PanelLayout: Equatable {
         case detail(onLeft: Bool)
     }
 
-    func placement(at anchor: Anchor, showsDetail: Bool, in visible: CGRect) -> Placement {
+    static func placement(at anchor: Anchor, showsDetail: Bool, in visible: CGRect) -> Placement {
         let desired = size(showsDetail: showsDetail)
         let frame = anchor.frame(for: desired, in: visible)
-        guard showsDetail, singlePaneSize == nil else {
+        guard showsDetail else {
             return Placement(frame: frame)
         }
 
@@ -79,7 +69,6 @@ struct PanelLayout: Equatable {
 
     enum Anchor {
         case menu(CGFloat, bottom: CGFloat? = nil)
-        case pointer(CGPoint)
         case topLeft(CGPoint, pane: Pane = .list)
 
         var pane: Pane {
@@ -104,14 +93,6 @@ struct PanelLayout: Equatable {
             case .topLeft(let origin, _):
                 x = origin.x
                 top = origin.y
-            case .pointer(let point):
-                let gap: CGFloat = 12
-                let fitsRight = point.x + gap + size.width <= bounds.maxX
-                let fitsLeft = point.x - gap - size.width >= bounds.minX
-                x = !fitsRight && fitsLeft ? point.x - gap - size.width : point.x + gap
-                let fitsBelow = point.y - gap - size.height >= bounds.minY
-                let fitsAbove = point.y + gap + size.height <= bounds.maxY
-                top = !fitsBelow && fitsAbove ? point.y + gap + size.height : point.y - gap
             }
             let left = max(bounds.minX, min(x, bounds.maxX - size.width))
             let bottom = max(bounds.minY, min(top - size.height, visible.maxY - 4 - size.height))

@@ -3,49 +3,7 @@ import AppKit
 import ServiceManagement
 import SwiftUI
 
-/// A slab of rows with hairlines between them. Its title, if it needs one, sits inside it.
-struct SettingsSection<Accessory: View, Content: View>: View {
-    private let title: String?
-    private let accessory: Accessory
-    private let content: Content
-
-    init(_ title: String? = nil, accessory: Accessory = EmptyView(), @ViewBuilder content: () -> Content) {
-        self.title = title
-        self.accessory = accessory
-        self.content = content()
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if let title {
-                HStack(spacing: 8) {
-                    Text(title)
-                        .font(SettingsStyle.heading)
-                        .foregroundStyle(.secondary)
-                        .accessibilityAddTraits(.isHeader)
-                    Spacer(minLength: 0)
-                    accessory
-                }
-                .padding(.horizontal, 12)
-                .padding(.top, 10)
-                .padding(.bottom, 2)
-            }
-            Group(subviews: content) { rows in
-                ForEach(rows) { row in
-                    row
-                    if row.id != rows.last?.id {
-                        Divider().padding(.leading, 12)
-                    }
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(SettingsStyle.card, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-    }
-}
-
 extension View {
-    /// The inset every row of a `SettingsSection` shares.
     func settingsCell() -> some View {
         padding(.horizontal, 12)
             .padding(.vertical, 6)
@@ -127,7 +85,7 @@ struct SettingsWordmark: View {
     }
 }
 
-struct ShelfLabelStyle: LabelStyle {
+struct PanelLabelStyle: LabelStyle {
     func makeBody(configuration: Configuration) -> some View {
         HStack(spacing: 5) {
             configuration.icon

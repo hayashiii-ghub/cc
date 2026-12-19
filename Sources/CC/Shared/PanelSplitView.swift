@@ -1,38 +1,28 @@
 import SwiftUI
 
 struct PanelSplitView<ListContent: View, Detail: View>: View {
-    let layout: PanelLayout
     let detailOnLeft: Bool
-    let accent: Color
-    var showsDetail = true
-    var showsMarker = true
-    var isTargeted = false
+    let showsDetail: Bool
     @ViewBuilder let list: ListContent
     @ViewBuilder let detail: Detail
     @State private var marker: CGFloat = 112
 
     var body: some View {
         GeometryReader { space in
-            let width = showsDetail ? layout.listWidth(in: space.size.width) : space.size.width
+            let width = showsDetail ? PanelLayout.listWidth(in: space.size.width) : space.size.width
             // Keep both children mounted so moving the detail doesn't reset the editor.
             ZStack {
                 list
-                    .coordinateSpace(name: "cc-list")
+                    .coordinateSpace(name: "panel-list")
                     .onPreferenceChange(PreviewMarker.self) { if let y = $0 { marker = y } }
                     .frame(width: width, height: space.size.height)
                     .modifier(ClipPanel())
-                    .overlay {
-                        if isTargeted {
-                            RoundedRectangle(cornerRadius: 23).strokeBorder(accent, lineWidth: 2)
-                                .allowsHitTesting(false)
-                        }
-                    }
                     .frame(maxWidth: .infinity, alignment: detailOnLeft ? .trailing : .leading)
                 if showsDetail {
                     detail
                         .padding(14)
                         .frame(width: max(0, space.size.width - width - PanelLayout.gap), height: space.size.height)
-                        .modifier(ClipPanel(marker: showsMarker ? marker : nil, pointsRight: detailOnLeft))
+                        .modifier(ClipPanel(marker: marker, pointsRight: detailOnLeft))
                         .frame(maxWidth: .infinity, alignment: detailOnLeft ? .leading : .trailing)
                 }
             }.frame(width: space.size.width, height: space.size.height)
@@ -56,7 +46,7 @@ struct ClipPanel: ViewModifier {
         content
             .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
             .background {
-                // Disabling hit testing on the material lets WindowServer route clicks to the app behind the shelf.
+                // Disabling hit testing on the material lets WindowServer route clicks to the app behind the panel.
                 Group {
                     if reduceTransparency { shape.fill(Color(nsColor: .windowBackgroundColor)) }
                     else { shape.fill(.regularMaterial) }
@@ -94,17 +84,17 @@ private struct PanelOutline: Shape {
 }
 
 extension View {
-    func shelfRowBackground(active: Bool, hover: Bool, marked: Bool = false, accent: Color) -> some View {
+    func panelRowBackground(active: Bool, hover: Bool, accent: Color) -> some View {
         self
             .background(
-                (marked || active ? accent : Color.primary)
-                    .opacity(active || marked ? (hover ? 0.21 : 0.14) : (hover ? 0.075 : 0)),
+                (active ? accent : Color.primary)
+                    .opacity(active ? (hover ? 0.21 : 0.14) : (hover ? 0.075 : 0)),
                 in: RoundedRectangle(cornerRadius: 11, style: .continuous)
             )
             .background {
                 if active {
                     GeometryReader { frame in
-                        Color.clear.preference(key: PreviewMarker.self, value: frame.frame(in: .named("cc-list")).midY)
+                        Color.clear.preference(key: PreviewMarker.self, value: frame.frame(in: .named("panel-list")).midY)
                     }
                 }
             }

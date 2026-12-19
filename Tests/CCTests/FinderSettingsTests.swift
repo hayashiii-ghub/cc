@@ -30,6 +30,14 @@ struct FinderSettingsTests {
         }
     }
 
+    private func waitForCount(_ count: Int?, in folder: BoxController) async throws {
+        for _ in 0..<100 {
+            if folder.itemCount == count { return }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        try #require(folder.itemCount == count)
+    }
+
     @Test func finderChangesUpdateTheCountAndKeepACustomIcon() async throws {
         let files = FileManager.default
         let root = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -41,31 +49,24 @@ struct FinderSettingsTests {
         try existing.write(to: icon)
         let folder = BoxController(box: box)
         folder.observeExistingFolder()
-        func waitForCount(_ count: Int?) async throws {
-            for _ in 0..<100 {
-                if folder.itemCount == count { return }
-                try await Task.sleep(for: .milliseconds(20))
-            }
-            #expect(folder.itemCount == count)
-        }
-        try await waitForCount(0)
+        try await waitForCount(0, in: folder)
         let note = box.root.appendingPathComponent("Reply.txt")
         try Data("Hi!".utf8).write(to: note)
-        try await waitForCount(1)
+        try await waitForCount(1, in: folder)
         try files.moveItem(at: note, to: box.root.appendingPathComponent("Snippets/Reply.txt"))
-        try await waitForCount(0)
+        try await waitForCount(0, in: folder)
         _ = try box.addText("new", title: "Report")
-        try await waitForCount(1)
+        try await waitForCount(1, in: folder)
         #expect(try Data(contentsOf: icon) == existing)
         try files.moveItem(at: box.root, to: root.appendingPathComponent("Elsewhere"))
-        try await waitForCount(nil)
+        try await waitForCount(nil, in: folder)
         folder.observeExistingFolder()
         #expect(!files.fileExists(atPath: box.root.path))
         try files.moveItem(at: root.appendingPathComponent("Elsewhere"), to: box.root)
         folder.observeExistingFolder()
-        try await waitForCount(1)
+        try await waitForCount(1, in: folder)
         _ = try box.addText("second", title: "Second")
-        try await waitForCount(2)
+        try await waitForCount(2, in: folder)
         #expect(try Data(contentsOf: icon) == existing)
     }
 
@@ -171,8 +172,8 @@ struct FinderSettingsTests {
             try await Task.sleep(for: .milliseconds(180))
         }
         window.appearance = NSAppearance(named: .darkAqua)
+        try await waitForCount(5, in: folder)
         try await render("first-setup")
-        #expect(folder.itemCount == 5)
         #expect(navigation.page == .agents)
         #expect(window.frame.width == 698)
         try await press(kVK_Escape)

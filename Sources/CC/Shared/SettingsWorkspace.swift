@@ -32,7 +32,6 @@ private struct ConfigureSettingsWindowKey: EnvironmentKey {
 }
 
 extension EnvironmentValues {
-    // cc: owns its existing panel, while standalone settings use PanelController.
     var configureSettingsWindow: (@MainActor (SettingsWindowConfiguration) -> Void)? {
         get { self[ConfigureSettingsWindowKey.self] }
         set { self[ConfigureSettingsWindowKey.self] = newValue }
@@ -47,7 +46,6 @@ struct SettingsWorkspace<Page: Hashable & RawRepresentable, Mark: View, Basics: 
     @Binding var selected: Page?
     let accent: Color
     var isBusy = false
-    var shelfDetailOnLeft: Bool?
     var onBack: (() -> Void)?
     let onClose: () -> Void
     @ViewBuilder let wordmark: () -> Mark
@@ -59,7 +57,7 @@ struct SettingsWorkspace<Page: Hashable & RawRepresentable, Mark: View, Basics: 
     var body: some View {
         PanelWorkspace(appName: appName, helpURL: helpURL, pages: pages, title: \.rawValue,
                        selected: $selected, accent: accent, isBusy: isBusy,
-                       shelfDetailOnLeft: shelfDetailOnLeft, onBack: onBack, onClose: onClose,
+                       onBack: onBack, onClose: onClose,
                        wordmark: wordmark, toolbar: { EmptyView() }, basics: basics) { page in
             Text(page.rawValue).fontWeight(page == selected ? .semibold : .medium).layoutPriority(1)
             Spacer(minLength: 4)
@@ -81,7 +79,6 @@ struct PanelWorkspace<Page: Hashable, Mark: View, Toolbar: View, Basics: View, R
     @Binding var selected: Page?
     let accent: Color
     var isBusy = false
-    var shelfDetailOnLeft: Bool?
     var onBack: (() -> Void)?
     let onClose: () -> Void
     @ViewBuilder let wordmark: () -> Mark
@@ -93,14 +90,13 @@ struct PanelWorkspace<Page: Hashable, Mark: View, Toolbar: View, Basics: View, R
 
     @Environment(\.configureSettingsWindow) private var configure
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var standaloneLeft = false
+    @State private var detailOnLeft = false
     @FocusState private var focused: Page?
     @State private var hovered: Page?
-    private var left: Bool { shelfDetailOnLeft ?? standaloneLeft }
     private var iconButtonStyle: ClipIconButton { ClipIconButton(iconSize: 16) }
 
     var body: some View {
-        PanelSplitView(layout: .compact, detailOnLeft: left, accent: accent, showsDetail: selected != nil) {
+        PanelSplitView(detailOnLeft: detailOnLeft, showsDetail: selected != nil) {
             home
         } detail: {
             if let selected { detailPanel(selected) }
@@ -113,7 +109,7 @@ struct PanelWorkspace<Page: Hashable, Mark: View, Toolbar: View, Basics: View, R
 
     private func configurePanel() {
         configure?(SettingsWindowConfiguration(showsDetail: selected != nil,
-            setDetailOnLeft: { standaloneLeft = $0 }, handleKey: handleKey))
+            setDetailOnLeft: { detailOnLeft = $0 }, handleKey: handleKey))
     }
 
     private func handleKey(_ event: NSEvent) -> Bool {
@@ -139,7 +135,7 @@ struct PanelWorkspace<Page: Hashable, Mark: View, Toolbar: View, Basics: View, R
                 if let onBack {
                     Button(action: onBack) { Image(systemName: "chevron.left") }
                         .accessibilityLabel("Back")
-                        .help(shelfDetailOnLeft == nil ? "Back to usage" : "Back to shelf")
+                        .help("Back to usage")
                 }
                 wordmark()
                     .accessibilityElement(children: .ignore).accessibilityLabel(appName)
@@ -185,7 +181,7 @@ struct PanelWorkspace<Page: Hashable, Mark: View, Toolbar: View, Basics: View, R
             .padding(.horizontal, 13).padding(.bottom, 4).frame(height: 40)
             .background { WindowMoveBackground() }
         }
-        .buttonStyle(.plain).labelStyle(ShelfLabelStyle())
+        .buttonStyle(.plain).labelStyle(PanelLabelStyle())
     }
 
     private func row(_ page: Page) -> some View {
@@ -193,14 +189,14 @@ struct PanelWorkspace<Page: Hashable, Mark: View, Toolbar: View, Basics: View, R
         return Button { selected = active ? nil : page } label: {
             HStack(spacing: 10) {
                 rowContent(page)
-                Image(systemName: left ? "chevron.left" : "chevron.right")
+                Image(systemName: detailOnLeft ? "chevron.left" : "chevron.right")
                     .font(.system(size: 11, weight: .medium)).foregroundStyle(active ? accent : .secondary)
                     .frame(width: 8)
                     .accessibilityHidden(true)
             }
             .lineLimit(1)
             .padding(.horizontal, 13).frame(minHeight: 40)
-            .shelfRowBackground(active: active, hover: hovered == page || (!active && focused == page), accent: accent)
+            .panelRowBackground(active: active, hover: hovered == page || (!active && focused == page), accent: accent)
             .contentShape(Rectangle())
         }
         .focused($focused, equals: page)

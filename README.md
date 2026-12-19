@@ -1,6 +1,6 @@
 # cc:
 
-Finderのフォルダで、Mac上のAIとファイルのコピーを受け渡します。このページではFinder版の開発中の機能を案内します。[棚版の使い方（v0.6.0）](https://github.com/hayashiii-ghub/cc/blob/v0.6.0/README.md)も参照できます。
+Finderのフォルダで、Mac上のAIとファイルのコピーを受け渡します。[棚版の使い方（v0.6.0）](https://github.com/hayashiii-ghub/cc/blob/v0.6.0/README.md)も参照できます。
 
 **macOS 26以降・Apple Silicon / Intel** · [サイトで試す](https://cc.shigoto.dev) · [最新版をダウンロード](https://github.com/hayashiii-ghub/cc/releases/latest) · [更新履歴](https://github.com/hayashiii-ghub/cc/releases)
 
@@ -15,7 +15,7 @@ Appleの公証は受けていません。[初回起動がブロックされた�
 
 ## Finderで受け渡す
 
-開発版の設定で「Open in Finder」を押すと、最初は「書類」の `cc` が開きます。保存先に独自のアイコンがなければ、cc: のロゴ入りフォルダになります。よく使う場合はFinderのサイドバーにドラッグできます。cc: を終了しても、このフォルダと `cc-box` は使えます。
+設定で「Open in Finder」を押すと、最初は「書類」の `cc` が開きます。保存先に独自のアイコンがなければ、cc: のロゴ入りフォルダになります。よく使う場合はFinderのサイドバーにドラッグできます。cc: を終了しても、このフォルダと `cc-box` は使えます。
 
 普段の受け渡しは `cc` 直下で行います。設定の保存先の横には `cc-box list` と同じ件数が表示されます。よく使う素材用の `Pinned` と定型文（`.txt`）用の `Snippets` は自動で作られ、件数には含まれません。残したいものはFinderで移動し、AIには `Pinned/Logo.png` のように指定してください。同名のフォルダはそのまま使い、既存のファイルは自動で移動しません。
 

@@ -10,9 +10,6 @@ enum SettingsStyle {
     static let heading = Font.system(size: 12, weight: .semibold)
     static let caption = Font.system(size: 11)
     static let statusSymbol = Font.system(size: 12, weight: .medium)
-    /// Slabs of rows, one step off the surface.
-    static let card = adaptive(light: 0xFFFFFF, dark: 0x232324)
-
     static func adaptive(light: UInt32, dark: UInt32) -> Color {
         Color(nsColor: NSColor(name: nil) { appearance in
             let hex = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
@@ -22,22 +19,10 @@ enum SettingsStyle {
     }
 }
 
-struct SettingsIcon: View {
-    let name: String
-    var isDisclosure = false
-
-    var body: some View {
-        Image(systemName: name)
-            .font(.system(size: isDisclosure ? 12 : 14, weight: isDisclosure ? .semibold : .medium))
-            .frame(width: isDisclosure ? 32 : 28, height: isDisclosure ? 32 : 28)
-            .contentShape(Rectangle())
-    }
-}
-
 @MainActor
 final class PanelController: NSObject, NSWindowDelegate, PanelDragHandling {
     private let title: String
-    private let size = PanelLayout.compact.listSize
+    private let size = PanelLayout.listSize
     private let onClose: () -> Void
     private let content: (_ close: @escaping () -> Void) -> AnyView
     private var window: PanelWindow?
@@ -142,7 +127,7 @@ final class PanelController: NSObject, NSWindowDelegate, PanelDragHandling {
     private func positionSettings(at anchor: PanelLayout.Anchor? = nil, on screen: NSScreen? = nil) {
         guard let window, let settings, let screen = screen ?? window.screen ?? NSScreen.main else { return }
         let home = CGPoint(x: window.frame.minX + listOffset, y: window.frame.maxY)
-        let placement = PanelLayout.compact.placement(at: anchor ?? .topLeft(home),
+        let placement = PanelLayout.placement(at: anchor ?? .topLeft(home),
                                                   showsDetail: settings.showsDetail, in: screen.visibleFrame)
         listOffset = placement.listOffset
         settings.setDetailOnLeft(placement.detailOnLeft)
@@ -153,7 +138,7 @@ final class PanelController: NSObject, NSWindowDelegate, PanelDragHandling {
 
     func dragHandle(at x: CGFloat) -> (pane: PanelLayout.Pane, offset: CGFloat) {
         guard let settings, settings.showsDetail, let window else { return (.list, x) }
-        return PanelLayout.compact.dragHandle(at: x, in: window.frame, listOffset: listOffset)
+        return PanelLayout.dragHandle(at: x, in: window.frame, listOffset: listOffset)
     }
 
     func drag(_ pane: PanelLayout.Pane, to origin: NSPoint, pointer: NSPoint) {
