@@ -1,17 +1,13 @@
 import SwiftUI
 
-enum ShelfType {
-    static let title = Font.system(size: 17, weight: .semibold)
-    static let section = Font.system(size: 14, weight: .semibold)
-    static let body = Font.system(size: 13)
-    static let action = Font.system(size: 13, weight: .medium)
-    static let toolbar = Font.system(size: 14, weight: .medium)
-    static let primaryAction = Font.system(size: 13, weight: .semibold)
-    static let metadata = Font.system(size: 11, weight: .medium)
-    static let note = Font.system(size: 12)
+extension Color {
+    static let ccBlue = Color(.sRGB, red: 21/255, green: 109/255, blue: 226/255)
+    static let ccLightBlue = Color(.sRGB, red: 118/255, green: 180/255, blue: 1)
+    static let ccAccent = SettingsStyle.adaptive(light: 0x156DE2, dark: 0x76B4FF)
+    static let ccOnAccent = Color(nsColor: .textBackgroundColor)
 }
 
-struct ShelfWordmark: View {
+struct CCWordmark: View {
     private static let image = Bundle.main.url(forResource: "SettingsWordmark", withExtension: "svg")
         .flatMap { NSImage(contentsOf: $0) }
     @Environment(\.colorScheme) private var scheme
@@ -39,38 +35,6 @@ struct ShelfWordmark: View {
     }
 }
 
-extension View {
-    func shelfCapsule() -> some View {
-        modifier(ShelfCapsule())
-    }
-
-    func shelfFocusRing(_ focused: Bool) -> some View {
-        overlay {
-            if focused {
-                Capsule().strokeBorder(Color.ccAccent, lineWidth: 1.5).allowsHitTesting(false)
-            }
-        }
-    }
-
-    func shelfIcon(_ name: String, help: String? = nil) -> some View {
-        accessibilityLabel(name).help(help ?? name)
-    }
-}
-
-private struct ShelfCapsule: ViewModifier {
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-
-    func body(content: Content) -> some View {
-        if reduceTransparency {
-            content
-                .background(Color(nsColor: .controlBackgroundColor), in: Capsule())
-                .overlay { Capsule().strokeBorder(.primary.opacity(0.2)).allowsHitTesting(false) }
-        } else {
-            content.glassEffect(.regular, in: Capsule())
-        }
-    }
-}
-
 // The macOS link style uses the system link color even when the panel sets a tint.
 struct ClipLinkButton: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
@@ -93,28 +57,12 @@ struct ClipPrimaryButton: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(ShelfType.primaryAction)
+            .font(.system(size: 13, weight: .semibold))
             .foregroundStyle(enabled ? Color.ccOnAccent : Color.secondary)
             .padding(.horizontal, 12).frame(height: 32).fixedSize()
             .background(enabled ? Color.ccAccent : Color.primary.opacity(0.08), in: actionShape)
             .opacity(enabled ? (configuration.isPressed ? 0.75 : hovered ? 0.9 : 1) : 1)
             .contentShape(actionShape)
             .onHover { hovered = $0 }
-    }
-}
-
-struct ClipSecondaryButton: ButtonStyle {
-    @Environment(\.isEnabled) private var enabled
-    @State private var hovered = false
-    var horizontalPadding: CGFloat = 10
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(ShelfType.note.weight(.medium))
-            .padding(.horizontal, horizontalPadding).frame(minWidth: 32, minHeight: 32)
-            .background(Color.primary.opacity(configuration.isPressed ? 0.16 : hovered && enabled ? 0.11 : 0.065), in: actionShape)
-            .opacity(enabled ? 1 : 0.4)
-            .onHover { hovered = $0 }
-            .contentShape(actionShape)
     }
 }

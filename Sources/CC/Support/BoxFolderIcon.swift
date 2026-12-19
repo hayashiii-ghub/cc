@@ -11,7 +11,7 @@ enum BoxFolderIcon {
         if lstat(iconFile.path, &entry) == -1, errno == ENOENT,
            let url = Bundle.main.url(forResource: "Folder", withExtension: "svg"),
            let artwork = NSImage(contentsOf: url),
-           let image = makeImage(mark: ShelfIcon.templateImage(), artwork: artwork) {
+           let image = makeImage(mark: MenuBarIcon.templateImage(), artwork: artwork) {
             workspace.setIcon(image, forFile: folder.path, options: [])
         }
         return workspace.icon(forFile: folder.path)

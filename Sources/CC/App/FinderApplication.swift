@@ -12,7 +12,7 @@ final class FinderApplication: NSObject, NSApplicationDelegate {
     private lazy var shortcuts = ShortcutController(
         preferences: ShortcutPreferences(),
         onAddFinderSelection: { [weak self] in self?.copySelection() },
-        onToggleShelf: { [weak self] in self?.openFolder() }
+        onOpenFolder: { [weak self] in self?.openFolder() }
     )
     private lazy var settings = PanelController(title: "cc:", onClose: { [weak self] in
         self?.navigation.page = nil
@@ -26,7 +26,7 @@ final class FinderApplication: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        item.button?.image = ShelfIcon.templateImage()
+        item.button?.image = MenuBarIcon.templateImage()
         item.button?.setAccessibilityLabel("cc:")
         item.button?.target = self
         item.button?.action = #selector(statusClick(_:))
@@ -37,7 +37,7 @@ final class FinderApplication: NSObject, NSApplicationDelegate {
         menu.addItem(withTitle: "Open in Finder", action: #selector(openFolder), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Copy Files…", action: #selector(chooseFiles), keyEquivalent: "o").target = self
         menu.addItem(.separator())
-        statusMenu = StatusMenu(appName: "cc:", helpURL: SettingsView.helpURL, menu: menu) { [weak self] in
+        statusMenu = StatusMenu(appName: "cc:", helpURL: CCApplication.helpURL, menu: menu) { [weak self] in
             self?.settings.show()
         }
 
@@ -65,7 +65,7 @@ final class FinderApplication: NSObject, NSApplicationDelegate {
     }
 
     private var finderIsFrontmost: Bool {
-        NSWorkspace.shared.frontmostApplication?.bundleIdentifier == FinderSelectionReader.finderBundleIdentifier
+        FinderShortcutAvailability.isEnabled(frontmostBundleIdentifier: NSWorkspace.shared.frontmostApplication?.bundleIdentifier)
     }
 
     @objc private func frontmostChanged() {
@@ -109,15 +109,7 @@ final class FinderApplication: NSObject, NSApplicationDelegate {
         for url in urls {
             switch CCDeepLink(url: url) {
             case .settings: settings.show()
-            case .shelf: openFolder()
-            case .item(let id):
-                Task {
-                    do {
-                        try await services.openShelfItem(id, in: CCRepository(), with: ShelfItemOpener())
-                    } catch {
-                        NSApp.presentError(error)
-                    }
-                }
+            case .folder: openFolder()
             default: continue
             }
         }
@@ -218,7 +210,7 @@ final class BoxController: ObservableObject {
             try box.prepare()
             if monitor == nil { observePreparedFolder() }
             if !NSWorkspace.shared.open(box.root) {
-                throw CCRepositoryError(code: "open_failed", message: "Finder could not open this folder.")
+                throw CCBoxError(code: "open_failed", message: "Finder could not open this folder.")
             }
         } catch {
             NSApp.presentError(error)

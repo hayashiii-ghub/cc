@@ -1,17 +1,6 @@
 import Foundation
 import UniformTypeIdentifiers
 
-extension ShelfItem {
-    var canEdit: Bool {
-        switch kind {
-        case .image, .text: true
-        case .link: url != nil
-        case .file: url.map(ClipText.supports) ?? false
-        case .folder: false
-        }
-    }
-}
-
 enum ClipText {
     // Some source formats have no declared text type on a Mac without a code editor.
     private static let extensions: Set<String> = [
@@ -33,25 +22,14 @@ enum ClipText {
         return type.conforms(to: .plainText) || type.conforms(to: .sourceCode)
     }
 
-    enum ReadError: LocalizedError {
-        case unsupported, tooLarge
+    enum ReadError: Error { case unsupported, tooLarge }
 
-        var errorDescription: String? {
-            switch self {
-            case .unsupported: "このファイルをテキストとして読み込めません。"
-            case .tooLarge: "2 MBを超えるファイルは標準アプリで開いてください。"
-            }
-        }
-    }
-
-    static func load(_ item: ShelfItem) throws -> String {
-        if item.kind == .text, let text = item.text { return text }
-        if item.kind == .link, let url = item.url { return url.absoluteString }
-        guard item.kind == .file, let url = item.url, supports(url),
+    static func load(_ url: URL) throws -> String {
+        guard supports(url),
               try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true
         else { throw ReadError.unsupported }
 
-        // Never feed an unbounded file or a truncated prefix to the editable text view.
+        // Read one extra byte to reject oversized files without copying a truncated prefix.
         let limit = 2 * 1024 * 1024
         let file = try FileHandle(forReadingFrom: url)
         defer { try? file.close() }
@@ -61,10 +39,5 @@ enum ClipText {
         guard let text = String(data: data, encoding: utf16 ? .utf16 : .utf8), !text.utf8.contains(0)
         else { throw ReadError.unsupported }
         return text.first == "\u{feff}" ? String(text.dropFirst()) : text
-    }
-
-    static func edited(_ text: String, from item: ShelfItem) -> ShelfTransfer.Payload {
-        if item.kind == .link, let url = ShelfTransfer.webAddress(text) { return .link(url) }
-        return .text(text)
     }
 }

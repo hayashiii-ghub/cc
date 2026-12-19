@@ -143,7 +143,7 @@ struct FinderSettingsTests {
         let updates = AppUpdateController()
         let navigation = SettingsNavigation<FinderSettings.Page>(defaults: defaults)
         let preferences = ShortcutPreferences(defaults: defaults)
-        let shortcuts = ShortcutController(preferences: preferences, onAddFinderSelection: {}, onToggleShelf: {})
+        let shortcuts = ShortcutController(preferences: preferences, onAddFinderSelection: {}, onOpenFolder: {})
         let controller = PanelController(title: "cc:") { close in
             FinderSettings(folder: folder, tools: tools, updates: updates, navigation: navigation, shortcuts: shortcuts,
                            preferences: preferences, close: close)

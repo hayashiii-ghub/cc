@@ -5,37 +5,6 @@ import Testing
 
 @MainActor
 struct FinderServicesTests {
-    @Test func finderOpensOnlyRegisteredShelfItemsWithoutImportingThem() async throws {
-        let fixture = ShelfStoreTestFixture()
-        let shelf = fixture.repository
-        let box = CCBox(root: fixture.rootURL.appendingPathComponent("unused"))
-        let board = NSPasteboard.withUniqueName()
-        defer { board.releaseGlobally() }
-        let services = FinderServices(folder: BoxController(box: box), clipboard: { board })
-        var opened: [URL] = []
-        let opener = ShelfItemOpener { opened.append($0) }
-        let note = try shelf.addText(" Stored note.\n")
-        let link = try shelf.addLink(#require(URL(string: "https://example.com/path")))
-        let source = fixture.rootURL.appendingPathComponent("source.md")
-        try Data("saved".utf8).write(to: source)
-        let file = try shelf.addFile(source)
-        let saved = try #require(try shelf.contentURL(for: file))
-        try await services.openShelfItem(note.id, in: shelf, with: opener)
-        #expect(board.string(forType: .string) == note.text)
-        let token = board.changeCount
-        try await services.openShelfItem(file.id, in: shelf, with: opener)
-        try await services.openShelfItem(link.id, in: shelf, with: opener)
-        let nested = try shelf.addLink(#require(URL(string: "cc://item/\(note.id.uuidString)")))
-        for id in [nested.id, UUID()] {
-            await #expect(throws: CCRepositoryError.self) {
-                try await services.openShelfItem(id, in: shelf, with: opener)
-            }
-        }
-        #expect(opened == [saved, URL(string: "https://example.com/path")!])
-        #expect(board.changeCount == token)
-        #expect(!FileManager.default.fileExists(atPath: box.root.path))
-    }
-
     private func withFixture(_ body: (CCBox, FinderServices, NSPasteboard) throws -> Void) throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let board = NSPasteboard.withUniqueName()
@@ -109,12 +78,12 @@ struct FinderServicesTests {
                 var error: NSString?
                 services.copyText(selection, userData: nil, error: &error)
                 #expect(error != nil)
-                #expect(throws: CCRepositoryError.self) { try services.copySnippetIfSelected([file]) }
+                #expect(throws: CCBoxError.self) { try services.copySnippetIfSelected([file]) }
             }
             try Data("ok".utf8).write(to: file)
             try FileManager.default.createSymbolicLink(at: other, withDestinationURL: file)
-            #expect(throws: CCRepositoryError.self) { try services.copySnippetIfSelected([other]) }
-            #expect(throws: CCRepositoryError.self) { try services.copySnippetIfSelected([file, other]) }
+            #expect(throws: CCBoxError.self) { try services.copySnippetIfSelected([other]) }
+            #expect(throws: CCBoxError.self) { try services.copySnippetIfSelected([file, other]) }
             #expect(clipboard.changeCount == token)
             #expect(clipboard.string(forType: .string) == "keep")
         }

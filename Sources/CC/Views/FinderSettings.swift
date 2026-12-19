@@ -20,10 +20,10 @@ struct FinderSettings: View {
     @State private var folderHovered = false
 
     var body: some View {
-        SettingsWorkspace(appName: "cc:", helpURL: SettingsView.helpURL, pages: Page.allCases,
+        SettingsWorkspace(appName: "cc:", helpURL: CCApplication.helpURL, pages: Page.allCases,
                           selected: $navigation.page, accent: .ccAccent, isBusy: folder.isCopying || tools.isWorking,
                           onClose: close) {
-            ShelfWordmark(width: 33)
+            CCWordmark(width: 33)
         } basics: {
             PreferenceGroup {
                 HStack(spacing: 10) {
@@ -65,7 +65,7 @@ struct FinderSettings: View {
             }
         } value: { item in
             switch item {
-            case .shortcuts: Text(preferences.values.toggleShelf.displayString)
+            case .shortcuts: Text(preferences.values.openFolder.displayString)
             case .agents:
                 if tools.report?.isNewSetup == true && !tools.isWorking {
                     Text("Set Up").foregroundStyle(.tint)
@@ -76,19 +76,19 @@ struct FinderSettings: View {
             }
         } actions: { item in
             if item == .agents {
-                Button(action: tools.refresh) { Image(systemName: "arrow.clockwise").shelfIcon("Check AI Tools") }
+                Button(action: tools.refresh) { Image(systemName: "arrow.clockwise").accessibilityLabel("Check AI Tools").help("Check AI Tools") }
                     .disabled(tools.isWorking)
             }
         } detail: { item in
             switch item {
             case .shortcuts:
-                ShortcutSettings(controller: shortcuts, preferences: preferences, usesFinder: true)
+                ShortcutSettings(controller: shortcuts, preferences: preferences)
             case .agents:
                 AgentConnections(tools: tools, setupFolder: folder.box.root, dismiss: { navigation.page = nil })
             case .about:
-                AppAbout(updates: updates, helpURL: SettingsView.helpURL,
+                AppAbout(updates: updates, helpURL: CCApplication.helpURL,
                          releasesURL: URL(string: "https://github.com/hayashiii-ghub/cc/releases")!,
-                         isBusy: folder.isCopying || tools.isWorking) { ShelfWordmark(width: 42) }
+                         isBusy: folder.isCopying || tools.isWorking) { CCWordmark(width: 42) }
             }
         }
         .onChange(of: tools.isWorking, initial: true) {

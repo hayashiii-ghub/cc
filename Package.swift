@@ -9,7 +9,6 @@ let package = Package(
     ],
     products: [
         .executable(name: "cc", targets: ["CC"]),
-        .executable(name: "cc-demo", targets: ["CCDemo"]),
         .executable(name: "cc-box", targets: ["CCCLI"])
     ],
     dependencies: [
@@ -24,10 +23,6 @@ let package = Package(
             ],
             path: "Sources/CC",
             resources: [.copy("AgentMarks")]
-        ),
-        .executableTarget(
-            name: "CCDemo",
-            path: "Tools/CCDemo"
         ),
         .target(name: "CCCore", path: "Sources/CCCore"),
         .executableTarget(

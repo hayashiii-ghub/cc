@@ -42,31 +42,29 @@ public struct CCBox: Sendable {
     }
 
     public func select() throws {
-        try requireSeparateFolder(from: CCRepository.applicationRootURL)
         try prepare()
         Self.preferences.set(root.path, forKey: Self.folderKey)
     }
 
-    private func requireSeparateFolder(from shelf: URL) throws {
-        let path = root.resolvingSymlinksInPath().path
-        let legacy = shelf.resolvingSymlinksInPath().path
-        guard path != legacy, !path.hasPrefix(legacy + "/"), !legacy.hasPrefix(path + "/") else {
-            throw CCRepositoryError(code: "invalid_box", message: "Keep the Finder folder separate from the original shelf.")
-        }
-    }
-
     private func validateRoot(createIfMissing: Bool) throws {
+        // A saved folder or an override must not expose the old app's private database to agent tools.
         let home = files.homeDirectoryForCurrentUser
-        let excluded = [home, home.appendingPathComponent("Documents"), home.appendingPathComponent("Library"),
-                        CCRepository.applicationRootURL]
+        let support = files.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? home.appendingPathComponent("Library/Application Support")
+        let path = root.resolvingSymlinksInPath().path
+        let legacy = support.appendingPathComponent("cc").resolvingSymlinksInPath().path
+        guard path != legacy, !path.hasPrefix(legacy + "/"), !legacy.hasPrefix(path + "/") else {
+            throw CCBoxError(code: "invalid_box", message: "Choose a folder outside the old cc: storage directory.")
+        }
+        let excluded = [home, home.appendingPathComponent("Documents"), home.appendingPathComponent("Library")]
         guard root.isFileURL, root.path != "/", !excluded.contains(where: { $0.path == root.path }) else {
-            throw CCRepositoryError(code: "invalid_box", message: "Choose a dedicated folder for cc:.")
+            throw CCBoxError(code: "invalid_box", message: "Choose a dedicated folder for cc:.")
         }
         if createIfMissing, !files.fileExists(atPath: root.path) {
             try files.createDirectory(at: root, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         }
         guard try files.attributesOfItem(atPath: root.path)[.type] as? FileAttributeType == .typeDirectory else {
-            throw CCRepositoryError(code: "invalid_box", message: "Choose a folder, not a file or symbolic link.")
+            throw CCBoxError(code: "invalid_box", message: "Choose a folder, not a file or symbolic link.")
         }
     }
 
@@ -108,15 +106,15 @@ public struct CCBox: Sendable {
         let url = try child(name)
         do {
             guard let item = try metadata(url, id: name) else {
-                throw CCRepositoryError(code: "unsafe_path", message: "Choose a regular file or folder in cc:.")
+                throw CCBoxError(code: "unsafe_path", message: "Choose a regular file or folder in cc:.")
             }
             guard !isBuiltInFolder(item) else {
-                throw CCRepositoryError(code: "reserved_folder", message: "Choose an item inside Pinned or Snippets.")
+                throw CCBoxError(code: "reserved_folder", message: "Choose an item inside Pinned or Snippets.")
             }
             try validateTransferTree(url)
             return item
         } catch let error as CocoaError where error.code == .fileNoSuchFile || error.code == .fileReadNoSuchFile {
-            throw CCRepositoryError(code: "not_found", message: "The file or folder does not exist.")
+            throw CCBoxError(code: "not_found", message: "The file or folder does not exist.")
         }
     }
 
@@ -126,7 +124,7 @@ public struct CCBox: Sendable {
         let rootPath = root.resolvingSymlinksInPath().path
         guard sourcePath != "/", sourcePath != rootPath, !rootPath.hasPrefix(sourcePath + "/"),
               !sourcePath.hasPrefix(rootPath + "/") else {
-            throw CCRepositoryError(code: "overlap", message: "Choose an original outside the cc: folder.")
+            throw CCBoxError(code: "overlap", message: "Choose an original outside the cc: folder.")
         }
         try validateTransferTree(source)
         return try publish(id: id, replacing: name != nil) { staged in
@@ -138,26 +136,10 @@ public struct CCBox: Sendable {
     public func addText(_ text: String, title: String?, to folder: Folder? = nil) throws -> Item {
         let title = title ?? "Note"
         guard !text.isEmpty, Self.isName(title) else {
-            throw CCRepositoryError(code: "invalid_input", message: "Provide text and a valid filename.")
+            throw CCBoxError(code: "invalid_input", message: "Provide text and a valid filename.")
         }
         let id = Self.id(title.hasSuffix(".txt") ? title : title + ".txt", in: folder)
         return try publish(id: id, replacing: false) { try Data(text.utf8).write(to: $0, options: .withoutOverwriting) }
-    }
-
-    public func copyFromShelf(_ id: UUID, in repository: CCRepository, to folder: Folder? = nil) throws -> Item {
-        try requireSeparateFolder(from: repository.rootURL)
-        let record = try repository.get(id)
-        if let url = try repository.contentURL(for: record) {
-            return try add(url, to: folder)
-        }
-        guard let text = record.text else {
-            throw CCRepositoryError(code: "missing_content", message: "The shelf item has no content to copy.")
-        }
-        // Shelf titles can be the first line of a message, including paths or a complete URL.
-        let usable = Self.isName(record.title) && record.title.utf8.count <= 251
-            && record.title.rangeOfCharacter(from: .controlCharacters) == nil
-        let title = usable ? record.title : "Note-\(id.uuidString)"
-        return try addText(text, title: title, to: folder)
     }
 
     public func trash(_ name: String) throws {
@@ -189,7 +171,7 @@ public struct CCBox: Sendable {
         guard let folder else { return root }
         let url = root.appendingPathComponent(folder.rawValue, isDirectory: true)
         guard try files.attributesOfItem(atPath: url.path)[.type] as? FileAttributeType == .typeDirectory else {
-            throw CCRepositoryError(code: "folder_conflict", message: "An item named \(folder.rawValue) is blocking this folder. Check it in Finder.")
+            throw CCBoxError(code: "folder_conflict", message: "An item named \(folder.rawValue) is blocking this folder. Check it in Finder.")
         }
         return url
     }
@@ -198,7 +180,7 @@ public struct CCBox: Sendable {
         let parts = id.components(separatedBy: "/")
         let folder = parts.count == 2 ? Folder(rawValue: parts[0]) : nil
         guard parts.count == 1 || folder != nil, let name = parts.last, Self.isName(name) else {
-            throw CCRepositoryError(code: "invalid_name", message: "Use an item ID from cc-box list.")
+            throw CCBoxError(code: "invalid_name", message: "Use an item ID from cc-box list.")
         }
         try prepare()
         return try directory(folder).appendingPathComponent(name, isDirectory: false)
@@ -222,12 +204,12 @@ public struct CCBox: Sendable {
         let staged = staging.appendingPathComponent(destination.lastPathComponent)
         try write(staged)
         guard let newItem = try metadata(staged, id: id) else {
-            throw CCRepositoryError(code: "unsafe_path", message: "The copy must be a regular file or folder.")
+            throw CCBoxError(code: "unsafe_path", message: "The copy must be a regular file or folder.")
         }
         if replacing {
             let current = try get(id)
             guard current.kind == newItem.kind else {
-                throw CCRepositoryError(code: "kind_mismatch", message: "Replace a file with a file or a folder with a folder.")
+                throw CCBoxError(code: "kind_mismatch", message: "Replace a file with a file or a folder with a folder.")
             }
             // Swap on the same volume. Never clean up the previous version if Trash refuses it.
             try rename(staged, destination, flags: UInt32(RENAME_SWAP))
@@ -240,7 +222,7 @@ public struct CCBox: Sendable {
                     try rename(staged, destination, flags: UInt32(RENAME_SWAP))
                     keepStaging = false
                 } catch {
-                    throw CCRepositoryError(code: "restore_failed", message: "The previous version remains at \(staged.path).")
+                    throw CCBoxError(code: "restore_failed", message: "The previous version remains at \(staged.path).")
                 }
                 throw error
             }
@@ -255,7 +237,7 @@ public struct CCBox: Sendable {
     private func rename(_ source: URL, _ target: URL, flags: UInt32) throws {
         guard renamex_np(source.path, target.path, flags) == 0 else {
             if errno == EEXIST {
-                throw CCRepositoryError(code: "already_exists", message: "\(target.lastPathComponent) already exists in cc:.")
+                throw CCBoxError(code: "already_exists", message: "\(target.lastPathComponent) already exists in cc:.")
             }
             throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
         }

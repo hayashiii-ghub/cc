@@ -1,22 +1,8 @@
 import AppKit
 
-enum ShelfIcon {
-    static func templateImage(hasUnreadItems: Bool = false) -> NSImage {
-        let image = loadTemplateImage(pointSize: 22)
-        guard hasUnreadItems else { return image }
-
-        let badgedImage = NSImage(size: image.size, flipped: false) { rect in
-            image.draw(in: rect)
-            NSColor.black.setFill()
-            NSBezierPath(ovalIn: NSRect(x: rect.minX, y: rect.maxY - 5, width: 4, height: 4)).fill()
-            return true
-        }
-        badgedImage.isTemplate = true
-        badgedImage.accessibilityDescription = "cc:, new items"
-        return badgedImage
-    }
-
-    private static func loadTemplateImage(pointSize: CGFloat) -> NSImage {
+enum MenuBarIcon {
+    static func templateImage() -> NSImage {
+        let pointSize: CGFloat = 22
         guard
             let url = Bundle.main.url(forResource: "MenuBarTemplate", withExtension: "svg"),
             let image = NSImage(contentsOf: url)
