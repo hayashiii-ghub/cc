@@ -173,20 +173,29 @@ final class BoxController: ObservableObject {
     @Published private(set) var icon: NSImage?
     private var monitor: DispatchSourceFileSystemObject?
     private var preparation: Task<Void, Never>?
+    private var opening: Task<Void, Never>?
     private var pendingObservation = false
     private var countTask: Task<Void, Never>?
     private var pendingCount = false
     private var iconTask: Task<Void, Never>?
     private let loadIcon: @Sendable (URL) -> NSImage
+    private let showInFinder: @MainActor (URL) async throws -> Void
 
-    init(box: CCBox = .configured,
-         loadIcon: @escaping @Sendable (URL) -> NSImage = { BoxFolderIcon.installIfNeeded(at: $0) }) {
+    init(
+        box: CCBox = .configured,
+        showInFinder: @escaping @MainActor (URL) async throws -> Void = {
+            _ = try await NSWorkspace.shared.open($0, configuration: .init())
+        },
+        loadIcon: @escaping @Sendable (URL) -> NSImage = { BoxFolderIcon.installIfNeeded(at: $0) }
+    ) {
         self.box = box
+        self.showInFinder = showInFinder
         self.loadIcon = loadIcon
     }
 
     deinit {
         preparation?.cancel()
+        opening?.cancel()
         monitor?.cancel()
         countTask?.cancel()
         iconTask?.cancel()
@@ -195,40 +204,42 @@ final class BoxController: ObservableObject {
     func observeExistingFolder() {
         if monitor != nil {
             refreshCount()
-        } else if preparation != nil {
-            pendingObservation = true
-        } else {
-            prepareFolder(openInFinder: false)
+            return
         }
-    }
-
-    func open() {
-        prepareFolder(openInFinder: true)
-    }
-
-    private func prepareFolder(openInFinder: Bool) {
-        preparation?.cancel()
+        guard preparation == nil else {
+            pendingObservation = true
+            return
+        }
         pendingObservation = false
-        preparation = Task { [weak self, box, needsMonitor = monitor == nil] in
+        preparation = Task { [weak self, box] in
             // Access to Documents or a remote folder can wait for macOS while Settings is opening.
-            let priority: TaskPriority = openInFinder ? .userInitiated : .utility
-            let result = await Task.detached(priority: priority) { () throws -> FileHandle? in
-                try box.prepare(createIfMissing: openInFinder)
-                guard needsMonitor else { return nil }
+            let result = await Task.detached(priority: .utility) { () throws -> FileHandle? in
+                try box.prepare(createIfMissing: false)
                 let fd = Darwin.open(box.root.path, O_EVTONLY | O_DIRECTORY | O_NOFOLLOW)
                 return fd >= 0 ? FileHandle(fileDescriptor: fd, closeOnDealloc: true) : nil
             }.result
             guard !Task.isCancelled, let self else { return }
             self.preparation = nil
-            do {
-                let handle = try result.get()
-                if needsMonitor { self.observePreparedFolder(handle) }
-                if openInFinder {
-                    _ = try await NSWorkspace.shared.open(box.root, configuration: .init())
-                }
-            } catch {
-                if openInFinder { NSApp.presentError(error) }
+            switch result {
+            case .success(let handle): self.observePreparedFolder(handle)
+            case .failure:
                 if self.pendingObservation { self.observeExistingFolder() }
+            }
+        }
+    }
+
+    func open() {
+        guard opening == nil else { return }
+        opening = Task { [weak self, box] in
+            defer { if !Task.isCancelled { self?.opening = nil } }
+            do {
+                // Asking Finder to open the folder must not wait for a monitoring descriptor.
+                try await Task.detached(priority: .userInitiated) { try box.prepare() }.value
+                guard !Task.isCancelled, let self else { return }
+                self.observeExistingFolder()
+                try await self.showInFinder(box.root)
+            } catch {
+                if !Task.isCancelled { NSApp.presentError(error) }
             }
         }
     }
@@ -307,6 +318,8 @@ final class BoxController: ObservableObject {
         do {
             let selected = CCBox(root: url)
             try selected.select()
+            opening?.cancel()
+            opening = nil
             stopObserving()
             box = selected
             observeExistingFolder()

@@ -59,17 +59,35 @@ struct FinderSettingsTests {
         return try #require(folder.icon)
     }
 
+    @Test func openingCreatesAMissingFolderAndDoesNotWaitForObservation() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let box = CCBox(root: root)
+        var opened: [URL] = []
+        let folder = BoxController(box: box, showInFinder: { url in
+            let files = try? FileManager.default.contentsOfDirectory(atPath: url.path).sorted()
+            #expect(files == ["Pinned", "Snippets"])
+            opened.append(url)
+        })
+        folder.open()
+        folder.open()
+        #expect(opened.isEmpty)
+        try await waitForCount(0, in: folder)
+        #expect(opened == [box.root])
+        _ = try await waitForIcon(in: folder)
+    }
+
     @Test func slowFinderIconDoesNotBlockSettingsOrCounts() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         let box = CCBox(root: root)
         try box.prepare()
         let gate = DispatchSemaphore(value: 0)
-        let folder = BoxController(box: box) { _ in
+        let folder = BoxController(box: box, loadIcon: { _ in
             #expect(!Thread.isMainThread)
             #expect(gate.wait(timeout: .now() + 4) == .success)
             return NSImage(size: NSSize(width: 32, height: 32))
-        }
+        })
         folder.observeExistingFolder()
         try await waitForCount(0, in: folder)
         #expect(folder.icon == nil)
