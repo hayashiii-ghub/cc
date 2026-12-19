@@ -305,6 +305,12 @@
   font-size: var(--body-size);
   font-weight: 500;
 }
+.setup .previousGuide {
+  color: var(--note-color);
+  font-size: var(--note-size);
+  margin-top: 0;
+  min-height: 28px;
+}
 .setup :is(button, a):hover {
   color: #fff;
   text-decoration: underline;
