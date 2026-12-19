@@ -62,7 +62,10 @@ struct FinderSettingsTests {
         try existing.write(to: icon)
         let folder = BoxController(box: box)
         folder.observeExistingFolder()
+        #expect(folder.icon == nil)
+        folder.observeExistingFolder()
         try await waitForCount(0, in: folder)
+        #expect(folder.icon != nil)
         let note = box.root.appendingPathComponent("Reply.txt")
         try Data("Hi!".utf8).write(to: note)
         try await waitForCount(1, in: folder)
@@ -155,6 +158,7 @@ struct FinderSettingsTests {
         try #require(NSWorkspace.shared.setIcon(image, forFile: box.root.path, options: []))
         let folder = BoxController(box: box)
         folder.observeExistingFolder()
+        try await waitForCount(5, in: folder)
         let icon = try #require(folder.icon)
         let folderPreview = NSImage(size: NSSize(width: 256, height: 256), flipped: false) { rect in
             icon.draw(in: rect)

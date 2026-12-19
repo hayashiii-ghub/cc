@@ -172,6 +172,8 @@ final class BoxController: ObservableObject {
     @Published private(set) var itemCount: Int?
     @Published private(set) var icon: NSImage?
     private var monitor: DispatchSourceFileSystemObject?
+    private var preparation: Task<Void, Never>?
+    private var pendingObservation = false
     private var countTask: Task<Void, Never>?
 
     init(box: CCBox = .configured) {
@@ -179,6 +181,7 @@ final class BoxController: ObservableObject {
     }
 
     deinit {
+        preparation?.cancel()
         monitor?.cancel()
         countTask?.cancel()
     }
@@ -186,11 +189,38 @@ final class BoxController: ObservableObject {
     func observeExistingFolder() {
         if monitor != nil {
             refreshCount()
-            return
+        } else if preparation != nil {
+            pendingObservation = true
+        } else {
+            prepareFolder(openInFinder: false)
         }
-        guard FileManager.default.fileExists(atPath: box.root.path),
-              (try? box.prepare()) != nil else { return }
-        observePreparedFolder()
+    }
+
+    func open() {
+        prepareFolder(openInFinder: true)
+    }
+
+    private func prepareFolder(openInFinder: Bool) {
+        preparation?.cancel()
+        pendingObservation = false
+        preparation = Task { [weak self, box] in
+            // Access to Documents or a remote folder can wait for macOS while Settings is opening.
+            let result = await Task.detached(priority: openInFinder ? .userInitiated : .utility) {
+                try box.prepare(createIfMissing: openInFinder)
+            }.result
+            guard !Task.isCancelled, let self else { return }
+            self.preparation = nil
+            do {
+                try result.get()
+                if self.monitor == nil { self.observePreparedFolder() }
+                if openInFinder, !NSWorkspace.shared.open(box.root) {
+                    throw CCBoxError(code: "open_failed", message: "Finder could not open this folder.")
+                }
+            } catch {
+                if openInFinder { NSApp.presentError(error) }
+                if self.pendingObservation { self.observeExistingFolder() }
+            }
+        }
     }
 
     private func observePreparedFolder() {
@@ -217,6 +247,9 @@ final class BoxController: ObservableObject {
     }
 
     private func stopObserving() {
+        preparation?.cancel()
+        preparation = nil
+        pendingObservation = false
         monitor?.cancel()
         monitor = nil
         countTask?.cancel()
@@ -233,18 +266,6 @@ final class BoxController: ObservableObject {
             let count = await Task.detached(priority: .utility) { try? box.transferCount() }.value
             guard !Task.isCancelled else { return }
             self?.itemCount = count
-        }
-    }
-
-    func open() {
-        do {
-            try box.prepare()
-            if monitor == nil { observePreparedFolder() }
-            if !NSWorkspace.shared.open(box.root) {
-                throw CCBoxError(code: "open_failed", message: "Finder could not open this folder.")
-            }
-        } catch {
-            NSApp.presentError(error)
         }
     }
 

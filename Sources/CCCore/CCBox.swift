@@ -63,13 +63,18 @@ public struct CCBox: Sendable {
         if createIfMissing, !files.fileExists(atPath: root.path) {
             try files.createDirectory(at: root, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         }
-        guard try files.attributesOfItem(atPath: root.path)[.type] as? FileAttributeType == .typeDirectory else {
+        // Checking the directory type must not fetch extended attributes or follow a final symlink.
+        var entry = stat()
+        guard lstat(root.path, &entry) == 0 else {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
+        guard (entry.st_mode & S_IFMT) == S_IFDIR else {
             throw CCBoxError(code: "invalid_box", message: "Choose a folder, not a file or symbolic link.")
         }
     }
 
-    public func prepare() throws {
-        try validateRoot(createIfMissing: true)
+    public func prepare(createIfMissing: Bool = true) throws {
+        try validateRoot(createIfMissing: createIfMissing)
         for folder in Folder.allCases {
             let url = root.appendingPathComponent(folder.rawValue, isDirectory: true)
             // A name collision must leave the existing entry and the rest of the box usable.

@@ -76,6 +76,21 @@ struct CCBoxTests {
         }
     }
 
+    @Test func observingOnlyPreparesExistingDirectories() throws {
+        try withFixture { root, box in
+            let files = FileManager.default
+            #expect(throws: Error.self) { try box.prepare(createIfMissing: false) }
+            #expect(!files.fileExists(atPath: box.root.path))
+            try files.createDirectory(at: box.root, withIntermediateDirectories: false)
+            try box.prepare(createIfMissing: false)
+            #expect(try files.contentsOfDirectory(atPath: box.root.path).sorted() == ["Pinned", "Snippets"])
+            let target = root.appendingPathComponent("Elsewhere")
+            try files.moveItem(at: box.root, to: target)
+            try files.createSymbolicLink(at: box.root, withDestinationURL: target)
+            #expect(throws: CCBoxError.self) { try box.prepare(createIfMissing: false) }
+        }
+    }
+
     @Test func countMatchesTransfersAndIgnoresFinderMetadataWithoutRestoringMissingFolders() throws {
         try withFixture { root, box in
             let files = FileManager.default
