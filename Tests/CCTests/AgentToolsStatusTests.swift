@@ -90,7 +90,7 @@ struct AgentToolsStatusTests {
         [[ "$#" == 1 && "$1" == --check ]] || exit 8
         [[ "$CC_INSTALL_APP/Contents/Resources/install_agent_tools.sh" == "$0" ]] || exit 9
         [[ -d "$CC_INSTALL_HOME" && "$CC_INSTALL_HOME" == *"Other User's Home" ]] || exit 10
-        printf '%s\\n' '{"status":"outdated","cli":"up-to-date","codex":"outdated","claude":"not-installed","antigravity":"up-to-date","legacy_cli":"managed"}'
+        printf '%s\\n' '{"status":"outdated","cli":"up-to-date","codex":"outdated","claude":"not-installed","antigravity":"up-to-date","grok":"not-installed","legacy_cli":"managed"}'
         """
         try body.write(to: script, atomically: true, encoding: .utf8)
         let checker = AgentToolsChecker(appURL: app, homeURL: home)
@@ -100,8 +100,12 @@ struct AgentToolsStatusTests {
         #expect(valid.codex == .outdated)
         #expect(valid.claude == .notInstalled)
         #expect(valid.antigravity == .upToDate)
+        #expect(valid.grok == .notInstalled)
         #expect(valid.legacyCLI == .managed)
 
+        let previous = body.replacingOccurrences(of: #""grok":"not-installed","#, with: "")
+        try previous.write(to: script, atomically: true, encoding: .utf8)
+        #expect(await Task.detached { checker.check() }.value == .unknown)
         try "printf '%s\\n' '{\"status\":\"up-to-date\",\"cli\":\"up-to-date\",\"codex\":\"up-to-date\",\"claude\":\"up-to-date\",\"legacy_cli\":\"absent\"}'".write(to: script, atomically: true, encoding: .utf8)
         #expect(await Task.detached { checker.check() }.value == .unknown)
         try "printf '%s\\n' 'not-json'".write(to: script, atomically: true, encoding: .utf8)
@@ -127,6 +131,8 @@ struct AgentToolsStatusTests {
         try await finish(controller)
         #expect(controller.report?.isConfigured == true)
         #expect(controller.operationMessage?.contains("Antigravity") == true)
+        #expect(controller.operationMessage?.contains("Grok Build") == true)
+        #expect(!controller.needsAttention)
         #expect(controller.errorMessage == nil)
         #expect(await actions.events == ["check", "install", "check"])
     }
@@ -151,10 +157,11 @@ struct AgentToolsStatusTests {
 
     @Test(arguments: [
         AgentToolsReport.unknown,
-        AgentToolsReport(status: .outdated, cli: .upToDate, codex: .outdated, claude: .upToDate, antigravity: .upToDate, legacyCLI: .absent),
-        AgentToolsReport(status: .upToDate, cli: .upToDate, codex: .upToDate, claude: .notInstalled, antigravity: .upToDate, legacyCLI: .absent),
-        AgentToolsReport(status: .upToDate, cli: .upToDate, codex: .upToDate, claude: .upToDate, antigravity: .notInstalled, legacyCLI: .absent),
-        AgentToolsReport(status: .upToDate, cli: .upToDate, codex: .upToDate, claude: .upToDate, antigravity: .upToDate, legacyCLI: .managed)
+        AgentToolsReport(status: .outdated, cli: .upToDate, codex: .outdated, claude: .upToDate, antigravity: .upToDate, grok: .upToDate, legacyCLI: .absent),
+        AgentToolsReport(status: .upToDate, cli: .upToDate, codex: .upToDate, claude: .notInstalled, antigravity: .upToDate, grok: .upToDate, legacyCLI: .absent),
+        AgentToolsReport(status: .upToDate, cli: .upToDate, codex: .upToDate, claude: .upToDate, antigravity: .notInstalled, grok: .upToDate, legacyCLI: .absent),
+        AgentToolsReport(status: .upToDate, cli: .upToDate, codex: .upToDate, claude: .upToDate, antigravity: .upToDate, grok: .notInstalled, legacyCLI: .absent),
+        AgentToolsReport(status: .upToDate, cli: .upToDate, codex: .upToDate, claude: .upToDate, antigravity: .upToDate, grok: .upToDate, legacyCLI: .managed)
     ])
     func anExitZeroWithoutCompleteReadbackIsNotSuccess(_ readback: AgentToolsReport) async throws {
         let suite = "AgentToolsTests.\(UUID().uuidString)"
@@ -252,7 +259,7 @@ struct AgentToolsStatusTests {
         [[ "$CC_INSTALL_HOME" == *"Other User's Home" ]] || exit 11
         if [[ "$#" == 1 && "$1" == --check ]]; then
           if [[ -f "$CC_INSTALL_HOME/installed" ]]; then state=up-to-date; else state=not-installed; fi
-          printf '{"status":"%s","cli":"%s","codex":"%s","claude":"%s","antigravity":"%s","legacy_cli":"absent"}\\n' "$state" "$state" "$state" "$state" "$state"
+          printf '{"status":"%s","cli":"%s","codex":"%s","claude":"%s","antigravity":"%s","grok":"%s","legacy_cli":"absent"}\\n' "$state" "$state" "$state" "$state" "$state" "$state"
         elif [[ "$#" == 0 ]]; then
           if IFS= read -r input; then exit 12; fi
           printf 'installer output is not a completion check\\n'
@@ -275,8 +282,44 @@ struct AgentToolsStatusTests {
         #expect(await Task.detached { !installer.install() }.value)
     }
 
+    @Test func singleGrokSetupAndBulkUpdateShowDifferentActions() {
+        let missing = AgentToolsReport(status: .outdated, cli: .upToDate, codex: .upToDate, claude: .upToDate,
+                                       antigravity: .upToDate, grok: .notInstalled, legacyCLI: .absent)
+        #expect(missing.connectionSummary == "Grok Build not set up")
+        #expect(missing.singleChange?.id == "grok" && missing.canSetUp)
+        #expect(missing.menuNotice == "Set Up AI Tools" && !missing.isConfigured)
+        let update = AgentToolsReport(status: .outdated, cli: .upToDate, codex: .upToDate, claude: .upToDate,
+                                      antigravity: .upToDate, grok: .outdated, legacyCLI: .absent)
+        #expect(update.needsUpdate && update.singleChange?.id == "grok")
+        let multiple = AgentToolsReport(status: .outdated, cli: .upToDate, codex: .outdated, claude: .upToDate,
+                                        antigravity: .upToDate, grok: .notInstalled, legacyCLI: .absent)
+        #expect(multiple.connectionSummary == "Update available")
+        #expect(multiple.canSetUp && multiple.needsUpdate && multiple.singleChange == nil)
+        let legacy = AgentToolsReport(status: .outdated, cli: .upToDate, codex: .upToDate, claude: .upToDate,
+                                      antigravity: .upToDate, grok: .notInstalled, legacyCLI: .managed)
+        #expect(legacy.canSetUp && legacy.singleChange == nil)
+        #expect(report(.upToDate).connectionSummary == "4 connected")
+    }
+
+    @Test func sharedCommandIsSeparateFromTheFourAssistants() {
+        let commandOnly = AgentToolsReport(status: .outdated, cli: .outdated, codex: .upToDate,
+                                          claude: .upToDate, antigravity: .upToDate, grok: .upToDate, legacyCLI: .absent)
+        #expect(commandOnly.skills.map(\.id) == ["codex", "claude", "grok", "antigravity"])
+        #expect(commandOnly.command.id == "cc-box")
+        #expect(commandOnly.singleChange?.id == commandOnly.command.id)
+        #expect(commandOnly.connectionSummary == "Update available")
+    }
+
+    @Test(arguments: [AgentToolsReport.Status.blocked, .userModified, .unknown])
+    func grokMustBeSafeBeforeOfferingSetup(_ state: AgentToolsReport.Status) {
+        let unsafe = AgentToolsReport(status: .outdated, cli: .upToDate, codex: .upToDate, claude: .upToDate,
+                                      antigravity: .upToDate, grok: state, legacyCLI: .absent)
+        #expect(!unsafe.isConfigured && !unsafe.canSetUp)
+        #expect(unsafe.singleChange == nil && unsafe.menuNotice == nil)
+    }
+
     private func report(_ status: AgentToolsReport.Status) -> AgentToolsReport {
-        AgentToolsReport(status: status, cli: status, codex: status, claude: status, antigravity: status, legacyCLI: .absent)
+        AgentToolsReport(status: status, cli: status, codex: status, claude: status, antigravity: status, grok: status, legacyCLI: .absent)
     }
 
     private func finish(_ controller: AgentToolsStatusController) async throws {
@@ -287,9 +330,9 @@ struct AgentToolsStatusTests {
     }
 
     @Test func aRefusalNamesWhatIsInTheWayAndWhere() {
-        let blocker = AgentToolsChecker.blocker(from: "Preserving a user-edited skill: /nowhere/.claude/skills/cc-handoff")
-        #expect(blocker.text == "Blocked by a user-edited skill: /nowhere/.claude/skills/cc-handoff")
-        #expect(blocker.path == "/nowhere/.claude/skills/cc-handoff")
+        let blocker = AgentToolsChecker.blocker(from: "Preserving a user-edited skill: /nowhere/.claude/skills/cc-box")
+        #expect(blocker.text == "Blocked by a user-edited skill: /nowhere/.claude/skills/cc-box")
+        #expect(blocker.path == "/nowhere/.claude/skills/cc-box")
 
         let other = AgentToolsChecker.blocker(from: "Could not inspect the selected cc: app.")
         #expect(other.text == "Could not inspect the selected cc: app.")

@@ -8,12 +8,13 @@ CC_MIN_SYSTEM_VERSION="26.0"
 CC_SPARKLE_FEED_URL="https://github.com/hayashiii-ghub/cc/releases/latest/download/appcast.xml"
 CC_SPARKLE_PUBLIC_ED_KEY="RfBevuBjjY33b182nr6OCFHD3Ifgd+25deHDmpeR9ug="
 CC_RELEASES_URL="https://github.com/hayashiii-ghub/cc/releases"
-CC_CLI_NAME="cc-shelf"
-CC_CLI_PRODUCT_NAME="cc-shelf"
+CC_CLI_NAME="cc-box"
+CC_CLI_PRODUCT_NAME="cc-box"
 
 cc_copy_bundle_resources() {
   local root_dir="$1"
   local resources_dir="$2"
+  local bin_dir="$3"
 
   xcrun actool "$root_dir/Assets/cc.icon" \
     --compile "$resources_dir" \
@@ -22,11 +23,13 @@ cc_copy_bundle_resources() {
     --app-icon cc \
     --output-partial-info-plist "$resources_dir/ccIcon.plist"
   cp "$root_dir/Assets/MenuBarTemplate.svg" "$root_dir/Assets/SettingsWordmark.svg" "$resources_dir/"
+  cp "$root_dir/Assets/cc.icon/Assets/Folder.svg" "$resources_dir/"
+  ditto "$bin_dir/cc_CC.bundle" "$resources_dir/cc_CC.bundle"
   cp "$root_dir/LICENSE" "$root_dir/THIRD_PARTY_NOTICES.md" "$resources_dir/"
   cp "$root_dir/script/install_agent_tools.sh" "$resources_dir/install_agent_tools.sh"
   chmod +x "$resources_dir/install_agent_tools.sh"
   mkdir -p "$resources_dir/skills"
-  ditto "$root_dir/skills/cc-handoff" "$resources_dir/skills/cc-handoff"
+  ditto "$root_dir/skills/cc-box" "$resources_dir/skills/cc-box"
 }
 
 cc_embed_cli() {
@@ -35,7 +38,7 @@ cc_embed_cli() {
   local destination="$app_bundle/Contents/Helpers/$CC_CLI_NAME"
 
   if [[ ! -x "$cli_binary" ]]; then
-    echo "cc-shelf executable not found at $cli_binary" >&2
+    echo "cc-box executable not found at $cli_binary" >&2
     return 1
   fi
   mkdir -p "$app_bundle/Contents/Helpers"
@@ -94,7 +97,29 @@ cc_write_info_plist() {
   <key>NSHighResolutionCapable</key>
   <true/>
   <key>NSAppleEventsUsageDescription</key>
-  <string>cc: uses Finder access to add your selected files to the shelf.</string>
+  <string>cc: uses Finder access to copy selected files to your cc: folder or copy text from Snippets.</string>
+  <key>NSServices</key>
+  <array>
+    <dict>
+      <key>NSMenuItem</key>
+      <dict><key>default</key><string>Copy to cc:</string></dict>
+      <key>NSMessage</key><string>copyToCC</string>
+      <key>NSPortName</key><string>$CC_APP_NAME</string>
+      <key>NSSendTypes</key>
+      <array><string>public.file-url</string><string>NSFilenamesPboardType</string></array>
+      <key>NSRequiredContext</key><dict/>
+    </dict>
+    <dict>
+      <key>NSMenuItem</key>
+      <dict><key>default</key><string>Copy Text</string></dict>
+      <key>NSMessage</key><string>copyText</string>
+      <key>NSPortName</key><string>$CC_APP_NAME</string>
+      <key>NSSendFileTypes</key>
+      <array><string>public.plain-text</string><string>net.daringfireball.markdown</string></array>
+      <key>NSRequiredContext</key>
+      <dict><key>NSApplicationIdentifier</key><string>com.apple.finder</string></dict>
+    </dict>
+  </array>
   <key>LSUIElement</key>
   <true/>
   <key>NSPrincipalClass</key>

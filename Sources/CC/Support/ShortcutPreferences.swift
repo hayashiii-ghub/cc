@@ -114,39 +114,45 @@ struct ShortcutBinding: Codable, Equatable {
 struct ShortcutConfiguration: Codable, Equatable {
     // Keep two independent keys only for people who customized the old shortcuts.
     var addFinderSelection: ShortcutBinding?
-    var toggleShelf: ShortcutBinding
+    var openFolder: ShortcutBinding
+
+    // Keep existing custom bindings across the move to Finder.
+    private enum CodingKeys: String, CodingKey {
+        case addFinderSelection
+        case openFolder = "toggleShelf"
+    }
 
     static let defaults = ShortcutConfiguration(
-        toggleShelf: ShortcutBinding(keyCode: UInt32(kVK_ANSI_C), modifiers: UInt32(optionKey))
+        openFolder: ShortcutBinding(keyCode: UInt32(kVK_ANSI_C), modifiers: UInt32(optionKey))
     )
     static let previousDefaults = ShortcutConfiguration(
         addFinderSelection: ShortcutBinding(keyCode: UInt32(kVK_Tab), modifiers: UInt32(optionKey)),
-        toggleShelf: ShortcutBinding(keyCode: UInt32(kVK_Tab), modifiers: UInt32(optionKey | shiftKey))
+        openFolder: ShortcutBinding(keyCode: UInt32(kVK_Tab), modifiers: UInt32(optionKey | shiftKey))
     )
 
-    var actions: [ShelfShortcut] {
-        addFinderSelection == nil ? [.toggleShelf] : [.toggleShelf, .addFinderSelection]
+    var actions: [FinderShortcut] {
+        addFinderSelection == nil ? [.openFolder] : [.openFolder, .addFinderSelection]
     }
 
-    func binding(for action: ShelfShortcut) -> ShortcutBinding {
+    func binding(for action: FinderShortcut) -> ShortcutBinding {
         switch action {
-        case .addFinderSelection: addFinderSelection ?? toggleShelf
-        case .toggleShelf: toggleShelf
+        case .addFinderSelection: addFinderSelection ?? openFolder
+        case .openFolder: openFolder
         }
     }
 
-    func replacing(_ action: ShelfShortcut, with binding: ShortcutBinding) -> ShortcutConfiguration {
+    func replacing(_ action: FinderShortcut, with binding: ShortcutBinding) -> ShortcutConfiguration {
         var value = self
         switch action {
         case .addFinderSelection: value.addFinderSelection = binding
-        case .toggleShelf: value.toggleShelf = binding
+        case .openFolder: value.openFolder = binding
         }
         return value
     }
 
     var validationMessage: String? {
-        if let message = addFinderSelection?.validationMessage ?? toggleShelf.validationMessage { return message }
-        return addFinderSelection == toggleShelf ? "Choose a different shortcut for each action." : nil
+        if let message = addFinderSelection?.validationMessage ?? openFolder.validationMessage { return message }
+        return addFinderSelection == openFolder ? "Choose a different shortcut for each action." : nil
     }
 }
 
@@ -156,7 +162,7 @@ final class ShortcutPreferences: ObservableObject {
     private let defaults: UserDefaults
 
     @Published private(set) var values: ShortcutConfiguration
-    @Published private(set) var recordingAction: ShelfShortcut?
+    @Published private(set) var recordingAction: FinderShortcut?
     @Published private(set) var errorMessage: String?
 
     init(defaults: UserDefaults = .standard) {
@@ -178,7 +184,7 @@ final class ShortcutPreferences: ObservableObject {
         self.values = values
     }
 
-    func setRecording(_ action: ShelfShortcut?) {
+    func setRecording(_ action: FinderShortcut?) {
         recordingAction = action
     }
 

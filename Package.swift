@@ -9,8 +9,7 @@ let package = Package(
     ],
     products: [
         .executable(name: "cc", targets: ["CC"]),
-        .executable(name: "cc-demo", targets: ["CCDemo"]),
-        .executable(name: "cc-shelf", targets: ["CCCLI"])
+        .executable(name: "cc-box", targets: ["CCCLI"])
     ],
     dependencies: [
         .package(url: "https://github.com/sparkle-project/Sparkle", from: "2.10.0")
@@ -22,11 +21,8 @@ let package = Package(
                 "CCCore",
                 .product(name: "Sparkle", package: "Sparkle")
             ],
-            path: "Sources/CC"
-        ),
-        .executableTarget(
-            name: "CCDemo",
-            path: "Tools/CCDemo"
+            path: "Sources/CC",
+            resources: [.copy("AgentMarks")]
         ),
         .target(name: "CCCore", path: "Sources/CCCore"),
         .executableTarget(

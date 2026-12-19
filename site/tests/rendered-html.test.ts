@@ -29,11 +29,11 @@ test("renders the standalone cc: site at the root", async () => {
 
   assert.match(html, /<html lang="en">/);
   assert.match(html, /<title>cc:<\/title>/);
-  assert.match(text, /A shelf to share with AI/);
-  assert.match(html, /<h1 id="cc-title">A shelf to share with AI<\/h1>/);
+  assert.match(text, /Meet your AI in Finder/);
+  assert.match(html, /<h1 id="cc-title">Meet your AI in Finder<\/h1>/);
   assert.doesNotMatch(html, /mac-desktop-scene|desktopBackdrop|heroSubtitle/);
-  assert.match(text, /Share files and notes/);
-  assert.match(text, /Get your AI’s work back on the same shelf/);
+  assert.match(text, /Hold ⌥C to copy them to cc/);
+  assert.match(text, /Ask your AI to save its work in the same folder/);
   assert.match(text, /Summary\.md/);
   assert.match(text, /Codex/);
   assert.match(html, /Light preview/);
@@ -46,7 +46,10 @@ test("renders the standalone cc: site at the root", async () => {
   assert.match(html, /property="og:image:width" content="1200"/);
   assert.match(html, /property="og:image:height" content="630"/);
   assert.ok(html.includes(`name="twitter:image" content="${ogURL}"`));
-  assert.match(html, /name="twitter:image:alt" content="cc:,[^"]+"/);
+  const imageAlt = escapeHtml(siteCopy.en.meta.imageAlt);
+  assert.ok(html.includes(`name="twitter:image:alt" content="${imageAlt}"`));
+  assert.ok(html.includes(`property="og:image:alt" content="${imageAlt}"`));
+  assert.match(imageAlt, /Finder/);
   const faviconHash = createHash("sha256")
     .update(readFileSync(join(distRoot, "cc/cc-favicon.svg")))
     .digest("hex")
@@ -57,7 +60,7 @@ test("renders the standalone cc: site at the root", async () => {
   assert.match(html, /github\.com\/hayashiii-ghub\/cc/);
   assert.match(html, /github\.com\/hayashiii-ghub\/cc\/releases/);
   assert.match(html, /releases\/latest\/download\/cc-macos\.dmg/);
-  assert.match(html, /github\.com\/hayashiii-ghub\/cc#使い方/);
+  assert.match(html, /github\.com\/hayashiii-ghub\/cc#finderで受け渡す/);
   assert.match(text, /macOS 26\+ · Apple Silicon &amp; Intel/);
   assert.doesNotMatch(text, /v\d+\.\d+\.\d+ · macOS/);
   assert.match(text, /Not notarized by Apple/);
@@ -71,7 +74,11 @@ for (const language of ["en", "ja"] as const) {
     const html = renderPage(language);
     const copy = siteCopy[language];
     assert.ok(html.includes(escapeHtml(copy.heroMeta)));
-    assert.ok(html.includes("Antigravity"));
+    for (const agent of ["Codex", "Claude Code", "Grok Build", "Antigravity"])
+      assert.ok(html.includes(agent));
+    assert.ok(html.includes("cc#以前の棚を使っていた方へ"));
+    assert.ok(copy.agentSetupPrompt.includes("cc-box"));
+    assert.ok(html.includes(escapeHtml(copy.previousGuide)));
     for (const line of copy.heroLead) assert.ok(html.includes(escapeHtml(line)));
     assert.ok(html.includes(escapeHtml(copy.guideLabel)));
     assert.match(html, new RegExp(`class="page" lang="${language}" data-page`));
@@ -91,7 +98,7 @@ for (const language of ["en", "ja"] as const) {
     );
   });
 
-  test(`keeps setup and the shelf preview accessible in ${language}`, () => {
+  test(`keeps setup and the Finder preview accessible in ${language}`, () => {
     const html = renderPage(language, { light: true, received: true });
     const copy = siteCopy[language];
     assert.match(html, /<h1 [^>]+>[^<]+<\/h1>\s*<p class="lead"/);
@@ -107,16 +114,19 @@ for (const language of ["en", "ja"] as const) {
   });
   for (const light of [false, true]) {
     for (const received of [false, true]) {
-      test(`renders the shelf handoff in ${language}, light=${light}, received=${received}`, () => {
+      test(`renders the Finder handoff in ${language}, light=${light}, received=${received}`, () => {
         const state: PreviewState = { light, received };
         const html = renderInteractivePreview(language, state);
         const copy = siteCopy[language].preview;
-        const [result, brief, note] = copy.sampleItems;
+        const [brief, note, result] = copy.sampleItems;
         for (const material of [brief, note]) assert.ok(html.includes(escapeHtml(material.title)));
         assert.equal(html.includes(escapeHtml(result.title)), received);
         assert.ok(html.includes(escapeHtml(received ? copy.reply : copy.request)));
-        assert.ok(html.includes(`class="itemCount">${received ? 3 : 2}</span>`));
-        assert.equal((html.match(/class="itemTitle"/g) ?? []).length, received ? 3 : 2);
+        assert.ok(html.includes("Pinned") && html.includes("Snippets"));
+        assert.ok(html.includes(escapeHtml(copy.documents)));
+        assert.equal(html.includes('class="finderRow result"'), received);
+        assert.equal((html.match(/class="fileIcon /g) ?? []).length, received ? 3 : 2);
+        assert.doesNotMatch(html, /data-shelf-state|shelfTools|Paste|⌘V/);
         const stageClasses = html.match(/class="(stage[^"]*)"/)?.[1]?.split(" ") ?? [];
         assert.equal(stageClasses.includes("light"), light);
         assert.ok(html.includes('data-action="preview-theme"'));
