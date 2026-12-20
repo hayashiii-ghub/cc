@@ -190,11 +190,15 @@ struct FinderSettingsTests {
             try #require(bitmap.colorAt(x: Int(x * Double(bitmap.pixelsWide) / 22),
                                         y: Int(y * Double(bitmap.pixelsHigh) / 22))).alphaComponent
         }
-        #expect(try alpha(4, 4) > 0.9)
-        #expect(try alpha(15, 4) < 0.1)
-        #expect(try alpha(2, 12) > 0.9)
-        #expect(try alpha(4.2, 12.5) < 0.1)
-        #expect(try alpha(17.5, 10.5) < 0.1)
+        #expect(try alpha(5, 3.5) < 0.1)
+        #expect(try alpha(5, 4.5) > 0.9)
+        #expect(try alpha(15, 5) < 0.1)
+        #expect(try alpha(11, 17.5) > 0.9)
+        #expect(try alpha(11, 18.5) < 0.1)
+        for x in [1.5, 20.5] { #expect(try alpha(x, 12) < 0.1) }
+        for x in [2.5, 19.5] { #expect(try alpha(x, 12) > 0.9) }
+        #expect(try alpha(5, 12) < 0.1)
+        #expect(try alpha(16.75, 10.25) < 0.1)
     }
 
     private func folderArtwork() throws -> NSImage {
