@@ -334,7 +334,9 @@ struct FinderSettingsTests {
                     return view.subviews.lazy.compactMap { recorder(in: $0) }.first
                 }
                 let button = try #require(recorder(in: host))
-                button.performClick(nil)
+                try #require(button.isEnabled)
+                // performClick spins a nested AppKit event loop that can stop SwiftPM's main loop.
+                try #require(button.sendAction(button.action, to: button.target))
                 try await render("shortcut-editing")
                 #expect(window.firstResponder === button)
                 #expect(preferences.recordingAction == .openFolder)
