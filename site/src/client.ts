@@ -15,15 +15,27 @@ bindLanguage((next) => {
 
 function updatePreview(next: PreviewState) {
   const active = document.activeElement;
-  const action = active instanceof HTMLButtonElement ? active.dataset.action : undefined;
   preview = next;
   const element = document.querySelector<HTMLElement>('[data-preview-variant="interactive"]');
-  if (element) element.outerHTML = renderInteractivePreview(language, preview);
+  if (!element) return;
+  const action =
+    active instanceof HTMLButtonElement && element.contains(active)
+      ? active.dataset.action
+      : undefined;
+  element.outerHTML = renderInteractivePreview(language, preview);
   if (action)
     document
       .querySelector<HTMLButtonElement>(`button[data-action="${CSS.escape(action)}"]`)
       ?.focus({ preventScroll: true });
 }
+
+const systemLight = window.matchMedia("(prefers-color-scheme: light)");
+function syncPreviewTheme() {
+  const light = systemLight.matches;
+  if (light !== preview.light) updatePreview({ ...preview, light });
+}
+syncPreviewTheme();
+systemLight.addEventListener("change", syncPreviewTheme);
 
 async function copySetupRequest() {
   const revision = ++copyRevision;

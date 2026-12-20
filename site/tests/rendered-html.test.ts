@@ -42,6 +42,9 @@ test("renders the standalone cc: site at the root", async () => {
   const ogURL = `https://cc.shigoto.dev/cc/cc-og.png?v=${ogHash}`;
 
   assert.match(html, /<html lang="en">/);
+  assert.ok(html.includes('<meta name="color-scheme" content="light dark">'));
+  for (const mode of ["light", "dark"])
+    assert.ok(html.includes(`name="theme-color" media="(prefers-color-scheme: ${mode})"`));
   assert.match(html, /<title>cc:<\/title>/);
   assert.match(text, /Meet your AI in Finder/);
   assert.match(html, /<h1 id="cc-title">Meet your AI in Finder<\/h1>/);
