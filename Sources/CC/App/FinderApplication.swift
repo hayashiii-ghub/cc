@@ -39,6 +39,7 @@ final class FinderApplication: NSObject, NSApplicationDelegate {
                        menuBar: self.menuBar, shortcuts: self.shortcuts, preferences: self.shortcuts.preferences, close: close)
     }
     private var menuBarObservation: AnyCancellable?
+    private var settingsObservation: AnyCancellable?
     private var statusItem: NSStatusItem?
     private var statusMenu: StatusMenu?
 
@@ -55,7 +56,15 @@ final class FinderApplication: NSObject, NSApplicationDelegate {
         }
 
         NSApp.servicesProvider = services
-        folder.observeExistingFolder()
+        // The first read of Documents can request permission. A login launch has no visible panel.
+        let center = NotificationCenter.default
+        settingsObservation = center.publisher(for: NSWindow.didChangeOcclusionStateNotification)
+            .merge(with: center.publisher(for: NSWindow.didBecomeKeyNotification))
+            .sink { [weak self] notification in
+                guard let self, let window = notification.object as? NSWindow,
+                      window.delegate === self.settings else { return }
+                self.folder.settingsVisibilityChanged(window.occlusionState)
+            }
         tools.checkAfterVersionChange()
         updates.onNeedsAttention = { [weak self] in
             self?.navigation.page = .about
@@ -167,10 +176,16 @@ final class FinderApplication: NSObject, NSApplicationDelegate {
 
 @MainActor
 final class BoxController: ObservableObject {
+    enum AccessNote: String {
+        case checking = "Checking access…"
+        case denied = "No access"
+    }
+
     @Published private(set) var box: CCBox
     @Published private(set) var isCopying = false
     @Published private(set) var itemCount: Int?
     @Published private(set) var icon: NSImage?
+    @Published private(set) var accessNote: AccessNote?
     private var monitor: DispatchSourceFileSystemObject?
     private var preparation: Task<Void, Never>?
     private var opening: Task<Void, Never>?
@@ -180,17 +195,26 @@ final class BoxController: ObservableObject {
     private var iconTask: Task<Void, Never>?
     private let loadIcon: @Sendable (URL) -> NSImage
     private let showInFinder: @MainActor (URL) async throws -> Void
+    private let openMonitor: @Sendable (URL) throws -> FileHandle?
 
     init(
         box: CCBox = .configured,
         showInFinder: @escaping @MainActor (URL) async throws -> Void = {
             _ = try await NSWorkspace.shared.open($0, configuration: .init())
         },
-        loadIcon: @escaping @Sendable (URL) -> NSImage = { BoxFolderIcon.installIfNeeded(at: $0) }
+        loadIcon: @escaping @Sendable (URL) -> NSImage = { BoxFolderIcon.installIfNeeded(at: $0) },
+        openMonitor: @escaping @Sendable (URL) throws -> FileHandle? = { url in
+            let fd = Darwin.open(url.path, O_EVTONLY | O_DIRECTORY | O_NOFOLLOW)
+            if fd < 0, errno == EACCES || errno == EPERM {
+                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EACCES)
+            }
+            return fd >= 0 ? FileHandle(fileDescriptor: fd, closeOnDealloc: true) : nil
+        }
     ) {
         self.box = box
         self.showInFinder = showInFinder
         self.loadIcon = loadIcon
+        self.openMonitor = openMonitor
     }
 
     deinit {
@@ -199,6 +223,10 @@ final class BoxController: ObservableObject {
         monitor?.cancel()
         countTask?.cancel()
         iconTask?.cancel()
+    }
+
+    func settingsVisibilityChanged(_ state: NSWindow.OcclusionState) {
+        if state.contains(.visible) { observeExistingFolder() }
     }
 
     func observeExistingFolder() {
@@ -211,19 +239,22 @@ final class BoxController: ObservableObject {
             return
         }
         pendingObservation = false
-        preparation = Task { [weak self, box] in
+        accessNote = .checking
+        preparation = Task { [weak self, box, openMonitor] in
             // Access to Documents or a remote folder can wait for macOS while Settings is opening.
             let result = await Task.detached(priority: .utility) { () throws -> FileHandle? in
                 try box.prepare(createIfMissing: false)
-                let fd = Darwin.open(box.root.path, O_EVTONLY | O_DIRECTORY | O_NOFOLLOW)
-                return fd >= 0 ? FileHandle(fileDescriptor: fd, closeOnDealloc: true) : nil
+                return try openMonitor(box.root)
             }.result
             guard !Task.isCancelled, let self else { return }
             self.preparation = nil
             switch result {
             case .success(let handle): self.observePreparedFolder(handle)
-            case .failure:
-                if self.pendingObservation { self.observeExistingFolder() }
+            case .failure(let error):
+                let code = (error as? POSIXError)?.code
+                let denied = code == .EACCES || code == .EPERM || (error as? CocoaError)?.code == .fileReadNoPermission
+                self.accessNote = denied ? .denied : nil
+                if !denied && self.pendingObservation { self.observeExistingFolder() }
             }
         }
     }
@@ -282,6 +313,7 @@ final class BoxController: ObservableObject {
         pendingCount = false
         iconTask?.cancel()
         iconTask = nil
+        accessNote = nil
         itemCount = nil
         icon = nil
     }

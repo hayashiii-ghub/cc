@@ -59,6 +59,47 @@ struct FinderSettingsTests {
         return try #require(folder.icon)
     }
 
+    @Test func aHiddenPanelDoesNotTouchTheFolderAndShowingItStartsMonitoring() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        let box = CCBox(root: root)
+        let folder = BoxController(box: box)
+        folder.settingsVisibilityChanged([])
+        #expect(folder.accessNote == nil)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: root.path).isEmpty)
+        folder.settingsVisibilityChanged(.visible)
+        #expect(folder.accessNote == .checking)
+        try await waitForCount(0, in: folder)
+        #expect(folder.accessNote == nil)
+        _ = try box.addText("File", title: "Visible")
+        try await waitForCount(1, in: folder)
+    }
+
+    @Test func aDeniedFolderCanBeCheckedAgainWhenSettingsReopen() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let box = CCBox(root: root)
+        try box.prepare()
+        let access = DispatchSemaphore(value: 0)
+        let folder = BoxController(box: box, openMonitor: { _ in
+            guard access.wait(timeout: .now()) == .success else { throw POSIXError(.EPERM) }
+            return nil
+        })
+        folder.settingsVisibilityChanged(.visible)
+        for _ in 0..<100 where folder.accessNote == .checking {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(folder.accessNote == .denied)
+        #expect(folder.itemCount == nil)
+        folder.settingsVisibilityChanged([])
+        access.signal()
+        folder.settingsVisibilityChanged(.visible)
+        try await waitForCount(0, in: folder)
+        #expect(folder.accessNote == nil)
+        _ = try await waitForIcon(in: folder)
+    }
+
     @Test func openingCreatesAMissingFolderAndDoesNotWaitForObservation() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

@@ -68,6 +68,7 @@ test "$CC_CLI_PRODUCT_NAME" = cc-box
 test "$(plutil -extract CFBundleName raw "$INFO_PLIST")" = cc:
 test "$(plutil -extract CFBundleDisplayName raw "$INFO_PLIST")" = cc:
 test "$(plutil -extract CFBundleExecutable raw "$INFO_PLIST")" = cc
+test -n "$(plutil -extract NSDocumentsFolderUsageDescription raw "$INFO_PLIST")"
 test "$(plutil -extract CFBundleIconFile raw "$INFO_PLIST")" = cc.icns
 test "$(plutil -extract CFBundleIconName raw "$INFO_PLIST")" = cc
 test "$(plutil -extract CFBundleIdentifier raw "$INFO_PLIST")" = work.hayashigoto.cc

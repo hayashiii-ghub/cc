@@ -44,6 +44,8 @@ struct FinderSettings: View {
                                         .truncationMode(.middle)
                                     if folder.isCopying {
                                         Text("· Copying…").fixedSize()
+                                    } else if let note = folder.accessNote {
+                                        Text("· \(note.rawValue)").fixedSize()
                                     } else if let count = folder.itemCount {
                                         Text(count == 1 ? "· 1 item" : "· \(count) items")
                                             .monospacedDigit().fixedSize()
@@ -107,11 +109,9 @@ struct FinderSettings: View {
         }
         .onAppear {
             tools.refresh()
-            folder.observeExistingFolder()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             tools.refresh()
-            folder.observeExistingFolder()
         }
     }
 }
