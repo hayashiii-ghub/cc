@@ -1,8 +1,10 @@
 # cc:
 
-Finderのフォルダで、Mac上のAIとファイルのコピーを受け渡します。[棚版の使い方（v0.6.0）](https://github.com/hayashiii-ghub/cc/blob/v0.6.0/README.md)も参照できます。
+Finderのフォルダで、Mac上のAIとファイルのコピーを受け渡します。
 
-**macOS 26以降・Apple Silicon / Intel** · [サイトで試す](https://cc.shigoto.dev) · [最新版をダウンロード](https://github.com/hayashiii-ghub/cc/releases/latest) · [更新履歴](https://github.com/hayashiii-ghub/cc/releases)
+**macOS 26以降・Apple Silicon / Intel** · [サイトで試す](https://cc.shigoto.dev) · [最新版をダウンロード（DMG）](https://github.com/hayashiii-ghub/cc/releases/latest/download/cc-macos.dmg) · [更新履歴](https://github.com/hayashiii-ghub/cc/releases)
+
+以下はFinder版（v0.7.0以降）の手順です。v0.6.0をお使いの方は[棚版の使い方](https://github.com/hayashiii-ghub/cc/blob/v0.6.0/README.md)をご覧ください。
 
 ## セットアップ
 
@@ -13,7 +15,9 @@ Appleの公証は受けていません。[初回起動がブロックされた�
 
 旧版の `cc-shelf`・`cc-handoff` を使っている場合は「AI Tools」で更新してください。選んだアプリの旧CLIリンクと未編集の旧スキルを移行し、手で編集した旧スキルは残します。自作のスクリプトからは `cc-box` を呼び出してください。
 
-## Finderで受け渡す
+<a name="finderで受け渡す"></a>
+
+## 使い方
 
 設定で「Open in Finder」を押すと、最初は「書類」の `cc` が開きます。保存先に独自のアイコンがなければ、cc: のロゴ入りフォルダになります。よく使う場合はFinderのサイドバーにドラッグできます。cc: を終了しても、このフォルダと `cc-box` は使えます。
 
@@ -21,13 +25,8 @@ Appleの公証は受けていません。[初回起動がブロックされた�
 
 - cc: の起動中は **Option + C** でフォルダを開けます。Finderでファイルを選んで0.35秒以上長押しすると、選択したファイルをコピーします。初回はFinderの操作許可が必要です。
 - `Snippets` 直下のテキストファイルを1つ選んで **Option + C** を長押しすると、本文をコピーします。貼り付け先で **⌘V** を押してください。ほかの場所でも、Finderでテキストファイルを右クリックして「サービス → Copy Text」を選べます。2 MiBまでのUTF-8またはBOM付きUTF-16に対応しています。
-- メニューバーの「cc:」入りフォルダをクリックすると設定が開きます。「Show in menu bar」は初期設定でオンです。オフにしてもショートカットは使えます。設定に戻るには「アプリケーション」から `cc.app` をもう一度開きます。
 - メニューバーのフォルダを右クリックして「Copy Files…」を選ぶか、Finderの「サービス → Copy to cc:」でも原本を残してコピーできます。Finderで普通にドラッグするとファイルが移動する場合があります。
 - AIに「ccに入れた画像を使って」「結果をccに入れて」と伝えます。Finderで名前を変えたら新しいファイル名で指定してください。
-- 「Change…」で別の専用フォルダを選べます。選択したフォルダ内のファイルはAI連携の対象になります。前のフォルダの中身は移動しません。書類をiCloudで同期しているときは受け渡し用のコピーも同期対象です。
-- 「Shortcuts」でキーの表示をクリックし、新しい組み合わせを押します。Escか再クリックで入力を取り消せます。「Reset to ⌥C」で初期設定に戻せます。
-- 「AI Tools」で連携を確認できます。左下の「?」はヘルプ、右下の電源は終了です。
-- 本体の更新は「About cc:」を開き、ロゴ横で確認します。「Install」でダウンロードし、「Relaunch」で再起動します。「Learn More」と表示される版はリンク先の手順で更新してください。
 
 ### CLI
 
@@ -47,6 +46,15 @@ cc-box get "Snippets/Reply.txt" --text
 `cc-box list` は受け渡し中の項目だけを表示します。`Pinned` と `Snippets` はそれぞれ指定して中身を確認できます。どちらも直下の項目を扱えます。
 
 名前が重なると追加は止まります。明示的に差し替えるには `cc-box replace "example.png" "/path/to/revision.png"`、取り除くには `cc-box remove "example.png"` を使います。いずれも対象の旧ファイルはMacのゴミ箱に入ります。フォルダを指定すると中身も対象です。`Pinned` と `Snippets` 自体はCLIから差し替えたり削除したりできません。
+
+## 設定と更新
+
+メニューバーの「cc:」入りフォルダをクリックすると設定が開きます。「Show in menu bar」は初期設定でオンです。オフにしてもショートカットは使えます。設定に戻るには「アプリケーション」から `cc.app` をもう一度開きます。
+
+- 「Change…」で別の専用フォルダを選べます。選択したフォルダ内のファイルはAI連携の対象になります。前のフォルダの中身は移動しません。書類をiCloudで同期しているときは受け渡し用のコピーも同期対象です。
+- 「Shortcuts」でキーの表示をクリックし、新しい組み合わせを押します。Escか再クリックで入力を取り消せます。「Reset to ⌥C」で初期設定に戻せます。
+- 「AI Tools」で連携を確認できます。左下の「?」はヘルプ、右下の電源は終了です。
+- 本体の更新は「About cc:」を開き、ロゴ横で確認します。「Install」でダウンロードし、「Relaunch」で再起動します。「Learn More」と表示される版はリンク先の手順で更新してください。
 
 ## 以前の棚を使っていた方へ
 

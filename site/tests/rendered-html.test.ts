@@ -14,6 +14,20 @@ import { renderDocument } from "../src/document.ts";
 
 const distRoot = join(import.meta.dirname, "../.cloudflare/output/v1/workers/default/assets");
 
+test("keeps the Finder folder and white cc: mark on a transparent favicon", () => {
+  const favicon = readFileSync(join(distRoot, "cc/cc-favicon.svg"), "utf8");
+  const layer = (file: string) =>
+    readFileSync(join(import.meta.dirname, "../../Assets/cc.icon/Assets", file), "utf8");
+  assert.doesNotMatch(favicon, /class="(?:tile|edge)"/);
+  assert.equal(favicon.match(/<rect\b/g)?.length, 1);
+  assert.match(favicon, /<rect fill="url\(#front\)"/);
+  assert.match(favicon, /<g fill="#fff"/);
+  for (const file of ["Folder.svg", "FolderHighlight.svg", "01-cc.svg", "02-colon.svg"]) {
+    for (const [shape] of layer(file).matchAll(/\bd="[^"]+"|<circle\b[^>]+>/g))
+      assert.ok(favicon.includes(shape), file);
+  }
+});
+
 function withoutBreakHints(html: string) {
   return html.replace(/<wbr\s*\/?\s*>/g, "").replace(/<\/?span\b[^>]*>/g, "");
 }

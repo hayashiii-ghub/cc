@@ -19,7 +19,6 @@
 .page {
   --bg: #090809;
   --accent: #8dbbfa;
-  --halo: #24498240;
   --gutter: clamp(40px, 10vw - 54px, 64px);
   --note-size: 13px;
   --body-size: 15px;
