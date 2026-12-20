@@ -31,10 +31,10 @@
             "solid": "extended-srgb:1.00000,1.00000,1.00000,1.00000"
           },
           "position": {
-            "scale": 0.49921,
+            "scale": 0.51918,
             "translation-in-points": [
               0,
-              61.70
+              64.17
             ]
           }
         },
@@ -54,10 +54,10 @@
             "solid": "extended-srgb:1.00000,1.00000,1.00000,1.00000"
           },
           "position": {
-            "scale": 0.49921,
+            "scale": 0.51918,
             "translation-in-points": [
               0,
-              61.70
+              64.17
             ]
           }
         }
@@ -78,7 +78,7 @@
           "glass": true,
           "name": "Folder Highlight",
           "position": {
-            "scale": 0.75326,
+            "scale": 0.78339,
             "translation-in-points": [0, 0]
           }
         },
@@ -87,7 +87,7 @@
           "glass": true,
           "name": "Folder",
           "position": {
-            "scale": 0.75326,
+            "scale": 0.78339,
             "translation-in-points": [0, 0]
           }
         }
