@@ -13,11 +13,11 @@ struct ShortcutRecorder: View {
     var body: some View {
         ZStack {
             if isRecording {
-                Text("Press shortcut…").foregroundStyle(Color.accentColor)
+                Text("Press shortcut…").foregroundStyle(.tint)
             } else {
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 4) {
-                        ForEach(binding.keycaps, id: \.self) { keycap($0) }
+                        ForEach(Array(binding.keycaps.enumerated()), id: \.offset) { keycap($0.element) }
                     }
                     .fixedSize()
                     keycap(binding.displayString)
@@ -62,13 +62,14 @@ private struct ShortcutButton: NSViewRepresentable {
     }
 
     func updateNSView(_ button: ShortcutRecorderButton, context: Context) {
+        button.isEnabled = context.environment.isEnabled
         button.onBegin = onBegin
         button.onCancel = onCancel
         button.onRecord = onRecord
-        button.setAccessibilityLabel("Shortcut for \(actionName)")
+        button.setAccessibilityLabel("\(actionName) shortcut")
         button.setAccessibilityValue(isRecording ? "Recording" : binding.accessibilityString)
-        button.toolTip = isRecording ? "Press a shortcut. Escape cancels." : "Click to change this shortcut."
-        button.setRecording(isRecording)
+        button.toolTip = isRecording ? "Press a shortcut or Esc to cancel." : "Click to change the shortcut."
+        if !isRecording { button.stopRecording() }
     }
 
     static func dismantleNSView(_ button: ShortcutRecorderButton, coordinator: ()) {
@@ -106,24 +107,22 @@ final class ShortcutRecorderButton: NSButton {
         if isRecording {
             cancelRecording()
         } else {
+            // Only the clicked button should listen. SwiftUI may also measure offscreen copies.
+            guard window?.makeFirstResponder(self) == true else { return }
             onBegin()
+            isRecording = true
+            startMonitoring()
         }
     }
 
-    func setRecording(_ recording: Bool) {
-        guard recording != isRecording else { return }
-        isRecording = recording
-        if recording {
-            startMonitoring()
-        } else {
-            stopMonitoring()
-        }
+    func stopRecording() {
+        isRecording = false
+        stopMonitoring()
     }
 
     func cancelRecording() {
         guard isRecording else { return }
-        isRecording = false
-        stopMonitoring()
+        stopRecording()
         onCancel()
     }
 
@@ -152,10 +151,7 @@ final class ShortcutRecorderButton: NSButton {
     }
 
     private func startMonitoring() {
-        guard let window, window.makeFirstResponder(self) else {
-            cancelRecording()
-            return
-        }
+        guard let window else { return cancelRecording() }
         // A local monitor receives Command chords before window/menu key
         // equivalents such as Command-W can close Settings.
         eventMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
@@ -180,8 +176,7 @@ final class ShortcutRecorderButton: NSButton {
             cancelRecording()
             return
         }
-        isRecording = false
-        stopMonitoring()
+        stopRecording()
         onRecord(binding)
     }
 

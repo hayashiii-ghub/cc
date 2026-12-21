@@ -14,11 +14,10 @@ public enum CCSource {
 
     public static func displayName(for source: String) -> String {
         switch source {
-        case "human": "You"
         case "codex": "Codex"
         case "claude": "Claude Code"
         case "antigravity": "Antigravity"
-        case "grokbot": "Grokbot"
+        case "grok": "Grok Build"
         default: source
         }
     }

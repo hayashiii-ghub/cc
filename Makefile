@@ -15,12 +15,13 @@ check:
 	@for script in $(SHELL_SCRIPTS); do \
 		bash -n "$$script" || exit 1; \
 	done
-	@# The settings panel sources are mirrored by hand in ato?. Neither repository depends on the
-	@# other, so this only compares the copies when an ato? checkout sits beside this one.
-	@if [ -d ../ato/Sources/UsageRings/Shared ] && ! diff -r Sources/CC/Shared ../ato/Sources/UsageRings/Shared; then \
-		echo "Sources/CC/Shared differs from ato?'s Sources/UsageRings/Shared. Apply the change to both." >&2; \
-		exit 1; \
-	fi
+	@# Shared sources are mirrored by hand. A standalone checkout must still build.
+	@for shared in ../ato/Sources/UsageRings/Shared ../nee/Sources/Nee/Shared; do \
+		if [ -d "$$shared" ] && ! diff -r Sources/CC/Shared "$$shared"; then \
+			echo "Sources/CC/Shared differs from $$shared. Apply the change to every copy." >&2; \
+			exit 1; \
+		fi; \
+	done
 
 run:
 	./script/build_and_run.sh
@@ -35,14 +36,15 @@ install-agent-tools:
 	./script/install_agent_tools.sh
 
 release:
-	@if [ -z "$(VERSION)" ]; then \
-		echo "usage: make release VERSION=v0.1.0" >&2; \
-		exit 2; \
-	fi
-	@CC_VERSION="$(VERSION)" bash script/version.sh >/dev/null
-	git tag "$(VERSION)"
-	git push origin main
-	git push origin "$(VERSION)"
+	@set -eu; \
+	version=$$(CC_VERSION="$(VERSION)" bash script/version.sh); \
+	test "$(VERSION)" = "v$$version" && test "$$version" != 0.0.0 || { echo "usage: make release VERSION=vX.Y.Z" >&2; exit 2; }; \
+	revision=$$(git rev-parse HEAD); \
+	test -z "$$(git status --porcelain)" && test "$$revision" = "$$(git ls-remote origin refs/heads/main | cut -f1)" || \
+	  { echo "Release requires a clean checkout of the published main commit." >&2; exit 1; }; \
+	CC_VERSION="$$version" CC_UNIVERSAL=1 ./script/package.sh; \
+	gh release create "v$$version" --draft --target "$$revision" --title "v$$version" --notes "cc: for macOS." \
+	  dist/cc-macos.dmg dist/cc-macos.zip dist/appcast.xml
 
 status:
 	git status -sb

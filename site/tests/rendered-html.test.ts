@@ -14,6 +14,20 @@ import { renderDocument } from "../src/document.ts";
 
 const distRoot = join(import.meta.dirname, "../.cloudflare/output/v1/workers/default/assets");
 
+test("keeps the Finder folder and white cc: mark on a transparent favicon", () => {
+  const favicon = readFileSync(join(distRoot, "cc/cc-favicon.svg"), "utf8");
+  const layer = (file: string) =>
+    readFileSync(join(import.meta.dirname, "../../Assets/cc.icon/Assets", file), "utf8");
+  assert.doesNotMatch(favicon, /class="(?:tile|edge)"/);
+  assert.equal(favicon.match(/<rect\b/g)?.length, 1);
+  assert.match(favicon, /<rect fill="url\(#front\)"/);
+  assert.match(favicon, /<g fill="#fff"/);
+  for (const file of ["Folder.svg", "FolderHighlight.svg", "01-cc.svg", "02-colon.svg"]) {
+    for (const [shape] of layer(file).matchAll(/\bd="[^"]+"|<circle\b[^>]+>/g))
+      assert.ok(favicon.includes(shape), file);
+  }
+});
+
 function withoutBreakHints(html: string) {
   return html.replace(/<wbr\s*\/?\s*>/g, "").replace(/<\/?span\b[^>]*>/g, "");
 }
@@ -28,12 +42,15 @@ test("renders the standalone cc: site at the root", async () => {
   const ogURL = `https://cc.shigoto.dev/cc/cc-og.png?v=${ogHash}`;
 
   assert.match(html, /<html lang="en">/);
+  assert.ok(html.includes('<meta name="color-scheme" content="light dark">'));
+  for (const mode of ["light", "dark"])
+    assert.ok(html.includes(`name="theme-color" media="(prefers-color-scheme: ${mode})"`));
   assert.match(html, /<title>cc:<\/title>/);
-  assert.match(text, /A shelf to share with AI/);
-  assert.match(html, /<h1 id="cc-title">A shelf to share with AI<\/h1>/);
+  assert.match(text, /Meet your AI in Finder/);
+  assert.match(html, /<h1 id="cc-title">Meet your AI in Finder<\/h1>/);
   assert.doesNotMatch(html, /mac-desktop-scene|desktopBackdrop|heroSubtitle/);
-  assert.match(text, /Share files and notes/);
-  assert.match(text, /Get your AI’s work back on the same shelf/);
+  assert.match(text, /Hold ⌥C to copy selected files to cc/);
+  assert.match(text, /Ask your AI to save the results there/);
   assert.match(text, /Summary\.md/);
   assert.match(text, /Codex/);
   assert.match(html, /Light preview/);
@@ -46,7 +63,10 @@ test("renders the standalone cc: site at the root", async () => {
   assert.match(html, /property="og:image:width" content="1200"/);
   assert.match(html, /property="og:image:height" content="630"/);
   assert.ok(html.includes(`name="twitter:image" content="${ogURL}"`));
-  assert.match(html, /name="twitter:image:alt" content="cc:,[^"]+"/);
+  const imageAlt = escapeHtml(siteCopy.en.meta.imageAlt);
+  assert.ok(html.includes(`name="twitter:image:alt" content="${imageAlt}"`));
+  assert.ok(html.includes(`property="og:image:alt" content="${imageAlt}"`));
+  assert.match(imageAlt, /Finder/);
   const faviconHash = createHash("sha256")
     .update(readFileSync(join(distRoot, "cc/cc-favicon.svg")))
     .digest("hex")
@@ -57,7 +77,7 @@ test("renders the standalone cc: site at the root", async () => {
   assert.match(html, /github\.com\/hayashiii-ghub\/cc/);
   assert.match(html, /github\.com\/hayashiii-ghub\/cc\/releases/);
   assert.match(html, /releases\/latest\/download\/cc-macos\.dmg/);
-  assert.match(html, /github\.com\/hayashiii-ghub\/cc#使い方/);
+  assert.match(html, /github\.com\/hayashiii-ghub\/cc#finderで受け渡す/);
   assert.match(text, /macOS 26\+ · Apple Silicon &amp; Intel/);
   assert.doesNotMatch(text, /v\d+\.\d+\.\d+ · macOS/);
   assert.match(text, /Not notarized by Apple/);
@@ -71,7 +91,12 @@ for (const language of ["en", "ja"] as const) {
     const html = renderPage(language);
     const copy = siteCopy[language];
     assert.ok(html.includes(escapeHtml(copy.heroMeta)));
-    assert.ok(html.includes("Antigravity"));
+    for (const agent of ["Codex", "Claude Code", "Grok Build", "Antigravity"])
+      assert.ok(html.includes(agent));
+    const footer = html.slice(html.indexOf("<footer"));
+    assert.ok(
+      footer.includes(`cc#以前の棚を使っていた方へ">${escapeHtml(copy.previousGuide)}</a>`),
+    );
     for (const line of copy.heroLead) assert.ok(html.includes(escapeHtml(line)));
     assert.ok(html.includes(escapeHtml(copy.guideLabel)));
     assert.match(html, new RegExp(`class="page" lang="${language}" data-page`));
@@ -91,32 +116,37 @@ for (const language of ["en", "ja"] as const) {
     );
   });
 
-  test(`keeps setup and the shelf preview accessible in ${language}`, () => {
+  test(`keeps setup and the Finder preview accessible in ${language}`, () => {
     const html = renderPage(language, { light: true, received: true });
     const copy = siteCopy[language];
     assert.match(html, /<h1 [^>]+>[^<]+<\/h1>\s*<p class="lead"/);
     assert.ok(html.includes(escapeHtml(copy.preview.dark)));
-    assert.match(html, /href="#install"/);
-    assert.ok(html.includes('id="install" class="setup"'));
-    assert.equal((html.match(/<li>/g) ?? []).length, 2);
-    assert.ok(html.includes('data-action="copy-setup"'));
-    assert.match(html, /role="status" data-copy-status/);
+    const dmg = "https://github.com/hayashiii-ghub/cc/releases/latest/download/cc-macos.dmg";
+    assert.ok(html.includes(`<a class="button" href="${dmg}">`));
+    assert.equal(html.split(dmg).length - 1, 1);
+    const setup = html.slice(html.indexOf('<section id="install"'), html.indexOf("</main>"));
+    assert.equal(setup.match(/<li>/g)?.length, 2);
+    assert.doesNotMatch(setup, /<a\b|<button\b|AI Tools|Set Up|data-copy-status/);
+    assert.ok(setup.includes(escapeHtml(copy.installNote)));
     assert.ok(html.includes(escapeHtml(copy.preview.reply)));
     assert.ok(html.includes(escapeHtml(copy.preview.contents)));
     assert.match(html, /class="demoNote" role="status"/);
   });
   for (const light of [false, true]) {
     for (const received of [false, true]) {
-      test(`renders the shelf handoff in ${language}, light=${light}, received=${received}`, () => {
+      test(`renders the Finder handoff in ${language}, light=${light}, received=${received}`, () => {
         const state: PreviewState = { light, received };
         const html = renderInteractivePreview(language, state);
         const copy = siteCopy[language].preview;
-        const [result, brief, note] = copy.sampleItems;
+        const [brief, note, result] = copy.sampleItems;
         for (const material of [brief, note]) assert.ok(html.includes(escapeHtml(material.title)));
         assert.equal(html.includes(escapeHtml(result.title)), received);
         assert.ok(html.includes(escapeHtml(received ? copy.reply : copy.request)));
-        assert.ok(html.includes(`class="itemCount">${received ? 3 : 2}</span>`));
-        assert.equal((html.match(/class="itemTitle"/g) ?? []).length, received ? 3 : 2);
+        assert.ok(html.includes("Pinned") && html.includes("Snippets"));
+        assert.ok(html.includes(escapeHtml(copy.documents)));
+        assert.equal(html.includes('class="finderRow result"'), received);
+        assert.equal((html.match(/class="fileIcon /g) ?? []).length, received ? 3 : 2);
+        assert.doesNotMatch(html, /data-shelf-state|shelfTools|Paste|⌘V/);
         const stageClasses = html.match(/class="(stage[^"]*)"/)?.[1]?.split(" ") ?? [];
         assert.equal(stageClasses.includes("light"), light);
         assert.ok(html.includes('data-action="preview-theme"'));

@@ -14,16 +14,18 @@ if [[ -z "$INSTALL_APP" ]]; then
 fi
 INSTALL_HOME="${INSTALL_HOME%/}"
 INSTALL_APP="${INSTALL_APP%/}"
-CLI_BINARY="$INSTALL_APP/Contents/Helpers/cc-shelf"
-SKILL_SOURCE="$INSTALL_APP/Contents/Resources/skills/cc-handoff/SKILL.md"
-CLI_DESTINATION="$INSTALL_HOME/.local/bin/cc-shelf"
-PREVIOUS_CLI_DESTINATION="$INSTALL_HOME/.local/bin/cc:"
-PREVIOUS_CLI_BINARY="$INSTALL_APP/Contents/Helpers/cc:"
-CODEX_DESTINATION="$INSTALL_HOME/.codex/skills/cc-handoff"
-CLAUDE_DESTINATION="$INSTALL_HOME/.claude/skills/cc-handoff"
-ANTIGRAVITY_DESTINATION="$INSTALL_HOME/.gemini/config/skills/cc-handoff"
+CLI_BINARY="$INSTALL_APP/Contents/Helpers/cc-box"
+SKILL_SOURCE="$INSTALL_APP/Contents/Resources/skills/cc-box/SKILL.md"
+CLI_DESTINATION="$INSTALL_HOME/.local/bin/cc-box"
+OLD_COMMANDS=(cc-shelf cc:)
+CODEX_DESTINATION="$INSTALL_HOME/.codex/skills/cc-box"
+CLAUDE_DESTINATION="$INSTALL_HOME/.claude/skills/cc-box"
+ANTIGRAVITY_DESTINATION="$INSTALL_HOME/.gemini/config/skills/cc-box"
+GROK_DESTINATION="$INSTALL_HOME/.grok/skills/cc-box"
 MANIFEST_NAME=".cc-install-manifest"
-OWNER_MARKER="cc: cc-handoff installer v1"
+OWNER_MARKER="cc: cc-box installer v1"
+OLD_OWNER="cc: cc-handoff installer v1"
+SKILL_DESTINATIONS=("$CODEX_DESTINATION" "$CLAUDE_DESTINATION" "$ANTIGRAVITY_DESTINATION" "$GROK_DESTINATION")
 PRINT_PLAN=0
 CHECK_MODE=0
 ARGUMENT_ERROR=0
@@ -48,12 +50,11 @@ file_hash() {
 }
 
 print_check() {
-  printf '{"status":"%s","cli":"%s","codex":"%s","claude":"%s","antigravity":"%s","legacy_cli":"%s"}\n' \
-    "$1" "$2" "$3" "$4" "$5" "$6"
+  printf '{"status":"%s","cli":"%s","codex":"%s","claude":"%s","antigravity":"%s","grok":"%s","legacy_cli":"%s"}\n' "$@"
 }
 
 if (( ARGUMENT_ERROR )); then
-  if (( CHECK_MODE )); then print_check unknown unknown unknown unknown unknown unknown; fi
+  if (( CHECK_MODE )); then print_check unknown unknown unknown unknown unknown unknown unknown; fi
   printf 'usage: install_agent_tools.sh [--print-plan | --check]\n' >&2
   exit 2
 fi
@@ -83,7 +84,7 @@ validate_source() {
 }
 
 if ! validate_source; then
-  if (( CHECK_MODE )); then print_check unknown unknown unknown unknown unknown unknown; fi
+  if (( CHECK_MODE )); then print_check unknown unknown unknown unknown unknown unknown unknown; fi
   fail "$SOURCE_ERROR"
 fi
 
@@ -92,6 +93,7 @@ PARENTS=(
   "$INSTALL_HOME/.codex" "$INSTALL_HOME/.codex/skills"
   "$INSTALL_HOME/.claude" "$INSTALL_HOME/.claude/skills"
   "$INSTALL_HOME/.gemini" "$INSTALL_HOME/.gemini/config" "$INSTALL_HOME/.gemini/config/skills"
+  "$INSTALL_HOME/.grok" "$INSTALL_HOME/.grok/skills"
 )
 
 # These read-only inspectors also guard the installer's writes. They return
@@ -141,12 +143,13 @@ inspect_cli() {
 
 inspect_skill() {
   local destination="$1"
+  local owner="${2:-$OWNER_MARKER}"
   local manifest="$destination/$MANIFEST_NAME"
   local manifest_owner saved_hash manifest_lines manifest_bytes actual_hash extra_files
-  if [[ "$destination" == "$ANTIGRAVITY_DESTINATION" ]]; then
+  if [[ "${destination%/*}" == "${ANTIGRAVITY_DESTINATION%/*}" ]]; then
     inspect_parents "$INSTALL_HOME/.gemini" "$INSTALL_HOME/.gemini/config" "$INSTALL_HOME/.gemini/config/skills"
   else
-    inspect_parents "${destination%/skills/cc-handoff}" "${destination%/cc-handoff}"
+    inspect_parents "${destination%/skills/*}" "${destination%/*}"
   fi
   [[ "$INSPECTION_STATE" == up-to-date ]] || return 0
   if [[ -L "$destination" ]]; then
@@ -170,9 +173,9 @@ inspect_skill() {
       || ! manifest_lines="$(wc -l <"$manifest" 2>/dev/null)" \
       || ! manifest_bytes="$(wc -c <"$manifest" 2>/dev/null)"; then
     inspection_result unknown "Could not read the skill manifest: $destination"
-  elif [[ "$manifest_owner" != "$OWNER_MARKER" || ! "$saved_hash" =~ ^[0-9a-f]{64}$ \
+  elif [[ "$manifest_owner" != "$owner" || ! "$saved_hash" =~ ^[0-9a-f]{64}$ \
       || "${manifest_lines//[[:space:]]/}" != 2 \
-      || "${manifest_bytes//[[:space:]]/}" != "$((${#OWNER_MARKER} + 66))" ]]; then
+      || "${manifest_bytes//[[:space:]]/}" != "$((${#owner} + 66))" ]]; then
     inspection_result blocked "Preserving an unrecognized skill manifest: $destination"
   elif ! actual_hash="$(file_hash "$destination/SKILL.md" 2>/dev/null)"; then
     inspection_result unknown "Could not read the existing skill: $destination"
@@ -185,27 +188,77 @@ inspect_skill() {
   fi
 }
 
+inspect_agent() {
+  local state
+  inspect_skill "$1"
+  state="$INSPECTION_STATE"
+  case "$state" in
+    up-to-date|not-installed)
+      inspect_skill "${1%/*}/cc-handoff" "$OLD_OWNER"
+      case "$INSPECTION_STATE" in
+        up-to-date|outdated) state=outdated ;;
+        unknown) state=unknown ;;
+      esac
+      INSPECTION_STATE="$state"
+      ;;
+  esac
+}
+
 inspect_legacy_cli() {
-  local target
+  local name link target
   LEGACY_INSPECTION_FAILED=0
+  LEGACY_CLI_STATE=absent
   inspect_parents "$INSTALL_HOME/.local" "$INSTALL_HOME/.local/bin"
   if [[ "$INSPECTION_STATE" != up-to-date ]]; then
     LEGACY_CLI_STATE=unknown
-    # A known foreign parent is blocked, rather than an unknown I/O failure.
     if [[ "$INSPECTION_STATE" == unknown ]]; then LEGACY_INSPECTION_FAILED=1; fi
-  elif [[ -L "$PREVIOUS_CLI_DESTINATION" ]]; then
-    if ! target="$(readlink "$PREVIOUS_CLI_DESTINATION" 2>/dev/null)"; then
-      LEGACY_CLI_STATE=unknown
-      LEGACY_INSPECTION_FAILED=1
-    elif [[ "$target" == "$PREVIOUS_CLI_BINARY" ]]; then
-      LEGACY_CLI_STATE=managed
-    else
+    return 0
+  fi
+  for name in "${OLD_COMMANDS[@]}"; do
+    link="$INSTALL_HOME/.local/bin/$name"
+    if [[ -L "$link" ]]; then
+      if ! target="$(readlink "$link" 2>/dev/null)"; then
+        LEGACY_CLI_STATE=unknown
+        LEGACY_INSPECTION_FAILED=1
+        return 0
+      elif [[ "$target" == "$INSTALL_APP/Contents/Helpers/$name" ]]; then
+        LEGACY_CLI_STATE=managed
+        continue
+      fi
+    fi
+    if [[ "$LEGACY_CLI_STATE" == absent && ( -e "$link" || -L "$link" ) ]]; then
       LEGACY_CLI_STATE=unrelated
     fi
-  elif [[ -e "$PREVIOUS_CLI_DESTINATION" ]]; then
-    LEGACY_CLI_STATE=unrelated
+  done
+}
+
+# A previous skill is ours only if its original manifest, file hash and directory contents still agree.
+retire_previous_tools() {
+  local name link destination previous
+  for name in "${OLD_COMMANDS[@]}"; do
+    link="$INSTALL_HOME/.local/bin/$name"
+    if [[ -L "$link" && "$(readlink "$link")" == "$INSTALL_APP/Contents/Helpers/$name" ]]; then
+      retire "$link" "CLI link"
+    fi
+  done
+  for destination in "${SKILL_DESTINATIONS[@]}"; do
+    previous="${destination%/*}/cc-handoff"
+    inspect_skill "$previous" "$OLD_OWNER"
+    case "$INSPECTION_STATE" in
+      up-to-date|outdated) retire "$previous" "skill" ;;
+      unknown) fail "$INSPECTION_MESSAGE" ;;
+      blocked|user-modified) printf '%s\n' "$INSPECTION_MESSAGE" >&2 ;;
+    esac
+  done
+}
+
+retire() {
+  if (( PRINT_PLAN )); then
+    printf 'Previous %s to remove: %s\n' "$2" "$1"
   else
-    LEGACY_CLI_STATE=absent
+    RETIRED[$RETIRED_COUNT]="$1"
+    RETIRED_COUNT=$((RETIRED_COUNT + 1))
+    mv "$1" "$STAGING_DIR/retired.$RETIRED_COUNT"
   fi
 }
 
@@ -228,21 +281,23 @@ preflight_skill() {
 if (( CHECK_MODE )); then
   inspect_cli
   CLI_STATE="$INSPECTION_STATE"
-  inspect_skill "$CODEX_DESTINATION"
+  inspect_agent "$CODEX_DESTINATION"
   CODEX_STATE="$INSPECTION_STATE"
-  inspect_skill "$CLAUDE_DESTINATION"
+  inspect_agent "$CLAUDE_DESTINATION"
   CLAUDE_STATE="$INSPECTION_STATE"
-  inspect_skill "$ANTIGRAVITY_DESTINATION"
+  inspect_agent "$ANTIGRAVITY_DESTINATION"
   ANTIGRAVITY_STATE="$INSPECTION_STATE"
+  inspect_agent "$GROK_DESTINATION"
+  GROK_STATE="$INSPECTION_STATE"
   inspect_legacy_cli
   CHECK_STATUS=up-to-date
   CHECK_EXIT_STATUS=0
-  case "$CLI_STATE $CODEX_STATE $CLAUDE_STATE $ANTIGRAVITY_STATE" in
+  case "$CLI_STATE $CODEX_STATE $CLAUDE_STATE $ANTIGRAVITY_STATE $GROK_STATE" in
     *unknown*) CHECK_STATUS=unknown; CHECK_EXIT_STATUS=1 ;;
     *blocked*) CHECK_STATUS=blocked ;;
     *user-modified*) CHECK_STATUS=user-modified ;;
     *outdated*) CHECK_STATUS=outdated ;;
-    'not-installed not-installed not-installed not-installed') CHECK_STATUS=not-installed ;;
+    'not-installed not-installed not-installed not-installed not-installed') CHECK_STATUS=not-installed ;;
     *not-installed*) CHECK_STATUS=outdated ;;
   esac
   if (( LEGACY_INSPECTION_FAILED )); then
@@ -251,7 +306,7 @@ if (( CHECK_MODE )); then
   elif [[ "$LEGACY_CLI_STATE" == managed && ( "$CHECK_STATUS" == up-to-date || "$CHECK_STATUS" == not-installed ) ]]; then
     CHECK_STATUS=outdated
   fi
-  print_check "$CHECK_STATUS" "$CLI_STATE" "$CODEX_STATE" "$CLAUDE_STATE" "$ANTIGRAVITY_STATE" "$LEGACY_CLI_STATE"
+  print_check "$CHECK_STATUS" "$CLI_STATE" "$CODEX_STATE" "$CLAUDE_STATE" "$ANTIGRAVITY_STATE" "$GROK_STATE" "$LEGACY_CLI_STATE"
   if (( CHECK_EXIT_STATUS )); then printf 'Could not inspect all agent tool files.\n' >&2; fi
   exit "$CHECK_EXIT_STATUS"
 fi
@@ -260,13 +315,12 @@ preflight_cli
 preflight_skill "$CODEX_DESTINATION"
 preflight_skill "$CLAUDE_DESTINATION"
 preflight_skill "$ANTIGRAVITY_DESTINATION"
+preflight_skill "$GROK_DESTINATION"
 
 if [[ "$PRINT_PLAN" == 1 ]]; then
-  printf 'CLI link: %s -> %s\nCodex skill: %s\nClaude skill: %s\nAntigravity skill: %s\n' \
-    "$CLI_DESTINATION" "$CLI_BINARY" "$CODEX_DESTINATION" "$CLAUDE_DESTINATION" "$ANTIGRAVITY_DESTINATION"
-  if [[ -L "$PREVIOUS_CLI_DESTINATION" && "$(readlink "$PREVIOUS_CLI_DESTINATION")" == "$PREVIOUS_CLI_BINARY" ]]; then
-    printf 'Previous CLI link to remove: %s\n' "$PREVIOUS_CLI_DESTINATION"
-  fi
+  printf 'CLI link: %s -> %s\nCodex skill: %s\nClaude skill: %s\nAntigravity skill: %s\nGrok Build skill: %s\n' \
+    "$CLI_DESTINATION" "$CLI_BINARY" "$CODEX_DESTINATION" "$CLAUDE_DESTINATION" "$ANTIGRAVITY_DESTINATION" "$GROK_DESTINATION"
+  retire_previous_tools
   exit 0
 fi
 
@@ -276,8 +330,11 @@ CLI_INSTALLED=0
 CODEX_INSTALLED=0
 CLAUDE_INSTALLED=0
 ANTIGRAVITY_INSTALLED=0
+GROK_INSTALLED=0
 CREATED_DIR_COUNT=0
 CREATED_DIRS=()
+RETIRED_COUNT=0
+RETIRED=()
 
 restore_skill() {
   local destination="$1"
@@ -303,13 +360,19 @@ cleanup() {
         rollback_failed=1
       fi
     fi
-    if [[ -L "$STAGING_DIR/cli.previous" ]]; then
-      if [[ ! -e "$PREVIOUS_CLI_DESTINATION" && ! -L "$PREVIOUS_CLI_DESTINATION" ]]; then
-        mv "$STAGING_DIR/cli.previous" "$PREVIOUS_CLI_DESTINATION" || rollback_failed=1
-      else
-        rollback_failed=1
+    local retired backup
+    for ((index = RETIRED_COUNT; index > 0; index--)); do
+      retired="${RETIRED[index - 1]}"
+      backup="$STAGING_DIR/retired.$index"
+      if [[ -e "$backup" || -L "$backup" ]]; then
+        if [[ ! -e "$retired" && ! -L "$retired" ]]; then
+          mv "$backup" "$retired" || rollback_failed=1
+        else
+          rollback_failed=1
+        fi
       fi
-    fi
+    done
+    restore_skill "$GROK_DESTINATION" "$STAGING_DIR/grok.previous" "$GROK_INSTALLED" || rollback_failed=1
     restore_skill "$ANTIGRAVITY_DESTINATION" "$STAGING_DIR/antigravity.previous" "$ANTIGRAVITY_INSTALLED" || rollback_failed=1
     restore_skill "$CLAUDE_DESTINATION" "$STAGING_DIR/claude.previous" "$CLAUDE_INSTALLED" || rollback_failed=1
     restore_skill "$CODEX_DESTINATION" "$STAGING_DIR/codex.previous" "$CODEX_INSTALLED" || rollback_failed=1
@@ -362,19 +425,18 @@ commit_skill() {
 stage_skill "$STAGING_DIR/codex.new"
 stage_skill "$STAGING_DIR/claude.new"
 stage_skill "$STAGING_DIR/antigravity.new"
+stage_skill "$STAGING_DIR/grok.new"
 commit_skill "$CODEX_DESTINATION" "$STAGING_DIR/codex.new" "$STAGING_DIR/codex.previous" CODEX_INSTALLED
 commit_skill "$CLAUDE_DESTINATION" "$STAGING_DIR/claude.new" "$STAGING_DIR/claude.previous" CLAUDE_INSTALLED
 commit_skill "$ANTIGRAVITY_DESTINATION" "$STAGING_DIR/antigravity.new" "$STAGING_DIR/antigravity.previous" ANTIGRAVITY_INSTALLED
+commit_skill "$GROK_DESTINATION" "$STAGING_DIR/grok.new" "$STAGING_DIR/grok.previous" GROK_INSTALLED
 preflight_cli
 if [[ ! -L "$CLI_DESTINATION" ]]; then
   ln -s "$CLI_BINARY" "$STAGING_DIR/cli.new"
   CLI_INSTALLED=1
   mv "$STAGING_DIR/cli.new" "$CLI_DESTINATION"
 fi
-# Retire only the exact link installed for this app. Custom commands survive.
-if [[ -L "$PREVIOUS_CLI_DESTINATION" && "$(readlink "$PREVIOUS_CLI_DESTINATION")" == "$PREVIOUS_CLI_BINARY" ]]; then
-  mv "$PREVIOUS_CLI_DESTINATION" "$STAGING_DIR/cli.previous"
-fi
+retire_previous_tools
 SUCCESS=1
-printf 'Installed CLI link: %s\nInstalled Codex skill: %s\nInstalled Claude skill: %s\nInstalled Antigravity skill: %s\n' \
-  "$CLI_DESTINATION" "$CODEX_DESTINATION" "$CLAUDE_DESTINATION" "$ANTIGRAVITY_DESTINATION"
+printf 'Installed CLI link: %s\nInstalled Codex skill: %s\nInstalled Claude skill: %s\nInstalled Antigravity skill: %s\nInstalled Grok Build skill: %s\n' \
+  "$CLI_DESTINATION" "$CODEX_DESTINATION" "$CLAUDE_DESTINATION" "$ANTIGRAVITY_DESTINATION" "$GROK_DESTINATION"

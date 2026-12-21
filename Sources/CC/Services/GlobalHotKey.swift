@@ -7,9 +7,9 @@ private let shortcutLogger = Logger(
     category: "Shortcuts"
 )
 
-enum ShelfShortcut: Hashable {
+enum FinderShortcut: Hashable {
     case addFinderSelection
-    case toggleShelf
+    case openFolder
 
     private static let signature: OSType = 0x53484450
 
@@ -17,7 +17,7 @@ enum ShelfShortcut: Hashable {
         switch self {
         case .addFinderSelection:
             EventHotKeyID(signature: Self.signature, id: 1)
-        case .toggleShelf:
+        case .openFolder:
             EventHotKeyID(signature: Self.signature, id: 2)
         }
     }
@@ -31,11 +31,11 @@ enum ShelfShortcut: Hashable {
 final class GlobalHotKey: ShortcutRegistration {
     private var hotKeyReference: EventHotKeyRef?
     private var eventHandlerReference: EventHandlerRef?
-    private let shortcut: ShelfShortcut
+    private let shortcut: FinderShortcut
     private let binding: ShortcutBinding
     private let action: (ShortcutEvent) -> Void
 
-    init?(shortcut: ShelfShortcut, binding: ShortcutBinding, action: @escaping (ShortcutEvent) -> Void) {
+    init?(shortcut: FinderShortcut, binding: ShortcutBinding, action: @escaping (ShortcutEvent) -> Void) {
         self.shortcut = shortcut
         self.binding = binding
         self.action = action
@@ -124,7 +124,7 @@ final class GlobalHotKey: ShortcutRegistration {
 
 struct SystemShortcutRegistrar: ShortcutRegistering {
     func register(
-        _ action: ShelfShortcut,
+        _ action: FinderShortcut,
         binding: ShortcutBinding,
         handler: @escaping (ShortcutEvent) -> Void
     ) -> (any ShortcutRegistration)? {

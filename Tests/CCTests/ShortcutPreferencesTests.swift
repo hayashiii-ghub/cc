@@ -1,4 +1,5 @@
 import AppKit
+import CCCore
 import Carbon.HIToolbox
 import Foundation
 import Testing
@@ -6,10 +7,19 @@ import Testing
 
 @MainActor
 struct ShortcutPreferencesTests {
+    @Test func finderInheritsTheSavedShortcut() throws {
+        let old = Data(#"{"toggleShelf":{"keyCode":40,"modifiers":256}}"#.utf8)
+        let saved = try JSONDecoder().decode(ShortcutConfiguration.self, from: old)
+        #expect(saved.openFolder == ShortcutBinding(keyCode: 40, modifiers: 256))
+        let data = try JSONEncoder().encode(saved)
+        let object = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        #expect(object?["toggleShelf"] != nil)
+    }
+
     @Test func keycapsKeepNamedKeysTogetherAndRetainSpokenNames() {
         let defaults = ShortcutConfiguration.previousDefaults
-        #expect(defaults.toggleShelf.keycaps == ["⌥", "⇧", "⇥"])
-        #expect(defaults.toggleShelf.accessibilityString == "Option Shift Tab")
+        #expect(defaults.openFolder.keycaps == ["⌥", "⇧", "⇥"])
+        #expect(defaults.openFolder.accessibilityString == "Option Shift Tab")
         #expect(defaults.addFinderSelection?.keycaps == ["⌥", "⇥"])
         let page = ShortcutBinding(keyCode: UInt32(kVK_PageDown), modifiers: UInt32(controlKey | cmdKey))
         #expect(page.keycaps == ["⌃", "⌘", "Page Down"])
@@ -18,9 +28,9 @@ struct ShortcutPreferencesTests {
 
     @Test func defaultsToOneOptionCShortcutAndUsesCarbonModifiers() throws {
         let value = ShortcutConfiguration.defaults
-        #expect(value.toggleShelf == ShortcutBinding(keyCode: UInt32(kVK_ANSI_C), modifiers: UInt32(optionKey)))
+        #expect(value.openFolder == ShortcutBinding(keyCode: UInt32(kVK_ANSI_C), modifiers: UInt32(optionKey)))
         #expect(value.addFinderSelection == nil)
-        #expect(value.actions == [.toggleShelf])
+        #expect(value.actions == [.openFolder])
         let event = try #require(NSEvent.keyEvent(
             with: .keyDown, location: .zero, modifierFlags: [.command, .option, .shift, .capsLock],
             timestamp: 0, windowNumber: 0, context: nil, characters: "K",
@@ -36,7 +46,7 @@ struct ShortcutPreferencesTests {
             let old = ShortcutConfiguration.previousDefaults
             defaults.set(try JSONEncoder().encode(old), forKey: "shelfShortcuts")
             #expect(ShortcutPreferences(defaults: defaults).values == .defaults)
-            let custom = old.replacing(.toggleShelf, with: ShortcutBinding(
+            let custom = old.replacing(.openFolder, with: ShortcutBinding(
                 keyCode: UInt32(kVK_ANSI_K), modifiers: UInt32(optionKey)
             ))
             defaults.set(try JSONEncoder().encode(custom), forKey: "shelfShortcuts")
@@ -48,8 +58,8 @@ struct ShortcutPreferencesTests {
     }
 
     @Test func singleKeyDistinguishesTapsFromFinderHoldsEvenWithRepeats() throws {
-        var actions: [ShelfShortcut] = []
-        try withFixture(onAdd: { actions.append(.addFinderSelection) }, onToggle: { actions.append(.toggleShelf) }) {
+        var actions: [FinderShortcut] = []
+        try withFixture(onAdd: { actions.append(.addFinderSelection) }, onToggle: { actions.append(.openFolder) }) {
             _, _, registrar, controller in
             controller.start(finderIsFrontmost: false)
             let key = try #require(registrar.active.first)
@@ -59,7 +69,7 @@ struct ShortcutPreferencesTests {
             key.handler(.released(1.349))
             key.handler(.pressed(2))
             key.handler(.released(2.5))
-            #expect(actions == [.toggleShelf])
+            #expect(actions == [.openFolder])
             controller.updateFinderAvailability(true)
             #expect(registrar.active.count == 1)
             key.handler(.pressed(3))
@@ -68,7 +78,38 @@ struct ShortcutPreferencesTests {
             key.handler(.released(3.4))
             key.handler(.pressed(4))
             key.handler(.released(4.1))
-            #expect(actions == [.toggleShelf, .addFinderSelection, .toggleShelf])
+            #expect(actions == [.openFolder, .addFinderSelection, .openFolder])
+        }
+    }
+
+    @Test func aFinderHoldCopiesSnippetTextWhileATapOnlyOpensTheFolder() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let clipboard = NSPasteboard.withUniqueName()
+        defer {
+            clipboard.releaseGlobally()
+            try? FileManager.default.removeItem(at: root)
+        }
+        let box = CCBox(root: root)
+        let file = try box.addText("Hello\n", title: "Greeting", to: .snippets)
+        let services = FinderServices(folder: BoxController(box: box), clipboard: { clipboard })
+        var opens = 0
+        try withFixture(onAdd: {
+            do {
+                let copied = try services.copySnippetIfSelected([URL(fileURLWithPath: file.path)])
+                #expect(copied)
+            } catch { Issue.record(error) }
+        }, onToggle: { opens += 1 }) { _, _, registrar, controller in
+            controller.start(finderIsFrontmost: true)
+            let key = try #require(registrar.active.first)
+            key.handler(.pressed(1))
+            key.handler(.released(1.2))
+            #expect(opens == 1)
+            #expect(clipboard.string(forType: .string) == nil)
+            key.handler(.pressed(2))
+            key.handler(.released(2.35))
+            #expect(opens == 1)
+            #expect(clipboard.string(forType: .string) == "Hello\n")
+            #expect(try box.list().isEmpty)
         }
     }
 
@@ -82,8 +123,8 @@ struct ShortcutPreferencesTests {
             controller.updateFinderAvailability(true)
             original.handler(.released(1.5))
             original.handler(.pressed(2))
-            controller.beginRecording(.toggleShelf)
-            controller.cancelRecording(.toggleShelf)
+            controller.beginRecording(.openFolder)
+            controller.cancelRecording(.openFolder)
             original.handler(.released(2.1))
             let current = try #require(registrar.active.first)
             current.handler(.released(2.5))
@@ -101,7 +142,7 @@ struct ShortcutPreferencesTests {
         #expect(ShortcutBinding(keyCode: 999, modifiers: UInt32(optionKey)).validationMessage != nil)
         #expect(ShortcutBinding(keyCode: UInt32(kVK_F1), modifiers: 0).validationMessage == nil)
         let duplicate = ShortcutConfiguration.previousDefaults.replacing(
-            .addFinderSelection, with: ShortcutConfiguration.previousDefaults.toggleShelf
+            .addFinderSelection, with: ShortcutConfiguration.previousDefaults.openFolder
         )
         #expect(duplicate.validationMessage != nil)
     }
@@ -110,15 +151,15 @@ struct ShortcutPreferencesTests {
         try withFixture { defaults, preferences, registrar, controller in
             controller.start(finderIsFrontmost: false)
             let custom = ShortcutBinding(keyCode: UInt32(kVK_ANSI_K), modifiers: UInt32(cmdKey | optionKey))
-            controller.beginRecording(.toggleShelf)
+            controller.beginRecording(.openFolder)
             #expect(registrar.active.isEmpty)
-            #expect(controller.setShortcut(custom, for: .toggleShelf))
-            #expect(preferences.values.toggleShelf == custom)
+            #expect(controller.setShortcut(custom, for: .openFolder))
+            #expect(preferences.values.openFolder == custom)
             #expect(preferences.recordingAction == nil)
             #expect(preferences.errorMessage == nil)
-            #expect(ShortcutPreferences(defaults: defaults).values.toggleShelf == custom)
+            #expect(ShortcutPreferences(defaults: defaults).values.openFolder == custom)
             #expect(registrar.active.count == 1)
-            #expect(registrar.active.first?.action == .toggleShelf)
+            #expect(registrar.active.first?.action == .openFolder)
             #expect(registrar.active.first?.binding == custom)
         }
     }
@@ -128,7 +169,7 @@ struct ShortcutPreferencesTests {
             defaults.set(Data("invalid".utf8), forKey: "shelfShortcuts.v2")
             #expect(ShortcutPreferences(defaults: defaults).values == .defaults)
             let duplicate = ShortcutConfiguration.previousDefaults.replacing(
-                .addFinderSelection, with: ShortcutConfiguration.previousDefaults.toggleShelf
+                .addFinderSelection, with: ShortcutConfiguration.previousDefaults.openFolder
             )
             defaults.set(try JSONEncoder().encode(duplicate), forKey: "shelfShortcuts.v2")
             #expect(ShortcutPreferences(defaults: defaults).values == .defaults)
@@ -141,15 +182,15 @@ struct ShortcutPreferencesTests {
             let original = defaults.data(forKey: "shelfShortcuts.v2")
             controller.start(finderIsFrontmost: true)
             controller.beginRecording(.addFinderSelection)
-            #expect(!controller.setShortcut(preferences.values.toggleShelf, for: .addFinderSelection))
+            #expect(!controller.setShortcut(preferences.values.openFolder, for: .addFinderSelection))
             #expect(preferences.values == .previousDefaults)
             #expect(defaults.data(forKey: "shelfShortcuts.v2") == original)
             #expect(preferences.errorMessage != nil)
             #expect(registrar.active.count == 2)
             let reserved = ShortcutBinding(keyCode: UInt32(kVK_Space), modifiers: UInt32(cmdKey))
             registrar.reserved = [reserved]
-            controller.beginRecording(.toggleShelf)
-            #expect(!controller.setShortcut(reserved, for: .toggleShelf))
+            controller.beginRecording(.openFolder)
+            #expect(!controller.setShortcut(reserved, for: .openFolder))
             #expect(preferences.values == .previousDefaults)
             #expect(defaults.data(forKey: "shelfShortcuts.v2") == original)
             #expect(registrar.active.count == 2)
@@ -164,13 +205,13 @@ struct ShortcutPreferencesTests {
             controller.start(finderIsFrontmost: true)
             let custom = ShortcutBinding(keyCode: UInt32(kVK_ANSI_K), modifiers: UInt32(cmdKey | optionKey))
             registrar.failBinding = custom
-            controller.beginRecording(.toggleShelf)
-            #expect(!controller.setShortcut(custom, for: .toggleShelf))
+            controller.beginRecording(.openFolder)
+            #expect(!controller.setShortcut(custom, for: .openFolder))
             #expect(preferences.values == .previousDefaults)
             #expect(defaults.data(forKey: "shelfShortcuts.v2") == original)
             #expect(preferences.errorMessage != nil)
             #expect(registrar.active.count == 2)
-            #expect(registrar.active.contains { $0.action == .toggleShelf && $0.binding == preferences.values.toggleShelf })
+            #expect(registrar.active.contains { $0.action == .openFolder && $0.binding == preferences.values.openFolder })
             #expect(registrar.active.contains { $0.action == .addFinderSelection && $0.binding == preferences.values.addFinderSelection })
         }
     }
@@ -185,15 +226,15 @@ struct ShortcutPreferencesTests {
             #expect(preferences.values == .defaults)
             #expect(defaults.data(forKey: "shelfShortcuts.v2") == nil)
             #expect(registrar.active.count == 1)
-            #expect(registrar.active.first?.action == .toggleShelf)
+            #expect(registrar.active.first?.action == .openFolder)
         }
     }
 
     @Test func restoresDefaultsEvenWhenTheCurrentKeysAreSwapped() throws {
         try withFixture { defaults, preferences, registrar, controller in
             preferences.commit(ShortcutConfiguration(
-                addFinderSelection: ShortcutConfiguration.previousDefaults.toggleShelf,
-                toggleShelf: try #require(ShortcutConfiguration.previousDefaults.addFinderSelection)
+                addFinderSelection: ShortcutConfiguration.previousDefaults.openFolder,
+                openFolder: try #require(ShortcutConfiguration.previousDefaults.addFinderSelection)
             ))
             controller.start(finderIsFrontmost: true)
             #expect(controller.restoreDefaults())
@@ -216,7 +257,7 @@ struct ShortcutPreferencesTests {
             #expect(registrar.active.count == 2)
             controller.updateFinderAvailability(false)
             #expect(registrar.active.count == 1)
-            #expect(registrar.active.first?.action == .toggleShelf)
+            #expect(registrar.active.first?.action == .openFolder)
             controller.stop()
             #expect(registrar.active.isEmpty)
         }
@@ -233,20 +274,20 @@ struct ShortcutPreferencesTests {
         var toggled = 0
         let controller = ShortcutController(
             preferences: preferences, registrar: registrar,
-            onAddFinderSelection: { added += 1 }, onToggleShelf: { toggled += 1 }
+            onAddFinderSelection: { added += 1 }, onOpenFolder: { toggled += 1 }
         )
         controller.start(finderIsFrontmost: true)
-        let staleToggle = try #require(registrar.active.first { $0.action == .toggleShelf })
-        controller.beginRecording(.toggleShelf)
+        let staleToggle = try #require(registrar.active.first { $0.action == .openFolder })
+        controller.beginRecording(.openFolder)
         staleToggle.handler(.pressed(0))
-        controller.cancelRecording(.toggleShelf)
+        controller.cancelRecording(.openFolder)
         staleToggle.handler(.pressed(0))
         #expect(toggled == 0)
         let finder = try #require(registrar.active.first { $0.action == .addFinderSelection })
         controller.updateFinderAvailability(false)
         finder.handler(.pressed(0))
         #expect(added == 0)
-        registrar.active.first { $0.action == .toggleShelf }?.handler(.pressed(0))
+        registrar.active.first { $0.action == .openFolder }?.handler(.pressed(0))
         #expect(toggled == 1)
         controller.stop()
     }
@@ -263,7 +304,7 @@ struct ShortcutPreferencesTests {
         let registrar = FakeShortcutRegistrar()
         let controller = ShortcutController(
             preferences: preferences, registrar: registrar,
-            onAddFinderSelection: onAdd, onToggleShelf: onToggle
+            onAddFinderSelection: onAdd, onOpenFolder: onToggle
         )
         defer { controller.stop() }
         try body(defaults, preferences, registrar, controller)
@@ -278,7 +319,7 @@ private final class FakeShortcutRegistrar: ShortcutRegistering {
     var active: [FakeShortcutRegistration] { registrations.filter { !$0.isInvalidated } }
 
     func register(
-        _ action: ShelfShortcut, binding: ShortcutBinding, handler: @escaping (ShortcutEvent) -> Void
+        _ action: FinderShortcut, binding: ShortcutBinding, handler: @escaping (ShortcutEvent) -> Void
     ) -> (any ShortcutRegistration)? {
         guard binding != failBinding, !active.contains(where: { $0.binding == binding }) else { return nil }
         let registration = FakeShortcutRegistration(action: action, binding: binding, handler: handler)
@@ -290,12 +331,12 @@ private final class FakeShortcutRegistrar: ShortcutRegistering {
 }
 
 private final class FakeShortcutRegistration: ShortcutRegistration {
-    let action: ShelfShortcut
+    let action: FinderShortcut
     let binding: ShortcutBinding
     let handler: (ShortcutEvent) -> Void
     var isInvalidated = false
 
-    init(action: ShelfShortcut, binding: ShortcutBinding, handler: @escaping (ShortcutEvent) -> Void) {
+    init(action: FinderShortcut, binding: ShortcutBinding, handler: @escaping (ShortcutEvent) -> Void) {
         self.action = action
         self.binding = binding
         self.handler = handler

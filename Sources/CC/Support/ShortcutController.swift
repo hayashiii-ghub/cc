@@ -12,7 +12,7 @@ protocol ShortcutRegistration: AnyObject {
 @MainActor
 protocol ShortcutRegistering {
     func register(
-        _ action: ShelfShortcut,
+        _ action: FinderShortcut,
         binding: ShortcutBinding,
         handler: @escaping (ShortcutEvent) -> Void
     ) -> (any ShortcutRegistration)?
@@ -24,8 +24,8 @@ final class ShortcutController {
     let preferences: ShortcutPreferences
     private let registrar: any ShortcutRegistering
     private let onAddFinderSelection: () -> Void
-    private let onToggleShelf: () -> Void
-    private var registrations: [ShelfShortcut: any ShortcutRegistration] = [:]
+    private let onOpenFolder: () -> Void
+    private var registrations: [FinderShortcut: any ShortcutRegistration] = [:]
     private var isStarted = false
     private var finderIsFrontmost = false
     private var registrationGeneration = 0
@@ -36,12 +36,12 @@ final class ShortcutController {
         preferences: ShortcutPreferences,
         registrar: (any ShortcutRegistering)? = nil,
         onAddFinderSelection: @escaping () -> Void,
-        onToggleShelf: @escaping () -> Void
+        onOpenFolder: @escaping () -> Void
     ) {
         self.preferences = preferences
         self.registrar = registrar ?? SystemShortcutRegistrar()
         self.onAddFinderSelection = onAddFinderSelection
-        self.onToggleShelf = onToggleShelf
+        self.onOpenFolder = onOpenFolder
     }
 
     func start(finderIsFrontmost: Bool) {
@@ -72,20 +72,20 @@ final class ShortcutController {
         }
     }
 
-    func beginRecording(_ action: ShelfShortcut) {
+    func beginRecording(_ action: FinderShortcut) {
         suspendShortcuts()
         preferences.setError(nil)
         preferences.setRecording(action)
     }
 
-    func cancelRecording(_ action: ShelfShortcut) {
+    func cancelRecording(_ action: FinderShortcut) {
         guard preferences.recordingAction == action else { return }
         preferences.setRecording(nil)
         resumeCurrentShortcuts()
     }
 
     @discardableResult
-    func setShortcut(_ binding: ShortcutBinding, for action: ShelfShortcut) -> Bool {
+    func setShortcut(_ binding: ShortcutBinding, for action: FinderShortcut) -> Bool {
         apply(preferences.values.replacing(action, with: binding))
     }
 
@@ -109,7 +109,7 @@ final class ShortcutController {
         }
 
         suspendShortcuts()
-        var staged: [ShelfShortcut: any ShortcutRegistration] = [:]
+        var staged: [FinderShortcut: any ShortcutRegistration] = [:]
         for action in candidate.actions {
             guard let registration = register(action, binding: candidate.binding(for: action)) else {
                 for registration in staged.values { registration.invalidate() }
@@ -140,7 +140,7 @@ final class ShortcutController {
         return false
     }
 
-    private func register(_ action: ShelfShortcut, binding: ShortcutBinding) -> (any ShortcutRegistration)? {
+    private func register(_ action: FinderShortcut, binding: ShortcutBinding) -> (any ShortcutRegistration)? {
         let generation = registrationGeneration
         return registrar.register(action, binding: binding) { [weak self] event in
             guard let self, self.isStarted, self.preferences.recordingAction == nil,
@@ -151,8 +151,8 @@ final class ShortcutController {
                 switch action {
                 case .addFinderSelection:
                     if self.finderIsFrontmost { self.onAddFinderSelection() }
-                case .toggleShelf:
-                    self.onToggleShelf()
+                case .openFolder:
+                    self.onOpenFolder()
                 }
             }
         }
@@ -166,7 +166,7 @@ final class ShortcutController {
             guard let start = pressStart else { return }
             pressStart = nil
             if time < start + Self.holdThreshold {
-                onToggleShelf()
+                onOpenFolder()
             } else if finderIsFrontmost {
                 onAddFinderSelection()
             }
@@ -175,11 +175,11 @@ final class ShortcutController {
 
     private func resumeCurrentShortcuts() {
         guard isStarted, preferences.recordingAction == nil else { return }
-        if registrations[.toggleShelf] == nil {
-            if let registration = register(.toggleShelf, binding: preferences.values.toggleShelf) {
-                registrations[.toggleShelf] = registration
+        if registrations[.openFolder] == nil {
+            if let registration = register(.openFolder, binding: preferences.values.openFolder) {
+                registrations[.openFolder] = registration
             } else {
-                preferences.setError("Show or Hide Shelf is unavailable. Choose another shortcut.")
+                preferences.setError("Open in Finder is unavailable. Choose another shortcut.")
             }
         }
         updateFinderAvailability(finderIsFrontmost)

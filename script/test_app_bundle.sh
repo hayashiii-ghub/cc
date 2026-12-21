@@ -15,6 +15,16 @@ cat >"$FAKE_BIN/codesign" <<'CODESIGN'
 #!/bin/bash
 printf '%s\n' "$*" >>"$CC_TEST_SIGN_LOG"
 CODESIGN
+cat >"$FAKE_BIN/security" <<'SECURITY'
+#!/bin/bash
+if [[ "$*" == 'find-identity -v -p codesigning' ]]; then
+  echo '  1) AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA "Developer ID Application: cc Test"'
+elif [[ "$*" == 'find-identity -p codesigning' ]]; then
+  echo "  1) $TEST_SIGNING_CERT \"nee Code Signing\" (CSSMERR_TP_NOT_TRUSTED)"
+else
+  exit 1
+fi
+SECURITY
 cat >"$FAKE_BIN/xcrun" <<'XCRUN'
 #!/bin/bash
 [[ "$1" == actool ]] || exit 1
@@ -54,18 +64,21 @@ printf '#!/bin/sh\nprintf "test CLI\\n"\n' >"$TMP_ROOT/$CC_CLI_PRODUCT_NAME"
 chmod +x "$APP_MACOS/cc" "$TMP_ROOT/$CC_CLI_PRODUCT_NAME"
 cc_embed_cli "$APP_BUNDLE" "$TMP_ROOT/$CC_CLI_PRODUCT_NAME"
 cmp -s "$TMP_ROOT/cc-host" "$APP_MACOS/cc"
-cc_copy_bundle_resources "$ROOT_DIR" "$APP_RESOURCES"
+MARKS="cc_CC.bundle/Contents/Resources/AgentMarks"
+ditto "$ROOT_DIR/Sources/CC/AgentMarks" "$TMP_ROOT/build-bin/$MARKS"
+cc_copy_bundle_resources "$ROOT_DIR" "$APP_RESOURCES" "$TMP_ROOT/build-bin"
 cc_embed_sparkle "$FAKE_ROOT" "$APP_BUNDLE" "$APP_MACOS/cc"
 cc_write_info_plist "$APP_BUNDLE/Contents/Info.plist" 1.2.3
 INFO_PLIST="$APP_BUNDLE/Contents/Info.plist"
 plutil -lint "$INFO_PLIST" >/dev/null
 test "$(plutil -extract CFBundleShortVersionString raw "$INFO_PLIST")" = 1.2.3
 test "$(basename "$APP_BUNDLE")" = cc.app
-test "$CC_CLI_NAME" = cc-shelf
-test "$CC_CLI_PRODUCT_NAME" = cc-shelf
+test "$CC_CLI_NAME" = cc-box
+test "$CC_CLI_PRODUCT_NAME" = cc-box
 test "$(plutil -extract CFBundleName raw "$INFO_PLIST")" = cc:
 test "$(plutil -extract CFBundleDisplayName raw "$INFO_PLIST")" = cc:
 test "$(plutil -extract CFBundleExecutable raw "$INFO_PLIST")" = cc
+test -n "$(plutil -extract NSDocumentsFolderUsageDescription raw "$INFO_PLIST")"
 test "$(plutil -extract CFBundleIconFile raw "$INFO_PLIST")" = cc.icns
 test "$(plutil -extract CFBundleIconName raw "$INFO_PLIST")" = cc
 test "$(plutil -extract CFBundleIdentifier raw "$INFO_PLIST")" = work.hayashigoto.cc
@@ -73,30 +86,63 @@ test "$(plutil -extract SUFeedURL raw "$INFO_PLIST")" = "$CC_SPARKLE_FEED_URL"
 test "$(plutil -extract SUPublicEDKey raw "$INFO_PLIST")" = "$CC_SPARKLE_PUBLIC_ED_KEY"
 test "$(plutil -extract SUEnableAutomaticChecks raw "$INFO_PLIST")" = true
 test "$(plutil -extract CFBundleURLTypes.0.CFBundleURLSchemes.0 raw "$INFO_PLIST")" = cc
+test "$(plutil -extract NSServices.0.NSMessage raw "$INFO_PLIST")" = copyToCC
+test "$(plutil -extract NSServices.1.NSMessage raw "$INFO_PLIST")" = copyText
+test "$(plutil -extract NSServices.1.NSMenuItem.default raw "$INFO_PLIST")" = "Copy Text"
+test "$(plutil -extract NSServices.1.NSSendFileTypes.0 raw "$INFO_PLIST")" = public.plain-text
+test "$(plutil -extract NSServices.1.NSRequiredContext.NSApplicationIdentifier raw "$INFO_PLIST")" = com.apple.finder
 test ! -e "$APP_BUNDLE/Contents/PlugIns"
 test -d "$APP_BUNDLE/Contents/Frameworks/Sparkle.framework"
-test -x "$APP_HELPERS/cc-shelf"
+test -x "$APP_HELPERS/cc-box"
 test ! -e "$APP_HELPERS/cc:"
-cmp -s "$TMP_ROOT/$CC_CLI_PRODUCT_NAME" "$APP_HELPERS/cc-shelf"
-test "$("$APP_HELPERS/cc-shelf")" = "test CLI"
+cmp -s "$TMP_ROOT/$CC_CLI_PRODUCT_NAME" "$APP_HELPERS/cc-box"
+test "$("$APP_HELPERS/cc-box")" = "test CLI"
 test -x "$APP_RESOURCES/install_agent_tools.sh"
 cmp -s "$ROOT_DIR/Assets/SettingsWordmark.svg" "$APP_RESOURCES/SettingsWordmark.svg"
+cmp -s "$ROOT_DIR/Assets/cc.icon/Assets/Folder.svg" "$APP_RESOURCES/Folder.svg"
+for mark in codex claude grok antigravity; do
+  cmp -s "$ROOT_DIR/Sources/CC/AgentMarks/$mark.svg" "$APP_RESOURCES/$MARKS/$mark.svg"
+done
 cmp -s "$ROOT_DIR/THIRD_PARTY_NOTICES.md" "$APP_RESOURCES/THIRD_PARTY_NOTICES.md"
 cmp -s "$ROOT_DIR/script/install_agent_tools.sh" "$APP_RESOURCES/install_agent_tools.sh"
-cmp -s "$ROOT_DIR/skills/cc-handoff/SKILL.md" "$APP_RESOURCES/skills/cc-handoff/SKILL.md"
+cmp -s "$ROOT_DIR/skills/cc-box/SKILL.md" "$APP_RESOURCES/skills/cc-box/SKILL.md"
 
 unset CC_CODESIGN_IDENTITY
+export TEST_SIGNING_CERT=BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+if cc_configure_signing release 2>/dev/null; then
+  echo "A different certificate with the same name was accepted" >&2
+  exit 1
+fi
+unset CC_CODESIGN_IDENTITY
+cc_configure_signing development
+test "$CC_CODESIGN_IDENTITY" = -
 cc_sign_cli_and_app "$APP_BUNDLE"
-test "$(sed -n '1p' "$CC_TEST_SIGN_LOG")" = "--force --sign - $APP_HELPERS/cc-shelf"
+test "$(sed -n '1p' "$CC_TEST_SIGN_LOG")" = "--force --sign - $APP_HELPERS/cc-box"
 test "$(sed -n '2p' "$CC_TEST_SIGN_LOG")" = "--force --sign - $APP_BUNDLE"
 test "$(sed -n '3p' "$CC_TEST_SIGN_LOG")" = "--verify --deep --strict $APP_BUNDLE"
 : >"$CC_TEST_SIGN_LOG"
-CC_CODESIGN_IDENTITY='Developer ID Application: cc Test'
+unset CC_CODESIGN_IDENTITY
+TEST_SIGNING_CERT="$CC_RELEASE_CERT"
+cc_configure_signing release
+test "$CC_CODESIGN_IDENTITY" = "$CC_RELEASE_CERT"
+cc_sign_sparkle "$APP_BUNDLE"
 cc_sign_cli_and_app "$APP_BUNDLE"
-test "$(sed -n '1p' "$CC_TEST_SIGN_LOG")" = "--force --sign $CC_CODESIGN_IDENTITY --options runtime --timestamp $APP_HELPERS/cc-shelf"
+test "$(sed -n '1p' "$CC_TEST_SIGN_LOG")" = "--force --sign $CC_RELEASE_CERT $APP_HELPERS/cc-box"
+test "$(sed -n '2p' "$CC_TEST_SIGN_LOG")" = "--force --sign $CC_RELEASE_CERT $APP_BUNDLE"
+test "$(sed -n '4p' "$CC_TEST_SIGN_LOG")" = "--verify --strict -R $CC_RELEASE_REQUIREMENT $APP_HELPERS/cc-box"
+test "$(sed -n '5p' "$CC_TEST_SIGN_LOG")" = "--verify --strict -R $CC_RELEASE_REQUIREMENT $APP_BUNDLE"
+if cc_configure_signing notarized 2>/dev/null; then
+  echo "Self-signed identity was accepted for notarization" >&2
+  exit 1
+fi
+: >"$CC_TEST_SIGN_LOG"
+CC_CODESIGN_IDENTITY='Developer ID Application: cc Test'
+cc_configure_signing notarized
+cc_sign_cli_and_app "$APP_BUNDLE"
+test "$(sed -n '1p' "$CC_TEST_SIGN_LOG")" = "--force --sign $CC_CODESIGN_IDENTITY --options runtime --timestamp $APP_HELPERS/cc-box"
 test "$(sed -n '2p' "$CC_TEST_SIGN_LOG")" = "--force --sign $CC_CODESIGN_IDENTITY --options runtime --timestamp $APP_BUNDLE"
 if grep -q -- --entitlements "$CC_TEST_SIGN_LOG"; then
-  echo "cc-shelf packaging must not request App Group entitlements" >&2
+  echo "cc-box packaging must not request App Group entitlements" >&2
   exit 1
 fi
 APPCAST_PATH="$FAKE_ROOT/dist/appcast.xml"
@@ -189,10 +235,11 @@ for script in app_bundle.sh sparkle.sh version.sh build_and_run.sh install_agent
   cp "$ROOT_DIR/script/$script" "$FAKE_ROOT/script/$script"
 done
 cp "$ROOT_DIR/Assets/MenuBarTemplate.svg" "$ROOT_DIR/Assets/SettingsWordmark.svg" "$FAKE_ROOT/Assets/"
+ditto "$ROOT_DIR/Assets/cc.icon" "$FAKE_ROOT/Assets/cc.icon"
 cp "$ROOT_DIR/LICENSE" "$ROOT_DIR/THIRD_PARTY_NOTICES.md" "$FAKE_ROOT/"
-ditto "$ROOT_DIR/skills/cc-handoff" "$FAKE_ROOT/skills/cc-handoff"
+ditto "$ROOT_DIR/skills/cc-box" "$FAKE_ROOT/skills/cc-box"
 cp "$APP_MACOS/cc" "$TMP_ROOT/build-bin/cc"
-cp "$APP_HELPERS/cc-shelf" "$TMP_ROOT/build-bin/cc-shelf"
+cp "$APP_HELPERS/cc-box" "$TMP_ROOT/build-bin/cc-box"
 ditto "$APP_BUNDLE" "$FAKE_ROOT/dist/cc.app"
 INSTALLED_APP="$TMP_ROOT/Existing Applications/cc.app"
 ditto "$APP_BUNDLE" "$INSTALLED_APP"
@@ -363,4 +410,34 @@ for mode in transient persistent cleanup; do
   esac
   test -z "$(grep -v '^2$' "$CC_TEST_DMG_STATE/sleeps")"
 done
+cp "$ROOT_DIR/Makefile" "$FAKE_ROOT/"
+cat >"$FAKE_BIN/git" <<'GIT'
+#!/bin/bash
+case "$*" in
+  'rev-parse HEAD') echo fixture-revision ;;
+  'status --porcelain') echo "${TEST_DIRTY:-}" ;;
+  'ls-remote origin refs/heads/main') echo fixture-revision ;;
+  *) exit 1 ;;
+esac
+GIT
+cat >"$FAKE_BIN/gh" <<'GH'
+#!/bin/bash
+printf '%s\n' "$*" >"$CC_TEST_UPLOAD"
+GH
+cat >"$FAKE_ROOT/script/package.sh" <<'PACKAGE'
+#!/bin/bash
+[[ "$CC_VERSION" == 1.2.3 && "$CC_UNIVERSAL" == 1 ]] || exit 1
+exit "${TEST_PACKAGE_STATUS:-0}"
+PACKAGE
+chmod +x "$FAKE_BIN/git" "$FAKE_BIN/gh" "$FAKE_ROOT/script/package.sh"
+export CC_TEST_UPLOAD="$TMP_ROOT/upload"
+(
+  cd "$FAKE_ROOT"
+  [[ "$(command -v gh)" == "$FAKE_BIN/gh" && "$(command -v git)" == "$FAKE_BIN/git" ]]
+  if TEST_PACKAGE_STATUS=1 make release VERSION=v1.2.3 >/dev/null 2>&1; then exit 1; fi
+  if TEST_DIRTY=changed make release VERSION=v1.2.3 >/dev/null 2>&1; then exit 1; fi
+  test ! -e "$CC_TEST_UPLOAD"
+  make release VERSION=v1.2.3
+  grep -Fqx 'release create v1.2.3 --draft --target fixture-revision --title v1.2.3 --notes cc: for macOS. dist/cc-macos.dmg dist/cc-macos.zip dist/appcast.xml' "$CC_TEST_UPLOAD"
+)
 printf 'App bundle resources, signing order, and appcast regression checks passed.\n'

@@ -17,24 +17,25 @@
 }
 
 .page {
-  --bg: #090809;
   --accent: #8dbbfa;
-  --halo: #24498240;
+  --button-hover: color-mix(in srgb, var(--accent) 20%, white);
   --gutter: clamp(40px, 10vw - 54px, 64px);
   --note-size: 13px;
   --body-size: 15px;
-  --note-color: #aaa5a3;
-  --fg: #f2f0eb;
-  --muted: #a3a29e;
-  --line: rgba(242, 240, 235, 0.11);
   display: flow-root;
   min-height: 100vh;
   overflow: clip;
-  background: var(--bg);
   color: var(--fg);
   font-family: "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   font-size: 16px;
   -webkit-font-smoothing: antialiased;
+}
+
+@media (prefers-color-scheme: light) {
+  [data-page] {
+    --accent: #165db6;
+    --button-hover: color-mix(in srgb, var(--accent) 45%, var(--fg));
+  }
 }
 
 .page * {
@@ -50,7 +51,7 @@
   letter-spacing: -0.02em;
 }
 
-.skipLink {
+.page .skipLink {
   position: fixed;
   z-index: 100;
   top: 10px;
@@ -58,7 +59,7 @@
   padding: 10px 14px;
   border-radius: 999px;
   background: var(--fg);
-  color: #080808 !important;
+  color: var(--on-fg);
   transform: translateY(-160%);
 }
 .skipLink:focus {
@@ -84,13 +85,12 @@
   border-radius: 999px;
   white-space: nowrap;
   transition:
-    color 180ms ease,
     background 180ms ease,
     transform 180ms ease;
 }
 .navPill a:not(.brand):hover {
   color: var(--fg);
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--hover);
 }
 .navPill a:active {
   transform: scale(0.96);
@@ -117,14 +117,14 @@
   cursor: pointer;
 }
 .languageButton[aria-pressed="true"] {
-  background: rgba(255, 255, 255, 0.065);
+  background: var(--selected);
   color: var(--fg);
 }
 .languageButton:hover {
   color: var(--fg);
 }
 .page :is(a, button, select):focus-visible {
-  outline: 2px solid #fff;
+  outline: 2px solid var(--emphasis);
   outline-offset: 3px;
 }
 
@@ -182,7 +182,7 @@
 .lead {
   font-size: clamp(16px, 1.35vw, 19px);
   line-height: 1.8;
-  color: #c7c2be;
+  color: var(--lead);
   margin: 18px 0 0;
   text-wrap: pretty;
 }
@@ -217,13 +217,10 @@
   border: 1px solid var(--fg);
   border-radius: 999px;
   background: var(--fg);
-  color: #090909;
+  color: var(--on-fg);
   font-size: var(--body-size);
   font-weight: 500;
-  transition:
-    transform 180ms ease,
-    background 180ms ease,
-    border-color 180ms ease;
+  transition: transform 180ms ease;
 }
 .button svg {
   width: 18px;
@@ -231,8 +228,8 @@
 }
 .hero .button:hover {
   transform: translateY(-1px);
-  background: color-mix(in srgb, var(--accent) 20%, white);
-  border-color: color-mix(in srgb, var(--accent) 20%, white);
+  background: var(--button-hover);
+  border-color: var(--button-hover);
 }
 .hero .button:active {
   transform: scale(0.97);
@@ -244,6 +241,7 @@
 }
 .setup ol {
   display: grid;
+  align-items: start;
   grid-template-columns: 1.03fr 1fr;
   column-gap: 24px;
   counter-reset: step;
@@ -267,13 +265,6 @@
 .setup li > * {
   grid-column: 2;
 }
-@media (min-width: 761px) {
-  .setup li {
-    /* Share the heading, description, action and status rows when only one description wraps. */
-    grid-row: span 4;
-    grid-template-rows: subgrid;
-  }
-}
 .setup h2 {
   font-size: clamp(20px, 1.8vw, 24px);
   margin: 0;
@@ -284,36 +275,10 @@
 .setup p {
   margin: 8px 0 0;
   max-width: 31em;
-  color: #b5aeac;
+  color: var(--description);
   font-size: var(--body-size);
   line-height: 1.7;
   text-wrap: balance;
-}
-.setup a,
-.setup button {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 40px;
-  padding: 0;
-  margin: 8px 0 0;
-  background: none;
-  border: 0;
-  cursor: pointer;
-  color: color-mix(in srgb, var(--accent), white 45%);
-  font: inherit;
-  font-size: var(--body-size);
-  font-weight: 500;
-}
-.setup :is(button, a):hover {
-  color: #fff;
-  text-decoration: underline;
-  text-underline-offset: 4px;
-}
-.copyStatus {
-  color: var(--muted);
-  font-size: var(--note-size);
-  display: block;
 }
 .footer .brand {
   font-size: 24px;

@@ -19,7 +19,7 @@ APP_MACOS="$APP_CONTENTS/MacOS"
 APP_RESOURCES="$APP_CONTENTS/Resources"
 APP_BINARY="$APP_MACOS/$APP_EXECUTABLE_NAME"
 INFO_PLIST="$APP_CONTENTS/Info.plist"
-CC_CODESIGN_IDENTITY="${CC_CODESIGN_IDENTITY:--}"
+cc_configure_signing development
 
 cc_app_pids() {
   local executable="$1"
@@ -53,7 +53,7 @@ BUILD_BINARY="$BUILD_BIN_DIR/$APP_EXECUTABLE_NAME"
 rm -rf "$APP_BUNDLE"
 mkdir -p "$APP_MACOS" "$APP_RESOURCES"
 cp "$BUILD_BINARY" "$APP_BINARY"
-cc_copy_bundle_resources "$ROOT_DIR" "$APP_RESOURCES"
+cc_copy_bundle_resources "$ROOT_DIR" "$APP_RESOURCES" "$BUILD_BIN_DIR"
 chmod +x "$APP_BINARY"
 cc_embed_sparkle "$ROOT_DIR" "$APP_BUNDLE" "$APP_BINARY"
 cc_embed_cli "$APP_BUNDLE" "$BUILD_BIN_DIR/$CC_CLI_PRODUCT_NAME"

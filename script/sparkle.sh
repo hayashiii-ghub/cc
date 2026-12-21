@@ -58,7 +58,7 @@ cc_sign_sparkle() {
   local xpc
 
   [[ -d "$sparkle" ]] || return 0
-  if [[ "$CC_CODESIGN_IDENTITY" == "-" ]]; then
+  if [[ "$CC_CODESIGN_IDENTITY" == "-" || "$CC_CODESIGN_IDENTITY" == "$CC_RELEASE_CERT" ]]; then
     return 0
   fi
 
