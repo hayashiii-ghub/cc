@@ -34,7 +34,7 @@ export const siteCopy = {
     copySetupPrompt: "Copy setup request for AI",
     setupPromptCopied: "Copied",
     setupPromptCopyFailed: "Couldn’t copy. See the user guide.",
-    guideLabel: "User guide ↗",
+    guideLabel: "User guide",
     preview: {
       contents: "Sample file exchange with Codex",
       light: "Light preview",
@@ -81,7 +81,7 @@ export const siteCopy = {
     copySetupPrompt: "AIへの設定依頼文をコピー",
     setupPromptCopied: "コピーしました",
     setupPromptCopyFailed: "コピーできませんでした。「使い方」をご確認ください。",
-    guideLabel: "使い方 ↗",
+    guideLabel: "使い方",
     preview: {
       contents: "Codexとのファイルの受け渡し例",
       light: "ライト表示",
