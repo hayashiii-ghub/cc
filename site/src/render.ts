@@ -77,17 +77,10 @@ function renderSetup(language: SiteLanguage): string {
       <li>
         <h2>${escapeHtml(copy.installTitle)}</h2>
         <p>${escapeHtml(copy.installNote)}</p>
-        <a href="${downloadUrl}">${escapeHtml(copy.downloadDmg)} <span aria-hidden="true">↓</span></a>
-        <a class="previousGuide" href="${repositoryUrl}#以前の棚を使っていた方へ">${escapeHtml(copy.previousGuide)}</a>
       </li>
       <li>
         <h2>${escapeHtml(copy.agentTitle)}</h2>
         <p>${escapeHtml(copy.agentNote)}</p>
-        <button type="button" data-action="copy-setup">
-          ${escapeHtml(copy.copySetupPrompt)}
-          <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35"><rect x="5" y="5" width="9" height="10" rx="2"/><path d="M3 11H2.5A1.5 1.5 0 0 1 1 9.5v-7A1.5 1.5 0 0 1 2.5 1H9a1.5 1.5 0 0 1 1.5 1.5V3"/></svg>
-        </button>
-        <span class="copyStatus" role="status" data-copy-status></span>
       </li>
     </ol>
   </section>`;
@@ -113,7 +106,7 @@ export function renderPage(
        <p class="lead">${copy.heroLead.map(escapeHtml).join("<br>")}</p></div>`,
     renderInteractivePreview(language, state),
     `<div class="heroDownload">
-      <a class="button" href="#install">
+      <a class="button" href="${downloadUrl}">
         <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2v10m-4-4 4 4 4-4M3 13v2.5A1.5 1.5 0 0 0 4.5 17h11a1.5 1.5 0 0 0 1.5-1.5V13"/></svg>
         ${escapeHtml(copy.downloadForMac)}
       </a>
@@ -126,6 +119,7 @@ export function renderPage(
       <a class="brand" href="#"><img src="/cc/cc-mark.svg" alt="${escapeHtml(copy.home)}" width="24" height="24"></a>
       <a href="${repositoryUrl}">GitHub</a>
       <a href="${repositoryUrl}#finderで受け渡す">${escapeHtml(copy.guideLabel)}</a>
+      <a href="${repositoryUrl}#以前の棚を使っていた方へ">${escapeHtml(copy.previousGuide)}</a>
     </footer>`,
     "</div>",
   ].join("");

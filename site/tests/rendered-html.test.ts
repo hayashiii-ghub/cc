@@ -49,8 +49,8 @@ test("renders the standalone cc: site at the root", async () => {
   assert.match(text, /Meet your AI in Finder/);
   assert.match(html, /<h1 id="cc-title">Meet your AI in Finder<\/h1>/);
   assert.doesNotMatch(html, /mac-desktop-scene|desktopBackdrop|heroSubtitle/);
-  assert.match(text, /Hold ⌥C to copy them to cc/);
-  assert.match(text, /Ask your AI to save its work in the same folder/);
+  assert.match(text, /Hold ⌥C to copy selected files to cc/);
+  assert.match(text, /Ask your AI to save the results there/);
   assert.match(text, /Summary\.md/);
   assert.match(text, /Codex/);
   assert.match(html, /Light preview/);
@@ -93,9 +93,10 @@ for (const language of ["en", "ja"] as const) {
     assert.ok(html.includes(escapeHtml(copy.heroMeta)));
     for (const agent of ["Codex", "Claude Code", "Grok Build", "Antigravity"])
       assert.ok(html.includes(agent));
-    assert.ok(html.includes("cc#以前の棚を使っていた方へ"));
-    assert.ok(copy.agentSetupPrompt.includes("cc-box"));
-    assert.ok(html.includes(escapeHtml(copy.previousGuide)));
+    const footer = html.slice(html.indexOf("<footer"));
+    assert.ok(
+      footer.includes(`cc#以前の棚を使っていた方へ">${escapeHtml(copy.previousGuide)}</a>`),
+    );
     for (const line of copy.heroLead) assert.ok(html.includes(escapeHtml(line)));
     assert.ok(html.includes(escapeHtml(copy.guideLabel)));
     assert.match(html, new RegExp(`class="page" lang="${language}" data-page`));
@@ -120,11 +121,13 @@ for (const language of ["en", "ja"] as const) {
     const copy = siteCopy[language];
     assert.match(html, /<h1 [^>]+>[^<]+<\/h1>\s*<p class="lead"/);
     assert.ok(html.includes(escapeHtml(copy.preview.dark)));
-    assert.match(html, /href="#install"/);
-    assert.ok(html.includes('id="install" class="setup"'));
-    assert.equal((html.match(/<li>/g) ?? []).length, 2);
-    assert.ok(html.includes('data-action="copy-setup"'));
-    assert.match(html, /role="status" data-copy-status/);
+    const dmg = "https://github.com/hayashiii-ghub/cc/releases/latest/download/cc-macos.dmg";
+    assert.ok(html.includes(`<a class="button" href="${dmg}">`));
+    assert.equal(html.split(dmg).length - 1, 1);
+    const setup = html.slice(html.indexOf('<section id="install"'), html.indexOf("</main>"));
+    assert.equal(setup.match(/<li>/g)?.length, 2);
+    assert.doesNotMatch(setup, /<a\b|<button\b|AI Tools|Set Up|data-copy-status/);
+    assert.ok(setup.includes(escapeHtml(copy.installNote)));
     assert.ok(html.includes(escapeHtml(copy.preview.reply)));
     assert.ok(html.includes(escapeHtml(copy.preview.contents)));
     assert.match(html, /class="demoNote" role="status"/);

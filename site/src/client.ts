@@ -1,17 +1,12 @@
-import { siteCopy } from "./copy";
 import { bindLanguage, language } from "./language";
 import { renderInteractivePreview, renderPage, type PreviewState } from "./render";
 import "./styles/global.css";
 import "./styles/cc.css";
 import "./styles/preview.css";
 
-let copyRevision = 0;
 let preview: PreviewState = { light: false, received: true };
 
-bindLanguage((next) => {
-  copyRevision++;
-  return renderPage(next, preview);
-});
+bindLanguage((next) => renderPage(next, preview));
 
 function updatePreview(next: PreviewState) {
   const active = document.activeElement;
@@ -37,22 +32,6 @@ function syncPreviewTheme() {
 syncPreviewTheme();
 systemLight.addEventListener("change", syncPreviewTheme);
 
-async function copySetupRequest() {
-  const revision = ++copyRevision;
-  const copy = siteCopy[language];
-  let message: string;
-  try {
-    await navigator.clipboard.writeText(copy.agentSetupPrompt);
-    message = copy.setupPromptCopied;
-  } catch {
-    message = copy.setupPromptCopyFailed;
-  }
-  if (revision === copyRevision) {
-    const status = document.querySelector<HTMLElement>("[data-copy-status]");
-    if (status) status.textContent = message;
-  }
-}
-
 document.addEventListener("click", (event) => {
   const target = event.target;
   const button =
@@ -65,9 +44,6 @@ document.addEventListener("click", (event) => {
     case "preview-give":
     case "preview-receive":
       updatePreview({ ...preview, received: button.dataset.action === "preview-receive" });
-      break;
-    case "copy-setup":
-      void copySetupRequest();
       break;
   }
 });
