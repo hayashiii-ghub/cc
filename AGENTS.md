@@ -43,6 +43,8 @@ For Finder transfers, follow [cc-box](skills/cc-box/SKILL.md). Setup does not st
 
 ## Release
 
-`make package` creates `dist/cc-macos.{dmg,zip}` with CLI, installer, skill, and Sparkle; it does not install agent tools. App publication uses the existing tag-triggered GitHub Actions workflow. Keep pre-v0.4.0 Sparkle updates informational because identity/storage migration requires manual installation.
+`make package VERSION=vX.Y.Z` builds the DMG, ZIP and signed Sparkle feed locally. Use the signing Mac's existing `nee Code Signing` identity pinned in `script/app_bundle.sh` and the existing cc: Sparkle key. Never export private keys. Changing the certificate can reset macOS permissions and needs owner approval. Unversioned development builds can use ad-hoc signing. Developer ID notarization requires explicit local configuration.
+
+After upload approval, use `make release VERSION=vX.Y.Z` on a clean checkout matching GitHub main. It builds universal packages locally and creates a draft with the DMG, ZIP and appcast. No tag build runs on GitHub. Verify the draft before separately approved publication. Keep pre-v0.4.0 Sparkle updates informational because identity/storage migration requires manual installation.
 
 Verify app installation and agent-tool updates separately.

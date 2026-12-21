@@ -36,14 +36,15 @@ install-agent-tools:
 	./script/install_agent_tools.sh
 
 release:
-	@if [ -z "$(VERSION)" ]; then \
-		echo "usage: make release VERSION=v0.1.0" >&2; \
-		exit 2; \
-	fi
-	@CC_VERSION="$(VERSION)" bash script/version.sh >/dev/null
-	git tag "$(VERSION)"
-	git push origin main
-	git push origin "$(VERSION)"
+	@set -eu; \
+	version=$$(CC_VERSION="$(VERSION)" bash script/version.sh); \
+	test "$(VERSION)" = "v$$version" && test "$$version" != 0.0.0 || { echo "usage: make release VERSION=vX.Y.Z" >&2; exit 2; }; \
+	revision=$$(git rev-parse HEAD); \
+	test -z "$$(git status --porcelain)" && test "$$revision" = "$$(git ls-remote origin refs/heads/main | cut -f1)" || \
+	  { echo "Release requires a clean checkout of the published main commit." >&2; exit 1; }; \
+	CC_VERSION="$$version" CC_UNIVERSAL=1 ./script/package.sh; \
+	gh release create "v$$version" --draft --target "$$revision" --title "v$$version" --notes "cc: for macOS." \
+	  dist/cc-macos.dmg dist/cc-macos.zip dist/appcast.xml
 
 status:
 	git status -sb

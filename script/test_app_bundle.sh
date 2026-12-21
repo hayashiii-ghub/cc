@@ -15,6 +15,16 @@ cat >"$FAKE_BIN/codesign" <<'CODESIGN'
 #!/bin/bash
 printf '%s\n' "$*" >>"$CC_TEST_SIGN_LOG"
 CODESIGN
+cat >"$FAKE_BIN/security" <<'SECURITY'
+#!/bin/bash
+if [[ "$*" == 'find-identity -v -p codesigning' ]]; then
+  echo '  1) AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA "Developer ID Application: cc Test"'
+elif [[ "$*" == 'find-identity -p codesigning' ]]; then
+  echo "  1) $TEST_SIGNING_CERT \"nee Code Signing\" (CSSMERR_TP_NOT_TRUSTED)"
+else
+  exit 1
+fi
+SECURITY
 cat >"$FAKE_BIN/xcrun" <<'XCRUN'
 #!/bin/bash
 [[ "$1" == actool ]] || exit 1
@@ -98,12 +108,36 @@ cmp -s "$ROOT_DIR/script/install_agent_tools.sh" "$APP_RESOURCES/install_agent_t
 cmp -s "$ROOT_DIR/skills/cc-box/SKILL.md" "$APP_RESOURCES/skills/cc-box/SKILL.md"
 
 unset CC_CODESIGN_IDENTITY
+export TEST_SIGNING_CERT=BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+if cc_configure_signing release 2>/dev/null; then
+  echo "A different certificate with the same name was accepted" >&2
+  exit 1
+fi
+unset CC_CODESIGN_IDENTITY
+cc_configure_signing development
+test "$CC_CODESIGN_IDENTITY" = -
 cc_sign_cli_and_app "$APP_BUNDLE"
 test "$(sed -n '1p' "$CC_TEST_SIGN_LOG")" = "--force --sign - $APP_HELPERS/cc-box"
 test "$(sed -n '2p' "$CC_TEST_SIGN_LOG")" = "--force --sign - $APP_BUNDLE"
 test "$(sed -n '3p' "$CC_TEST_SIGN_LOG")" = "--verify --deep --strict $APP_BUNDLE"
 : >"$CC_TEST_SIGN_LOG"
+unset CC_CODESIGN_IDENTITY
+TEST_SIGNING_CERT="$CC_RELEASE_CERT"
+cc_configure_signing release
+test "$CC_CODESIGN_IDENTITY" = "$CC_RELEASE_CERT"
+cc_sign_sparkle "$APP_BUNDLE"
+cc_sign_cli_and_app "$APP_BUNDLE"
+test "$(sed -n '1p' "$CC_TEST_SIGN_LOG")" = "--force --sign $CC_RELEASE_CERT $APP_HELPERS/cc-box"
+test "$(sed -n '2p' "$CC_TEST_SIGN_LOG")" = "--force --sign $CC_RELEASE_CERT $APP_BUNDLE"
+test "$(sed -n '4p' "$CC_TEST_SIGN_LOG")" = "--verify --strict -R $CC_RELEASE_REQUIREMENT $APP_HELPERS/cc-box"
+test "$(sed -n '5p' "$CC_TEST_SIGN_LOG")" = "--verify --strict -R $CC_RELEASE_REQUIREMENT $APP_BUNDLE"
+if cc_configure_signing notarized 2>/dev/null; then
+  echo "Self-signed identity was accepted for notarization" >&2
+  exit 1
+fi
+: >"$CC_TEST_SIGN_LOG"
 CC_CODESIGN_IDENTITY='Developer ID Application: cc Test'
+cc_configure_signing notarized
 cc_sign_cli_and_app "$APP_BUNDLE"
 test "$(sed -n '1p' "$CC_TEST_SIGN_LOG")" = "--force --sign $CC_CODESIGN_IDENTITY --options runtime --timestamp $APP_HELPERS/cc-box"
 test "$(sed -n '2p' "$CC_TEST_SIGN_LOG")" = "--force --sign $CC_CODESIGN_IDENTITY --options runtime --timestamp $APP_BUNDLE"
@@ -376,4 +410,34 @@ for mode in transient persistent cleanup; do
   esac
   test -z "$(grep -v '^2$' "$CC_TEST_DMG_STATE/sleeps")"
 done
+cp "$ROOT_DIR/Makefile" "$FAKE_ROOT/"
+cat >"$FAKE_BIN/git" <<'GIT'
+#!/bin/bash
+case "$*" in
+  'rev-parse HEAD') echo fixture-revision ;;
+  'status --porcelain') echo "${TEST_DIRTY:-}" ;;
+  'ls-remote origin refs/heads/main') echo fixture-revision ;;
+  *) exit 1 ;;
+esac
+GIT
+cat >"$FAKE_BIN/gh" <<'GH'
+#!/bin/bash
+printf '%s\n' "$*" >"$CC_TEST_UPLOAD"
+GH
+cat >"$FAKE_ROOT/script/package.sh" <<'PACKAGE'
+#!/bin/bash
+[[ "$CC_VERSION" == 1.2.3 && "$CC_UNIVERSAL" == 1 ]] || exit 1
+exit "${TEST_PACKAGE_STATUS:-0}"
+PACKAGE
+chmod +x "$FAKE_BIN/git" "$FAKE_BIN/gh" "$FAKE_ROOT/script/package.sh"
+export CC_TEST_UPLOAD="$TMP_ROOT/upload"
+(
+  cd "$FAKE_ROOT"
+  [[ "$(command -v gh)" == "$FAKE_BIN/gh" && "$(command -v git)" == "$FAKE_BIN/git" ]]
+  if TEST_PACKAGE_STATUS=1 make release VERSION=v1.2.3 >/dev/null 2>&1; then exit 1; fi
+  if TEST_DIRTY=changed make release VERSION=v1.2.3 >/dev/null 2>&1; then exit 1; fi
+  test ! -e "$CC_TEST_UPLOAD"
+  make release VERSION=v1.2.3
+  grep -Fqx 'release create v1.2.3 --draft --target fixture-revision --title v1.2.3 --notes cc: for macOS. dist/cc-macos.dmg dist/cc-macos.zip dist/appcast.xml' "$CC_TEST_UPLOAD"
+)
 printf 'App bundle resources, signing order, and appcast regression checks passed.\n'

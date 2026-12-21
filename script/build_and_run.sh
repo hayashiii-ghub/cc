@@ -19,7 +19,7 @@ APP_MACOS="$APP_CONTENTS/MacOS"
 APP_RESOURCES="$APP_CONTENTS/Resources"
 APP_BINARY="$APP_MACOS/$APP_EXECUTABLE_NAME"
 INFO_PLIST="$APP_CONTENTS/Info.plist"
-CC_CODESIGN_IDENTITY="${CC_CODESIGN_IDENTITY:--}"
+cc_configure_signing development
 
 cc_app_pids() {
   local executable="$1"

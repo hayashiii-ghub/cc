@@ -30,7 +30,6 @@ DMG_PATH="$DIST_DIR/$ARTIFACT_BASENAME.dmg"
 SWIFTPM_CACHE_DIR="$ROOT_DIR/.build/cache"
 VALIDATION_DIR="$STAGING_DIR/validation"
 NOTARY_APP_ZIP_PATH="$STAGING_DIR/$APP_BUNDLE_NAME-notary.zip"
-CC_CODESIGN_IDENTITY="${CC_CODESIGN_IDENTITY:--}"
 CC_NOTARIZE="${CC_NOTARIZE:-0}"
 CC_NOTARY_KEYCHAIN_PROFILE="${CC_NOTARY_KEYCHAIN_PROFILE:-}"
 CC_NOTARY_KEY_PATH="${CC_NOTARY_KEY_PATH:-}"
@@ -74,6 +73,14 @@ export CLANG_MODULE_CACHE_PATH="${CLANG_MODULE_CACHE_PATH:-$ROOT_DIR/.build/modu
 
 cd "$ROOT_DIR"
 
+if [[ "$CC_NOTARIZE" == 1 || "$CC_NOTARIZE" == true ]]; then
+  cc_configure_signing notarized
+elif [[ "$APP_VERSION" == 0.0.0 ]]; then
+  cc_configure_signing development
+else
+  cc_configure_signing release
+fi
+
 sign_app() {
   local app="$1"
   xattr -cr "$app" 2>/dev/null || true
@@ -88,7 +95,12 @@ sign_disk_image() {
     return
   fi
 
-  codesign --force --sign "$CC_CODESIGN_IDENTITY" --timestamp "$dmg"
+  if [[ "$CC_CODESIGN_IDENTITY" == "$CC_RELEASE_CERT" ]]; then
+    codesign --force --sign "$CC_CODESIGN_IDENTITY" "$dmg"
+    codesign --verify -R "$CC_RELEASE_REQUIREMENT" "$dmg"
+  else
+    codesign --force --sign "$CC_CODESIGN_IDENTITY" --timestamp "$dmg"
+  fi
   codesign --verify --verbose "$dmg"
 }
 
@@ -186,12 +198,12 @@ COPYFILE_DISABLE=1 ditto -c -k --keepParent --norsrc --noextattr --noqtn --noacl
   "$DIST_PACKAGE_DIR/$APP_BUNDLE_NAME.app" "$ZIP_PATH"
 mkdir -p "$VALIDATION_DIR"
 ditto -x -k "$ZIP_PATH" "$VALIDATION_DIR"
-codesign --verify --deep --strict "$VALIDATION_DIR/$APP_BUNDLE_NAME.app"
+cc_verify_bundle "$VALIDATION_DIR/$APP_BUNDLE_NAME.app"
 
 mkdir -p "$DMG_STAGING_DIR"
 COPYFILE_DISABLE=1 ditto --norsrc --noextattr --noqtn --noacl \
   "$DIST_PACKAGE_DIR/$APP_BUNDLE_NAME.app" "$DMG_STAGING_DIR/$APP_BUNDLE_NAME.app"
-codesign --verify --deep --strict "$DMG_STAGING_DIR/$APP_BUNDLE_NAME.app"
+cc_verify_bundle "$DMG_STAGING_DIR/$APP_BUNDLE_NAME.app"
 ln -s /Applications "$DMG_STAGING_DIR/Applications"
 mkdir -p "$DMG_BACKGROUND_DIR"
 swift - "$DMG_BACKGROUND_PATH" <<'SWIFT'
@@ -281,17 +293,17 @@ DMG_MOUNTED=1
 hdiutil attach -nobrowse -readonly -mountpoint "$DMG_MOUNT_DIR" "$DMG_PATH" >/dev/null
 test -d "$DMG_MOUNT_DIR/$APP_BUNDLE_NAME.app"
 test -L "$DMG_MOUNT_DIR/Applications"
-codesign --verify --deep --strict "$DMG_MOUNT_DIR/$APP_BUNDLE_NAME.app"
+cc_verify_bundle "$DMG_MOUNT_DIR/$APP_BUNDLE_NAME.app"
 if [[ "$CC_NOTARIZE" == "1" || "$CC_NOTARIZE" == "true" ]]; then
   xcrun stapler validate "$DMG_MOUNT_DIR/$APP_BUNDLE_NAME.app"
 fi
 detach_dmg
 
 if [[ "$APP_VERSION" != "0.0.0" ]]; then
-  cc_write_appcast \
-    "$ROOT_DIR" \
-    "$ZIP_PATH" \
-    "${CC_DOWNLOAD_URL_PREFIX:-https://github.com/hayashiii-ghub/cc/releases/download/v${APP_VERSION}/}"
+  prefix="${CC_DOWNLOAD_URL_PREFIX:-$CC_RELEASES_URL/download/v$APP_VERSION/}"
+  cc_write_appcast "$ROOT_DIR" "$ZIP_PATH" "$prefix"
+  swift "$ROOT_DIR/script/verify_update.swift" "$DIST_DIR/appcast.xml" "$ZIP_PATH" \
+    "$CC_SPARKLE_PUBLIC_ED_KEY" "$APP_VERSION" "$prefix"
 fi
 
 echo "$ZIP_PATH"

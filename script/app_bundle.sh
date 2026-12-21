@@ -10,6 +10,32 @@ CC_SPARKLE_PUBLIC_ED_KEY="RfBevuBjjY33b182nr6OCFHD3Ifgd+25deHDmpeR9ug="
 CC_RELEASES_URL="https://github.com/hayashiii-ghub/cc/releases"
 CC_CLI_NAME="cc-box"
 CC_CLI_PRODUCT_NAME="cc-box"
+CC_RELEASE_CERT="AE0F6A45B17CFFC475A97FC1D2ADCA3218FA3473"
+CC_RELEASE_REQUIREMENT="=certificate leaf = H\"$CC_RELEASE_CERT\""
+
+cc_configure_signing() {
+  local mode="$1"
+  if [[ -z "${CC_CODESIGN_IDENTITY:-}" ]]; then
+    # -v excludes the self-signed identity even when its private key is available.
+    if security find-identity -p codesigning | awk -v cert="$CC_RELEASE_CERT" '$2 == cert { found=1 } END { exit !found }'; then
+      CC_CODESIGN_IDENTITY="$CC_RELEASE_CERT"
+    else
+      CC_CODESIGN_IDENTITY=-
+    fi
+  fi
+  if [[ "$mode" == notarized ]]; then
+    security find-identity -v -p codesigning | awk -F'"' -v identity="$CC_CODESIGN_IDENTITY" \
+      '$2 ~ /^Developer ID Application:/ && ($2 == identity || index($1,identity) && length(identity) == 40) { found=1 } END { exit !found }' || {
+        echo "Notarization requires an installed Developer ID Application identity." >&2
+        return 1
+      }
+  elif [[ "$mode" == release && "$CC_CODESIGN_IDENTITY" != "$CC_RELEASE_CERT" ]]; then
+    echo "Release requires the pinned nee Code Signing certificate on the signing Mac." >&2
+    return 1
+  elif [[ "$CC_CODESIGN_IDENTITY" == - ]]; then
+    echo "Using ad-hoc signing for development only." >&2
+  fi
+}
 
 cc_copy_bundle_resources() {
   local root_dir="$1"
@@ -51,12 +77,21 @@ cc_sign_cli_and_app() {
   local identity="${CC_CODESIGN_IDENTITY:--}"
   local -a codesign_args=(--force --sign "$identity")
 
-  if [[ "$identity" != "-" ]]; then
+  if [[ "$identity" != "-" && "$identity" != "$CC_RELEASE_CERT" ]]; then
     codesign_args+=(--options runtime --timestamp)
   fi
   codesign "${codesign_args[@]}" "$app_bundle/Contents/Helpers/$CC_CLI_NAME"
   codesign "${codesign_args[@]}" "$app_bundle"
+  cc_verify_bundle "$app_bundle"
+}
+
+cc_verify_bundle() {
+  local app_bundle="$1"
   codesign --verify --deep --strict "$app_bundle"
+  if [[ "${CC_CODESIGN_IDENTITY:-}" == "$CC_RELEASE_CERT" ]]; then
+    codesign --verify --strict -R "$CC_RELEASE_REQUIREMENT" "$app_bundle/Contents/Helpers/$CC_CLI_NAME"
+    codesign --verify --strict -R "$CC_RELEASE_REQUIREMENT" "$app_bundle"
+  fi
 }
 
 cc_write_info_plist() {
