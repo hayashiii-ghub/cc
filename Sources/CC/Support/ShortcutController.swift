@@ -179,7 +179,7 @@ final class ShortcutController {
             if let registration = register(.openFolder, binding: preferences.values.openFolder) {
                 registrations[.openFolder] = registration
             } else {
-                preferences.setError("Open in Finder is unavailable. Choose another shortcut.")
+                preferences.setError("Open cc Inbox is unavailable. Choose another shortcut.")
             }
         }
         updateFinderAvailability(finderIsFrontmost)

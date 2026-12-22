@@ -1,7 +1,7 @@
 import Darwin
 import Foundation
 
-/// IDs follow Finder names, including moves between the box and its two folders.
+/// Inbox files keep short IDs. Other collections use a folder prefix.
 public struct CCBox: Sendable {
     public enum Folder: String, CaseIterable, Sendable {
         case pinned = "Pinned"
@@ -18,6 +18,28 @@ public struct CCBox: Sendable {
     public static var defaultURL: URL {
         FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("cc", isDirectory: true)
+    }
+
+    public static let inboxName = "cc Inbox"
+    public var inbox: URL { root.appendingPathComponent(Self.inboxName, isDirectory: true) }
+    public static var iCloudURL: URL {
+        FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs/cc", isDirectory: true)
+    }
+    // Older builds offered a separate local preset. Keep existing selections usable in place.
+    private static var previousLocalURL: URL {
+        FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/cc-finder/Local/cc", isDirectory: true)
+    }
+
+    public enum Location: Sendable { case documents, iCloud, custom }
+
+    public var location: Location {
+        switch root.path {
+        case Self.defaultURL.path: .documents
+        case Self.iCloudURL.path: .iCloud
+        default: .custom
+        }
     }
 
     private static let folderKey = "cc.boxFolder"
@@ -56,9 +78,21 @@ public struct CCBox: Sendable {
         guard path != legacy, !path.hasPrefix(legacy + "/"), !legacy.hasPrefix(path + "/") else {
             throw CCBoxError(code: "invalid_box", message: "Choose a folder outside the old cc: storage directory.")
         }
+        let library = support.appendingPathComponent("cc-finder").resolvingSymlinksInPath().path
+        guard path == Self.previousLocalURL.resolvingSymlinksInPath().path ||
+            (path != library && !path.hasPrefix(library + "/") && !library.hasPrefix(path + "/")) else {
+            throw CCBoxError(code: "invalid_box", message: "Choose a folder outside the local Finder aliases.")
+        }
         let excluded = [home, home.appendingPathComponent("Documents"), home.appendingPathComponent("Library")]
         guard root.isFileURL, root.path != "/", !excluded.contains(where: { $0.path == root.path }) else {
             throw CCBoxError(code: "invalid_box", message: "Choose a dedicated folder for cc:.")
+        }
+        if location == .iCloud {
+            var cloud = stat()
+            guard files.ubiquityIdentityToken != nil, stat(root.deletingLastPathComponent().path, &cloud) == 0,
+                  cloud.st_mode & S_IFMT == S_IFDIR else {
+                throw CCBoxError(code: "cloud_unavailable", message: "Turn on iCloud Drive in System Settings and try again.")
+            }
         }
         if createIfMissing, !files.fileExists(atPath: root.path) {
             try files.createDirectory(at: root, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
@@ -75,13 +109,14 @@ public struct CCBox: Sendable {
 
     public func prepare(createIfMissing: Bool = true) throws {
         try validateRoot(createIfMissing: createIfMissing)
-        for folder in Folder.allCases {
-            let url = root.appendingPathComponent(folder.rawValue, isDirectory: true)
+        for name in [Self.inboxName] + Folder.allCases.map(\.rawValue) {
+            let url = root.appendingPathComponent(name, isDirectory: true)
             // A name collision must leave the existing entry and the rest of the box usable.
             if mkdir(url.path, 0o700) != 0, errno != EEXIST {
                 throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
             }
         }
+        _ = try directory(nil)
     }
 
     public func list(in folder: Folder? = nil) throws -> [Item] {
@@ -102,8 +137,7 @@ public struct CCBox: Sendable {
             let name = url.lastPathComponent
             guard Self.isName(name) else { return nil }
             let id = Self.id(name, in: folder)
-            guard let item = try metadata(url, id: id), !isBuiltInFolder(item) else { return nil }
-            return item
+            return try metadata(url, id: id)
         }
     }
 
@@ -112,9 +146,6 @@ public struct CCBox: Sendable {
         do {
             guard let item = try metadata(url, id: name) else {
                 throw CCBoxError(code: "unsafe_path", message: "Choose a regular file or folder in cc:.")
-            }
-            guard !isBuiltInFolder(item) else {
-                throw CCBoxError(code: "reserved_folder", message: "Choose an item inside Pinned or Snippets.")
             }
             try validateTransferTree(url)
             return item
@@ -162,21 +193,12 @@ public struct CCBox: Sendable {
         folder.map { $0.rawValue + "/" + name } ?? name
     }
 
-    private func isBuiltInFolder(_ item: Item) -> Bool {
-        guard item.kind == "folder" else { return false }
-        if Folder(rawValue: item.id) != nil { return true }
-        guard Folder.allCases.contains(where: { $0.rawValue.caseInsensitiveCompare(item.id) == .orderedSame }) else {
-            return false
-        }
-        // On a case-sensitive volume, “pinned” can be a separate transfer.
-        return (try? root.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey]).volumeSupportsCaseSensitiveNames) != true
-    }
-
     private func directory(_ folder: Folder?) throws -> URL {
-        guard let folder else { return root }
-        let url = root.appendingPathComponent(folder.rawValue, isDirectory: true)
-        guard try files.attributesOfItem(atPath: url.path)[.type] as? FileAttributeType == .typeDirectory else {
-            throw CCBoxError(code: "folder_conflict", message: "An item named \(folder.rawValue) is blocking this folder. Check it in Finder.")
+        let name = folder?.rawValue ?? Self.inboxName
+        let url = root.appendingPathComponent(name, isDirectory: true)
+        var directory = stat()
+        guard lstat(url.path, &directory) == 0, (directory.st_mode & S_IFMT) == S_IFDIR else {
+            throw CCBoxError(code: "folder_conflict", message: "Check \(name) in Finder. It must be a folder, not a link or file.")
         }
         return url
     }

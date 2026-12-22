@@ -2,15 +2,55 @@ import AppKit
 import UniformTypeIdentifiers
 
 enum BoxFolderIcon {
-    static func installIfNeeded(at folder: URL) -> NSImage {
+    // Concurrent setIcon calls can crash the macOS resource manager, even for different folders.
+    private static let installationLock = NSLock()
+
+    enum Role: String, CaseIterable {
+        case inbox = "cc Inbox", pinned = "Pinned", snippets = "Snippets", ai = "AI"
+
+        var symbol: String {
+            switch self {
+            case .inbox: "tray.fill"
+            case .pinned: "pin.fill"
+            case .snippets: "quote.opening"
+            case .ai: "sparkles"
+            }
+        }
+    }
+
+    static func artwork(for role: Role?) -> NSImage? {
+        var url = Bundle.main.url(forResource: "Folder", withExtension: "svg")
+        #if DEBUG
+        if url == nil, ProcessInfo.processInfo.environment["CC_TEST_RENDER"] != nil {
+            url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+                .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Assets/cc.icon/Assets/Folder.svg")
+        }
+        #endif
+        guard let url, let artwork = NSImage(contentsOf: url) else { return nil }
+        guard let role, let symbol = NSImage(systemSymbolName: role.symbol, accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 400, weight: .semibold)) else {
+            return makeImage(mark: MenuBarIcon.wordmark(), artwork: artwork)
+        }
+        let mark = NSImage(size: NSSize(width: 512, height: 512), flipped: false) { rect in
+            let scale = rect.width / max(symbol.size.width, symbol.size.height)
+            let size = NSSize(width: symbol.size.width * scale, height: symbol.size.height * scale)
+            symbol.draw(in: NSRect(x: rect.midX - size.width / 2, y: rect.midY - size.height / 2,
+                                   width: size.width, height: size.height))
+            return true
+        }
+        return makeImage(mark: mark, artwork: artwork)
+    }
+
+    static func installIfNeeded(at folder: URL, role: Role? = nil) -> NSImage {
+        installationLock.lock()
+        defer { installationLock.unlock() }
         let workspace = NSWorkspace.shared
         let iconFile = folder.appendingPathComponent("Icon\r", isDirectory: false)
         var entry = stat()
         // Finder stores custom folder icons in this entry. Leave even a dangling link alone.
-        if lstat(iconFile.path, &entry) == -1, errno == ENOENT,
-           let url = Bundle.main.url(forResource: "Folder", withExtension: "svg"),
-           let artwork = NSImage(contentsOf: url),
-           let image = makeImage(mark: MenuBarIcon.wordmark(), artwork: artwork) {
+        if lstat(folder.path, &entry) == 0, entry.st_mode & S_IFMT == S_IFDIR,
+           lstat(iconFile.path, &entry) == -1, errno == ENOENT,
+           let image = artwork(for: role) {
             workspace.setIcon(image, forFile: folder.path, options: [])
         }
         return workspace.icon(forFile: folder.path)

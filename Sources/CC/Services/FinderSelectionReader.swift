@@ -10,7 +10,8 @@ struct FinderSelectionReader {
             set selectedItems to selection
             set selectedPaths to {}
             repeat with selectedItem in selectedItems
-                set end of selectedPaths to POSIX path of (selectedItem as alias)
+                if class of selectedItem is alias file then error "Finder aliases cannot be shared."
+                set end of selectedPaths to URL of selectedItem
             end repeat
             return selectedPaths
         end tell
@@ -38,7 +39,8 @@ struct FinderSelectionReader {
             guard let path = descriptor.atIndex(index)?.stringValue, !path.isEmpty else {
                 return nil
             }
-            return URL(fileURLWithPath: path)
+            guard let url = URL(string: path), url.isFileURL else { return nil }
+            return url
         }
     }
 }

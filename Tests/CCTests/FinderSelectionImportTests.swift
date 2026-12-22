@@ -8,12 +8,17 @@ import Testing
 struct FinderSelectionImportTests {
     @Test func convertsAppleEventListItemsWithoutJoiningPaths() {
         let descriptor = NSAppleEventDescriptor.list()
-        descriptor.insert(NSAppleEventDescriptor(string: "/tmp/first item.md"), at: 1)
-        descriptor.insert(NSAppleEventDescriptor(string: "/tmp/line\nbreak.html"), at: 2)
+        descriptor.insert(NSAppleEventDescriptor(string: "file:///tmp/first%20item.md"), at: 1)
+        descriptor.insert(NSAppleEventDescriptor(string: "file:///tmp/line%0Abreak.html"), at: 2)
+        descriptor.insert(NSAppleEventDescriptor(string: "https://example.com/"), at: 3)
 
         let urls = FinderSelectionReader.fileURLs(from: descriptor)
 
         #expect(urls.map(\.path) == ["/tmp/first item.md", "/tmp/line\nbreak.html"])
+    }
+
+    @Test func copyPanelHandsAliasesToTheTransferValidatorUnresolved() {
+        #expect(!BoxController().copyPanel().resolvesAliases)
     }
 
     @Test func enablesGlobalShortcutOnlyWhileFinderIsFrontmost() {

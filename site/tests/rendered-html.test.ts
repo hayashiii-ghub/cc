@@ -94,9 +94,7 @@ for (const language of ["en", "ja"] as const) {
     for (const agent of ["Codex", "Claude Code", "Grok Build", "Antigravity"])
       assert.ok(html.includes(agent));
     const footer = html.slice(html.indexOf("<footer"));
-    assert.ok(
-      footer.includes(`cc#以前の棚を使っていた方へ">${escapeHtml(copy.previousGuide)}</a>`),
-    );
+    assert.doesNotMatch(footer, /以前の棚|From the shelf|棚からの移行/);
     for (const line of copy.heroLead) assert.ok(html.includes(escapeHtml(line)));
     assert.ok(html.includes(escapeHtml(copy.guideLabel)));
     assert.match(html, new RegExp(`class="page" lang="${language}" data-page`));
@@ -142,7 +140,8 @@ for (const language of ["en", "ja"] as const) {
         for (const material of [brief, note]) assert.ok(html.includes(escapeHtml(material.title)));
         assert.equal(html.includes(escapeHtml(result.title)), received);
         assert.ok(html.includes(escapeHtml(received ? copy.reply : copy.request)));
-        assert.ok(html.includes("Pinned") && html.includes("Snippets"));
+        assert.doesNotMatch(html, /Pinned|Snippets/);
+        assert.equal(html.match(/cc Inbox/g)?.length, 2);
         assert.ok(html.includes(escapeHtml(copy.documents)));
         assert.equal(html.includes('class="finderRow result"'), received);
         assert.equal((html.match(/class="fileIcon /g) ?? []).length, received ? 3 : 2);

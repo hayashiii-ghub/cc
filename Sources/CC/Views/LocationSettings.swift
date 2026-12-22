@@ -1,0 +1,109 @@
+import CCCore
+import SwiftUI
+
+struct LocationOptions: View {
+    let selection: URL
+    let choose: (URL) -> Void
+    let browse: () -> Void
+
+    var body: some View {
+        let location = CCBox(root: selection).location
+        PreferenceGroup {
+            SetupOption(title: "On This Mac", subtitle: (CCBox.defaultURL.path as NSString).abbreviatingWithTildeInPath,
+                        symbol: "desktopcomputer", selected: location == .documents) {
+                choose(CCBox.defaultURL)
+            }
+            SetupOption(title: "iCloud Drive", symbol: "icloud", selected: location == .iCloud) {
+                choose(CCBox.iCloudURL)
+            }
+            SetupOption(title: "Choose Folder…",
+                        subtitle: location == .custom ? (selection.path as NSString).abbreviatingWithTildeInPath : nil,
+                        symbol: "folder", selected: location == .custom, action: browse)
+                .lineLimit(1).truncationMode(.middle)
+                .help(location == .custom ? selection.path : "Choose Folder…")
+        }
+    }
+}
+
+struct LocationSettings: View {
+    @ObservedObject var folder: BoxController
+    @State private var pending: URL?
+
+    var body: some View {
+        LocationOptions(selection: folder.box.root, choose: choose, browse: {
+            if let url = folder.chooseFolder() { choose(url) }
+        })
+            .disabled(folder.isCopying)
+            .confirmationDialog("Change file location?", isPresented: Binding(
+                get: { pending != nil }, set: { if !$0 { pending = nil } }
+            ), presenting: pending) { url in
+                Button("Use Folder") { folder.select(url) }
+                Button("Cancel", role: .cancel) {}
+            } message: { url in
+                if CCBox(root: url).location == .iCloud {
+                    Text("Use iCloud Drive → cc. Deletions sync across devices. Existing files stay in place.")
+                } else {
+                    Text("Use \((url.path as NSString).abbreviatingWithTildeInPath). Existing files stay in place.")
+                }
+            }
+        if folder.box.location == .iCloud {
+            SettingsNote("Files → iCloud Drive → cc. Deletions sync. AI stays on this Mac.")
+        }
+        if let error = folder.locationError { SettingsNote(error, isWarning: true) }
+    }
+
+    private func choose(_ url: URL) {
+        if url.standardizedFileURL.path != folder.box.root.path { pending = url }
+    }
+}
+
+struct AIFolderSettings: View {
+    @ObservedObject var folder: BoxController
+    @State private var removing: URL?
+
+    var body: some View {
+        Text("Finder aliases open the originals for editing.")
+            .font(SettingsStyle.note).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 12)
+        PreferenceGroup {
+            ForEach(AICategory.allCases, id: \.self) { category in
+                PreferenceSwitch(category.rawValue, isOn: Binding(
+                    get: { folder.categories.contains(category) },
+                    set: { enabled in
+                        var next = folder.categories
+                        if enabled { next.insert(category) } else { next.remove(category) }
+                        folder.updateAI(next)
+                    }
+                ))
+            }
+        }
+        .disabled(folder.isCopying)
+        Button("Add Project…", action: folder.chooseProject)
+            .buttonStyle(ClipLinkButton())
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 13).disabled(folder.isCopying)
+        if !folder.projects.isEmpty {
+            PreferenceGroup {
+                ForEach(folder.projects, id: \.path) { project in
+                    PreferenceRow(project.lastPathComponent) {
+                        Button("Remove…") { removing = project }
+                            .buttonStyle(ClipLinkButton())
+                            .accessibilityLabel("Remove \(project.lastPathComponent)")
+                    }
+                    .help(project.path)
+                }
+            }
+            .disabled(folder.isCopying)
+            .confirmationDialog("Remove \(removing?.lastPathComponent ?? "this project") from AI?",
+                                isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+                                titleVisibility: .visible, presenting: removing) { project in
+                Button("Remove", role: .destructive) { folder.removeProject(project) }
+                Button("Cancel", role: .cancel) {}
+            } message: { project in
+                Text("Only the aliases are removed. The files in \(project.path) stay in place.")
+            }
+        }
+        if let error = folder.locationError { SettingsNote(error, isWarning: true) }
+        else { SettingsNote("AI files aren’t shared through cc-box.") }
+    }
+}

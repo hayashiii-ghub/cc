@@ -2,78 +2,109 @@ import SwiftUI
 
 extension AgentToolsReport {
     var isNewSetup: Bool {
-        canSetUp && legacyCLI == .absent && components.allSatisfy { $0.status == .notInstalled }
+        canSetUp && components.allSatisfy { $0.status == .notInstalled }
+    }
+
+    var hasProblem: Bool {
+        status == .unknown || components.contains { !$0.canInstall }
+    }
+
+    var commandNotice: String? {
+        switch cli {
+        case .upToDate: nil
+        case .notInstalled: skills.contains(where: \.canDisconnect) ? "Not set up" : nil
+        case .outdated: "Update available"
+        case .blocked, .userModified, .unknown: "Needs attention"
+        }
     }
 
     var connectionSummary: String {
-        if isConfigured { return "\(skills.count) connected" }
-        if let change = singleChange, change.status == .notInstalled {
-            return "\(change.name) not set up"
-        }
-        switch status {
-        case .notInstalled: return "AI tools not set up"
-        case .outdated: return "Update available"
-        case .userModified: return "Edited skills found"
-        case .unknown: return "Status unavailable"
-        case .blocked, .upToDate: return "Needs review"
-        }
+        if hasProblem { return "Needs attention" }
+        if components.contains(where: { $0.status == .outdated }) { return "Update available" }
+        let count = skills.filter { $0.status == .upToDate }.count
+        if count == 0 { return "Set Up" }
+        return cli == .upToDate ? "\(count) connected" : "Needs attention"
     }
+}
+
+extension AgentToolsReport.Component {
+    var canInstall: Bool { status == .upToDate || status == .notInstalled || status == .outdated }
+    var canDisconnect: Bool { status == .upToDate || status == .outdated }
 }
 
 extension AgentToolsStatusController {
     var connectionSummary: String {
-        if isInstalling { return "Setting up…" }
+        if isInstalling { return "Working…" }
         if isChecking { return "Checking…" }
-        if errorMessage != nil { return "Setup incomplete" }
+        if errorMessage != nil { return "Needs attention" }
         return report?.connectionSummary ?? "Checking…"
     }
 }
 
 struct AgentConnections: View {
     @ObservedObject var tools: AgentToolsStatusController
-    let setupFolder: URL
-    let dismiss: () -> Void
-
-    private var batch: Bool { tools.canSetUp && tools.report?.singleChange == nil }
+    @State private var removing: AgentToolsReport.Component?
 
     var body: some View {
-        if let report = tools.report,
-           report.isNewSetup || (report.isConfigured && tools.operationMessage != nil) {
-            let path = (setupFolder.path as NSString).abbreviatingWithTildeInPath
-            let ready = report.isConfigured
-            SetupIntro(title: ready ? "Ready to share files" : "Share files with AI",
-                       detail: ready ? "Start a new AI session to use cc-box."
-                         : "Set up cc-box and four AI tools. They can access files in \(path).")
+        SetupIntro(title: "File sharing", detail: tools.errorMessage ?? tools.operationMessage
+                   ?? "Exchange files through cc Inbox.",
+                   isWarning: tools.errorMessage != nil)
+        if let report = tools.report {
             PreferenceGroup {
                 ForEach(report.skills) { component in
-                    row(component, actionable: false, setup: true)
+                    HStack(spacing: 8) {
+                        AgentMark(id: component.id).frame(width: 24, height: 24).accessibilityHidden(true)
+                        Text(component.name)
+                        Spacer(minLength: 0)
+                        if !component.canInstall || !report.command.canInstall {
+                            Text("Needs attention").foregroundStyle(.orange).font(SettingsStyle.note)
+                        } else if component.status == .upToDate && report.cli == .upToDate {
+                            ConnectedLabel()
+                        } else {
+                            let title = component.status == .notInstalled ? "Set Up" : "Update"
+                            Button(title) { tools.change([component.id]) }
+                                .buttonStyle(SettingsActionButton())
+                                .accessibilityLabel("\(title) \(component.name)")
+                        }
+                        if component.canDisconnect {
+                            IntegrationMenu(name: component.name) {
+                                Button("Disconnect…", role: .destructive) { removing = component }
+                            }
+                        } else if report.skills.contains(where: \.canDisconnect) {
+                            Color.clear.frame(width: 24, height: 1)
+                        }
+                    }
+                    .padding(.horizontal, 12).frame(minHeight: 46)
                 }
             }
-            if let error = tools.errorMessage { SettingsNote(error, isWarning: true) }
-            Spacer(minLength: 0)
-            if ready {
-                SetupFooter(dismiss: dismiss)
-            } else {
-                SetupFooter(dismiss: dismiss, actionTitle: tools.isInstalling ? "Setting up…" : "Set Up",
-                            action: tools.setUp, isBusy: tools.isWorking)
+            .disabled(tools.isWorking)
+            .confirmationDialog("Disconnect \(removing?.name ?? "this tool")?",
+                                isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+                                titleVisibility: .visible) {
+                if let target = removing {
+                    Button("Disconnect", role: .destructive) { tools.change([target.id], disconnect: true) }
+                }
+                Button("Cancel", role: .cancel) { removing = nil }
+            } message: {
+                Text("Remove this tool’s cc-box skill. The shared command and your files stay in place.")
             }
-        } else {
-            connections
-        }
-    }
-
-    @ViewBuilder private var connections: some View {
-        PreferenceGroup {
-            if tools.isWorking || tools.report == nil {
-                PreferenceRow(tools.connectionSummary) { ProgressView().controlSize(.small) }
-            } else if batch {
-                PreferenceRow(tools.connectionSummary) {
-                    Button(tools.setupTitle, action: tools.setUp).buttonStyle(ClipPrimaryButton())
+            if let notice = report.commandNotice {
+                PreferenceGroup {
+                    HStack(spacing: 8) {
+                        AgentMark(id: report.command.id).frame(width: 24, height: 24).accessibilityHidden(true)
+                        Text("cc-box")
+                        Spacer(minLength: 0)
+                        Text(notice).font(SettingsStyle.note)
+                            .foregroundStyle(report.cli == .outdated ? Color.secondary : .orange)
+                    }
+                    .padding(.horizontal, 12).frame(minHeight: 46)
+                    .accessibilityElement(children: .combine)
+                    .help("The shared command that copies files for connected AI tools.")
                 }
             }
-            if let report = tools.report {
-                if let reason = report.blocker {
-                    PreferenceRow("Needs review", detail: reason) {
+            if let reason = report.blocker {
+                PreferenceGroup {
+                    PreferenceRow("Needs attention", detail: reason) {
                         if let path = report.blockerPath {
                             Button("Show in Finder") {
                                 NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
@@ -81,63 +112,7 @@ struct AgentConnections: View {
                         }
                     }
                 }
-                let singleChange = report.singleChange?.id
-                ForEach(report.skills) { component in
-                    row(component, actionable: component.id == singleChange)
-                }
             }
-        }
-        if let report = tools.report {
-            PreferenceGroup {
-                row(report.command, actionable: report.singleChange?.id == report.command.id)
-            }
-        }
-        if let error = tools.errorMessage {
-            SettingsNote(error, isWarning: true)
-        } else if tools.operationMessage != nil {
-            Text("Start a new assistant session.")
-                .font(SettingsStyle.note).foregroundStyle(.secondary).padding(.horizontal, 13)
-        }
-    }
-
-    private func row(_ component: AgentToolsReport.Component, actionable: Bool, setup: Bool = false) -> some View {
-        let command = component.id == "cc-box"
-        return HStack(spacing: 9) {
-            AgentMark(id: component.id)
-                .frame(width: 28, height: 28)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(component.name).font(SettingsStyle.action)
-                if command {
-                    Text("Shared file transfer tool").font(SettingsStyle.note).foregroundStyle(.secondary)
-                }
-            }
-            Spacer(minLength: 0)
-            if actionable && !tools.isWorking {
-                let title = component.status == .notInstalled ? "Set Up" : "Update"
-                Button(title, action: tools.setUp)
-                    .buttonStyle(ClipPrimaryButton())
-                    .padding(.vertical, 4)
-                    .accessibilityLabel("\(title) \(component.name)")
-            } else if !command && component.status == .upToDate {
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 16)).foregroundStyle(.green)
-                    .accessibilityLabel("Connected").help("Connected")
-            } else {
-                Text(statusText(component)).foregroundStyle(.secondary).fixedSize()
-            }
-        }
-        .font(SettingsStyle.note).padding(.horizontal, 13).frame(minHeight: setup ? 42 : 52)
-        .accessibilityElement(children: .contain)
-    }
-
-    private func statusText(_ component: AgentToolsReport.Component) -> String {
-        switch component.status {
-        case .upToDate: component.id == "cc-box" ? "Up to date" : "Connected"
-        case .notInstalled: "Not set up"
-        case .outdated: "Update available"
-        case .blocked, .userModified: "Needs review"
-        case .unknown: "Unavailable"
         }
     }
 }
