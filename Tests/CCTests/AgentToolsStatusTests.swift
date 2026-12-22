@@ -14,7 +14,6 @@ struct AgentToolsStatusTests {
         first.checkAfterVersionChange()
         try await finish(first)
         #expect(first.report?.status == .notInstalled)
-        #expect(first.report?.menuNotice == "Set Up AI Tools")
         #expect(await checks.count == 1)
 
         let relaunched = AgentToolsStatusController(defaults: defaults, version: "1", checker: { await checks.next() })
@@ -28,7 +27,6 @@ struct AgentToolsStatusTests {
         updated.checkAfterVersionChange()
         try await finish(updated)
         #expect(updated.report?.status == .upToDate)
-        #expect(updated.report?.menuNotice == nil)
         #expect(await checks.count == 2)
     }
 
@@ -40,7 +38,6 @@ struct AgentToolsStatusTests {
         let controller = AgentToolsStatusController(defaults: defaults, version: "1", checker: { await checks.next() })
         controller.checkAfterVersionChange()
         try await finish(controller)
-        #expect(controller.report?.menuNotice == "Update AI Tools")
 
         controller.refresh()
         controller.refresh()
@@ -48,7 +45,6 @@ struct AgentToolsStatusTests {
         try await finish(controller)
         #expect(await checks.count == 2)
         #expect(controller.report?.status == .upToDate)
-        #expect(controller.report?.menuNotice == nil)
     }
 
     @Test func failedChecksStayUnknownAndDoNotSuppressTheNextLaunchCheck() async throws {
@@ -63,7 +59,6 @@ struct AgentToolsStatusTests {
         first.refresh()
         try await finish(first)
         #expect(first.report?.status == .unknown)
-        #expect(first.report?.menuNotice == nil)
 
         let relaunched = AgentToolsStatusController(defaults: defaults, version: "1", checker: { await checks.next() })
         #expect(relaunched.report == nil)
@@ -71,8 +66,6 @@ struct AgentToolsStatusTests {
         try await finish(relaunched)
         #expect(await checks.count == 3)
         #expect(relaunched.report?.status == .userModified)
-        #expect(relaunched.report?.message.contains("Review your changes") == true)
-        #expect(relaunched.report?.menuNotice == nil)
     }
 
     @Test func checkerUsesExplicitPathsAndRejectsInvalidOrFailedOutput() async throws {
@@ -90,7 +83,7 @@ struct AgentToolsStatusTests {
         [[ "$#" == 1 && "$1" == --check ]] || exit 8
         [[ "$CC_INSTALL_APP/Contents/Resources/install_agent_tools.sh" == "$0" ]] || exit 9
         [[ -d "$CC_INSTALL_HOME" && "$CC_INSTALL_HOME" == *"Other User's Home" ]] || exit 10
-        printf '%s\\n' '{"status":"outdated","cli":"up-to-date","codex":"outdated","claude":"not-installed","antigravity":"up-to-date","grok":"not-installed","legacy_cli":"managed"}'
+        printf '%s\\n' '{"status":"outdated","cli":"up-to-date","codex":"outdated","claude":"not-installed","antigravity":"up-to-date","grok":"not-installed"}'
         """
         try body.write(to: script, atomically: true, encoding: .utf8)
         let checker = AgentToolsChecker(appURL: app, homeURL: home)
@@ -101,10 +94,9 @@ struct AgentToolsStatusTests {
         #expect(valid.claude == .notInstalled)
         #expect(valid.antigravity == .upToDate)
         #expect(valid.grok == .notInstalled)
-        #expect(valid.legacyCLI == .managed)
 
-        let previous = body.replacingOccurrences(of: #""grok":"not-installed","#, with: "")
-        try previous.write(to: script, atomically: true, encoding: .utf8)
+        let incomplete = body.replacingOccurrences(of: #","grok":"not-installed""#, with: "")
+        try incomplete.write(to: script, atomically: true, encoding: .utf8)
         #expect(await Task.detached { checker.check() }.value == .unknown)
         try "printf '%s\\n' '{\"status\":\"up-to-date\",\"cli\":\"up-to-date\",\"codex\":\"up-to-date\",\"claude\":\"up-to-date\",\"legacy_cli\":\"absent\"}'".write(to: script, atomically: true, encoding: .utf8)
         #expect(await Task.detached { checker.check() }.value == .unknown)
@@ -122,7 +114,7 @@ struct AgentToolsStatusTests {
         defer { defaults.removePersistentDomain(forName: suite) }
         let actions = SetupActions(reports: [report(.notInstalled), report(.upToDate)], installSucceeds: true)
         let controller = AgentToolsStatusController(defaults: defaults, version: "1",
-            installer: { await actions.install() }, checker: { await actions.check() })
+            installer: { _, _ in await actions.install() }, checker: { await actions.check() })
         controller.refresh()
         try await finish(controller)
         controller.setUp()
@@ -132,7 +124,7 @@ struct AgentToolsStatusTests {
         #expect(controller.report?.isConfigured == true)
         #expect(controller.operationMessage?.contains("Antigravity") == true)
         #expect(controller.operationMessage?.contains("Grok Build") == true)
-        #expect(!controller.needsAttention)
+        #expect(controller.report?.hasProblem == false)
         #expect(controller.errorMessage == nil)
         #expect(await actions.events == ["check", "install", "check"])
     }
@@ -143,10 +135,9 @@ struct AgentToolsStatusTests {
         defer { defaults.removePersistentDomain(forName: suite) }
         let actions = SetupActions(reports: [report(.outdated), report(.upToDate)], installSucceeds: false)
         let controller = AgentToolsStatusController(defaults: defaults, version: "1",
-            installer: { await actions.install() }, checker: { await actions.check() })
+            installer: { _, _ in await actions.install() }, checker: { await actions.check() })
         controller.refresh()
         try await finish(controller)
-        #expect(controller.setupTitle == "Update")
         controller.setUp()
         try await finish(controller)
         #expect(controller.report?.isConfigured == true)
@@ -157,11 +148,10 @@ struct AgentToolsStatusTests {
 
     @Test(arguments: [
         AgentToolsReport.unknown,
-        AgentToolsReport(status: .outdated, cli: .upToDate, codex: .outdated, claude: .upToDate, antigravity: .upToDate, grok: .upToDate, legacyCLI: .absent),
-        AgentToolsReport(status: .upToDate, cli: .upToDate, codex: .upToDate, claude: .notInstalled, antigravity: .upToDate, grok: .upToDate, legacyCLI: .absent),
-        AgentToolsReport(status: .upToDate, cli: .upToDate, codex: .upToDate, claude: .upToDate, antigravity: .notInstalled, grok: .upToDate, legacyCLI: .absent),
-        AgentToolsReport(status: .upToDate, cli: .upToDate, codex: .upToDate, claude: .upToDate, antigravity: .upToDate, grok: .notInstalled, legacyCLI: .absent),
-        AgentToolsReport(status: .upToDate, cli: .upToDate, codex: .upToDate, claude: .upToDate, antigravity: .upToDate, grok: .upToDate, legacyCLI: .managed)
+        AgentToolsReport(status: .outdated, cli: .upToDate, codex: .outdated, claude: .upToDate, antigravity: .upToDate, grok: .upToDate),
+        AgentToolsReport(status: .upToDate, cli: .upToDate, codex: .upToDate, claude: .notInstalled, antigravity: .upToDate, grok: .upToDate),
+        AgentToolsReport(status: .upToDate, cli: .upToDate, codex: .upToDate, claude: .upToDate, antigravity: .notInstalled, grok: .upToDate),
+        AgentToolsReport(status: .upToDate, cli: .upToDate, codex: .upToDate, claude: .upToDate, antigravity: .upToDate, grok: .notInstalled)
     ])
     func anExitZeroWithoutCompleteReadbackIsNotSuccess(_ readback: AgentToolsReport) async throws {
         let suite = "AgentToolsTests.\(UUID().uuidString)"
@@ -169,7 +159,7 @@ struct AgentToolsStatusTests {
         defer { defaults.removePersistentDomain(forName: suite) }
         let actions = SetupActions(reports: [report(.notInstalled), readback], installSucceeds: true)
         let controller = AgentToolsStatusController(defaults: defaults, version: "1",
-            installer: { await actions.install() }, checker: { await actions.check() })
+            installer: { _, _ in await actions.install() }, checker: { await actions.check() })
         controller.refresh()
         try await finish(controller)
         controller.setUp()
@@ -177,7 +167,6 @@ struct AgentToolsStatusTests {
         #expect(controller.report == readback)
         #expect(controller.operationMessage == nil)
         #expect(controller.errorMessage?.contains("could not be confirmed") == true)
-        #expect(controller.message != "AI tools are configured.")
     }
 
     @Test func repeatedSetupAndRefreshCannotOverlapTheInstallOrItsReadback() async throws {
@@ -186,7 +175,7 @@ struct AgentToolsStatusTests {
         defer { defaults.removePersistentDomain(forName: suite) }
         let actions = SetupActions(reports: [report(.notInstalled), report(.upToDate)], installSucceeds: true, holdInstall: true)
         let controller = AgentToolsStatusController(defaults: defaults, version: "1",
-            installer: { await actions.install() }, checker: { await actions.check() })
+            installer: { _, _ in await actions.install() }, checker: { await actions.check() })
         controller.refresh()
         try await finish(controller)
         controller.setUp()
@@ -212,7 +201,7 @@ struct AgentToolsStatusTests {
         defer { defaults.removePersistentDomain(forName: suite) }
         let actions = SetupActions(reports: [report(status)], installSucceeds: true)
         let controller = AgentToolsStatusController(defaults: defaults, version: "1",
-            installer: { await actions.install() }, checker: { await actions.check() })
+            installer: { _, _ in await actions.install() }, checker: { await actions.check() })
         controller.refresh()
         try await finish(controller)
         #expect(!controller.canSetUp)
@@ -229,7 +218,7 @@ struct AgentToolsStatusTests {
         defer { defaults.removePersistentDomain(forName: suite) }
         let actions = SetupActions(reports: [report(.notInstalled), .unknown, report(.upToDate)], installSucceeds: false)
         let controller = AgentToolsStatusController(defaults: defaults, version: "1",
-            installer: { await actions.install() }, checker: { await actions.check() })
+            installer: { _, _ in await actions.install() }, checker: { await actions.check() })
         controller.refresh()
         try await finish(controller)
         controller.setUp()
@@ -259,7 +248,7 @@ struct AgentToolsStatusTests {
         [[ "$CC_INSTALL_HOME" == *"Other User's Home" ]] || exit 11
         if [[ "$#" == 1 && "$1" == --check ]]; then
           if [[ -f "$CC_INSTALL_HOME/installed" ]]; then state=up-to-date; else state=not-installed; fi
-          printf '{"status":"%s","cli":"%s","codex":"%s","claude":"%s","antigravity":"%s","grok":"%s","legacy_cli":"absent"}\\n' "$state" "$state" "$state" "$state" "$state" "$state"
+          printf '{"status":"%s","cli":"%s","codex":"%s","claude":"%s","antigravity":"%s","grok":"%s"}\\n' "$state" "$state" "$state" "$state" "$state" "$state"
         elif [[ "$#" == 0 ]]; then
           if IFS= read -r input; then exit 12; fi
           printf 'installer output is not a completion check\\n'
@@ -282,44 +271,75 @@ struct AgentToolsStatusTests {
         #expect(await Task.detached { !installer.install() }.value)
     }
 
-    @Test func singleGrokSetupAndBulkUpdateShowDifferentActions() {
+    @Test func selectedClientsAreVerifiedIndependently() async throws {
+        let suite = "cc.individual.\(UUID())"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let selected = AgentToolsReport(status: .outdated, cli: .upToDate, codex: .upToDate, claude: .notInstalled,
+                                        antigravity: .notInstalled, grok: .notInstalled)
+        let checks = CheckResults([report(.notInstalled), selected, selected, selected])
+        let controller = AgentToolsStatusController(defaults: defaults, installer: { clients, _ in
+            #expect(clients?.count == 1)
+            return true
+        }, checker: { await checks.next() })
+        controller.refresh()
+        try await finish(controller)
+        controller.change(["codex"])
+        try await finish(controller)
+        #expect(controller.connectionSummary == "1 connected" && controller.report?.hasProblem == false)
+        controller.change(["grok"])
+        try await finish(controller)
+        #expect(controller.connectionSummary == "Needs attention")
+        controller.change(["codex"], disconnect: true)
+        try await finish(controller)
+        #expect(controller.errorMessage != nil)
+    }
+
+    @Test func missingAndOutdatedSkillsHaveDistinctSummaries() {
         let missing = AgentToolsReport(status: .outdated, cli: .upToDate, codex: .upToDate, claude: .upToDate,
-                                       antigravity: .upToDate, grok: .notInstalled, legacyCLI: .absent)
-        #expect(missing.connectionSummary == "Grok Build not set up")
-        #expect(missing.singleChange?.id == "grok" && missing.canSetUp)
-        #expect(missing.menuNotice == "Set Up AI Tools" && !missing.isConfigured)
+                                       antigravity: .upToDate, grok: .notInstalled)
+        #expect(missing.connectionSummary == "3 connected")
         let update = AgentToolsReport(status: .outdated, cli: .upToDate, codex: .upToDate, claude: .upToDate,
-                                      antigravity: .upToDate, grok: .outdated, legacyCLI: .absent)
-        #expect(update.needsUpdate && update.singleChange?.id == "grok")
+                                      antigravity: .upToDate, grok: .outdated)
+        #expect(update.connectionSummary == "Update available")
         let multiple = AgentToolsReport(status: .outdated, cli: .upToDate, codex: .outdated, claude: .upToDate,
-                                        antigravity: .upToDate, grok: .notInstalled, legacyCLI: .absent)
+                                        antigravity: .upToDate, grok: .notInstalled)
         #expect(multiple.connectionSummary == "Update available")
-        #expect(multiple.canSetUp && multiple.needsUpdate && multiple.singleChange == nil)
-        let legacy = AgentToolsReport(status: .outdated, cli: .upToDate, codex: .upToDate, claude: .upToDate,
-                                      antigravity: .upToDate, grok: .notInstalled, legacyCLI: .managed)
-        #expect(legacy.canSetUp && legacy.singleChange == nil)
         #expect(report(.upToDate).connectionSummary == "4 connected")
     }
 
     @Test func sharedCommandIsSeparateFromTheFourAssistants() {
         let commandOnly = AgentToolsReport(status: .outdated, cli: .outdated, codex: .upToDate,
-                                          claude: .upToDate, antigravity: .upToDate, grok: .upToDate, legacyCLI: .absent)
+                                          claude: .upToDate, antigravity: .upToDate, grok: .upToDate)
         #expect(commandOnly.skills.map(\.id) == ["codex", "claude", "grok", "antigravity"])
         #expect(commandOnly.command.id == "cc-box")
-        #expect(commandOnly.singleChange?.id == commandOnly.command.id)
+        #expect(commandOnly.commandNotice == "Update available")
         #expect(commandOnly.connectionSummary == "Update available")
+    }
+
+    @Test func commandNoticeOnlyAppearsWhenTheSharedCommandNeedsAttention() {
+        #expect(report(.notInstalled).commandNotice == nil)
+        #expect(report(.upToDate).commandNotice == nil)
+        for state in [AgentToolsReport.Status.blocked, .userModified, .unknown] {
+            #expect(report(state).commandNotice == "Needs attention")
+        }
+        let missing = AgentToolsReport(status: .outdated, cli: .notInstalled, codex: .upToDate,
+                                       claude: .notInstalled, antigravity: .notInstalled, grok: .notInstalled)
+        #expect(missing.commandNotice == "Not set up")
+        let skillOnly = AgentToolsReport(status: .outdated, cli: .upToDate, codex: .outdated,
+                                         claude: .notInstalled, antigravity: .notInstalled, grok: .notInstalled)
+        #expect(skillOnly.commandNotice == nil)
     }
 
     @Test(arguments: [AgentToolsReport.Status.blocked, .userModified, .unknown])
     func grokMustBeSafeBeforeOfferingSetup(_ state: AgentToolsReport.Status) {
         let unsafe = AgentToolsReport(status: .outdated, cli: .upToDate, codex: .upToDate, claude: .upToDate,
-                                      antigravity: .upToDate, grok: state, legacyCLI: .absent)
+                                      antigravity: .upToDate, grok: state)
         #expect(!unsafe.isConfigured && !unsafe.canSetUp)
-        #expect(unsafe.singleChange == nil && unsafe.menuNotice == nil)
     }
 
     private func report(_ status: AgentToolsReport.Status) -> AgentToolsReport {
-        AgentToolsReport(status: status, cli: status, codex: status, claude: status, antigravity: status, grok: status, legacyCLI: .absent)
+        AgentToolsReport(status: status, cli: status, codex: status, claude: status, antigravity: status, grok: status)
     }
 
     private func finish(_ controller: AgentToolsStatusController) async throws {

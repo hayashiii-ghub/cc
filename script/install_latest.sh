@@ -77,8 +77,6 @@ install_app() (
   local backup_app="$install_dir/.$APP_BUNDLE_NAME.app.backup.$$"
   local cli_destination="$INSTALL_HOME/.local/bin/cc-box"
   local cli_binary="$destination_app/Contents/Helpers/cc-box"
-  local name previous_cli_destination
-  local previous_cli_managed=0
   local cli_managed=0
   local app_installed=0
   local success=0
@@ -130,15 +128,7 @@ install_app() (
       || { echo "Preserving an existing recovery path: $existing" >&2; exit 1; }
   done
 
-  # Existing cc-box links keep their inode across app updates. The old
-  # command and skills are switched by the explicit agent-tools installer.
-  for name in cc-shelf cc:; do
-    previous_cli_destination="$INSTALL_HOME/.local/bin/$name"
-    if [[ -L "$previous_cli_destination" && "$(readlink "$previous_cli_destination")" == "$destination_app/Contents/Helpers/$name" ]]; then
-      previous_cli_managed=1
-    fi
-  done
-  if [[ -L "$cli_destination" && "$(readlink "$cli_destination")" == "$cli_binary" ]] || (( previous_cli_managed )); then
+  if [[ -L "$cli_destination" && "$(readlink "$cli_destination")" == "$cli_binary" ]]; then
     cli_managed=1
     [[ ! -L "$INSTALL_HOME/.local" && ! -L "$INSTALL_HOME/.local/bin" ]] \
       || { echo "Preserving a symlinked CLI directory." >&2; exit 1; }
@@ -165,10 +155,6 @@ install_app() (
     || { echo "Installed cc.app failed validation" >&2; exit 1; }
   run_install xattr -dr com.apple.quarantine "$destination_app" 2>/dev/null || true
   success=1
-  if (( previous_cli_managed )); then
-    printf 'To switch the CLI to cc-box and update its skills, run:\n  CC_INSTALL_HOME=%q CC_INSTALL_APP=%q %q\n' \
-      "$INSTALL_HOME" "$destination_app" "$destination_app/Contents/Resources/install_agent_tools.sh"
-  fi
 )
 
 INSTALL_DIR="$(choose_install_dir)"

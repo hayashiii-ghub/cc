@@ -26,14 +26,14 @@ struct FinderSettingsTests {
         defer { defaults.removePersistentDomain(forName: suite) }
         let first = SettingsNavigation<FinderSettings.Page>(defaults: defaults)
         first.page = .about
-        #expect(!first.showSetupOnce(.agents, needed: true))
+        #expect(!first.showSetupOnce(needed: true))
         #expect(first.page == .about)
         first.page = nil
-        #expect(first.showSetupOnce(.agents, needed: true))
-        #expect(first.page == .agents)
+        #expect(first.showSetupOnce(needed: true))
+        #expect(first.setupStep == 0 && first.page == nil)
         first.page = nil
         let next = SettingsNavigation<FinderSettings.Page>(defaults: defaults)
-        #expect(!next.showSetupOnce(.agents, needed: true))
+        #expect(!next.showSetupOnce(needed: true))
         #expect(next.page == nil)
     }
 
@@ -107,7 +107,7 @@ struct FinderSettingsTests {
         var opened: [URL] = []
         let folder = BoxController(box: box, showInFinder: { url in
             let files = try? FileManager.default.contentsOfDirectory(atPath: url.path).sorted()
-            #expect(files == ["Pinned", "Snippets"])
+            #expect(files == ["Pinned", "Snippets", "cc Inbox"])
             opened.append(url)
         })
         folder.open()
@@ -116,6 +116,25 @@ struct FinderSettingsTests {
         try await waitForCount(0, in: folder)
         #expect(opened == [box.root])
         _ = try await waitForIcon(in: folder)
+    }
+
+    @Test func shortcutOpensTheInboxAndTheFinderButtonStillOpensItsParent() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let box = CCBox(root: root)
+        var opened: [URL] = []
+        let folder = BoxController(box: box, showInFinder: { url in
+            #expect(FileManager.default.fileExists(atPath: url.path))
+            opened.append(url)
+        })
+        folder.openInbox()
+        try await waitForCount(0, in: folder)
+        #expect(opened == [box.inbox])
+        folder.open()
+        for _ in 0..<100 where opened.count < 2 {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(opened == [box.inbox, box.root])
     }
 
     @Test func slowFinderIconDoesNotBlockSettingsOrCounts() async throws {
@@ -153,7 +172,7 @@ struct FinderSettingsTests {
         folder.observeExistingFolder()
         try await waitForCount(0, in: folder)
         _ = try await waitForIcon(in: folder)
-        let note = box.root.appendingPathComponent("Reply.txt")
+        let note = box.inbox.appendingPathComponent("Reply.txt")
         try Data("Hi!".utf8).write(to: note)
         try await waitForCount(1, in: folder)
         try files.moveItem(at: note, to: box.root.appendingPathComponent("Snippets/Reply.txt"))
@@ -233,6 +252,11 @@ struct FinderSettingsTests {
 
     @Test func finderSettingsNavigation() async throws {
         guard let output = ProcessInfo.processInfo.environment["CC_TEST_RENDER"] else { return }
+        if ProcessInfo.processInfo.environment["SETTINGS_TEST_BUNDLE"] != nil {
+            for name in ["SettingsWordmark.svg", "LICENSE", "THIRD_PARTY_NOTICES.md"] {
+                try #require(SettingsStyle.resources.url(forResource: name, withExtension: nil) != nil)
+            }
+        }
         _ = NSApplication.shared
         let suite = "cc.finder.\(UUID())"
         let defaults = try #require(UserDefaults(suiteName: suite))
@@ -244,12 +268,13 @@ struct FinderSettingsTests {
         defer { try? FileManager.default.removeItem(at: temporary) }
         let box = CCBox(root: temporary)
         try box.prepare()
+        let outside = box.root.appendingPathComponent("Outside.txt")
+        try Data("not a transfer".utf8).write(to: outside)
         for index in 1...5 { _ = try box.addText("Sample", title: "File \(index)") }
-        let image = try folderArtwork()
-        try #require(NSWorkspace.shared.setIcon(image, forFile: box.root.path, options: []))
-        let folder = BoxController(box: box)
+        let folder = BoxController(box: box, defaults: defaults)
         folder.observeExistingFolder()
         let icon = try await waitForIcon(in: folder)
+        try #require(FileManager.default.fileExists(atPath: box.root.appendingPathComponent("Icon\r").path))
         let folderPreview = NSImage(size: NSSize(width: 256, height: 256), flipped: false) { rect in
             icon.draw(in: rect)
             return true
@@ -262,13 +287,18 @@ struct FinderSettingsTests {
             var status = Status.notInstalled
             func change(to status: Status) { self.status = status }
             func check() -> AgentToolsReport {
+                if status == .blocked {
+                    return AgentToolsReport(status: .blocked, cli: .upToDate, codex: .blocked, claude: .upToDate,
+                                            antigravity: .upToDate, grok: .upToDate,
+                                            blocker: "The Codex skill has been edited.", blockerPath: "/tmp/cc-test-skill")
+                }
                 let skill: Status = status == .outdated ? .upToDate : status
                 return AgentToolsReport(status: status, cli: status, codex: skill, claude: skill,
-                                        antigravity: skill, grok: skill, legacyCLI: .absent)
+                                        antigravity: skill, grok: skill)
             }
         }
         let preview = Preview()
-        let tools = AgentToolsStatusController(defaults: defaults, installer: {
+        let tools = AgentToolsStatusController(defaults: defaults, installer: { _, _ in
             await preview.change(to: .upToDate)
             return true
         }, checker: { await preview.check() })
@@ -306,8 +336,12 @@ struct FinderSettingsTests {
         window.appearance = NSAppearance(named: .darkAqua)
         try await waitForCount(5, in: folder)
         try await render("first-setup")
-        #expect(navigation.page == .agents)
-        #expect(window.frame.width == 698)
+        #expect(navigation.setupStep == 0 && navigation.page == nil)
+        #expect(window.frame.width == 342)
+        for step in 1...2 {
+            navigation.setupStep = step
+            try await render("first-setup-\(step)")
+        }
         try await press(kVK_Escape)
         tools.refresh()
         try await render("deferred")
@@ -328,6 +362,11 @@ struct FinderSettingsTests {
             try await press(kVK_DownArrow)
             #expect(window.frame.width == 698 && window.frame.minX == home.minX)
             try await render(page.rawValue)
+            if page == .general || page == .about || page == .location {
+                window.appearance = NSAppearance(named: .darkAqua)
+                try await render("\(page.rawValue)-dark")
+                window.appearance = NSAppearance(named: .aqua)
+            }
             if page == .shortcuts {
                 func recorder(in view: NSView) -> ShortcutRecorderButton? {
                     if let button = view as? ShortcutRecorderButton, !button.visibleRect.isEmpty { return button }
@@ -350,11 +389,17 @@ struct FinderSettingsTests {
             if page == .agents {
                 window.appearance = NSAppearance(named: .darkAqua)
                 try await render("tools-dark")
+                await preview.change(to: .blocked)
+                tools.refresh()
+                try await render("tools-blocked")
+                #expect(tools.report?.commandNotice == nil && tools.report?.blockerPath != nil)
+                #expect(tools.connectionSummary == "Needs attention")
                 for state in [AgentToolsReport.Status.outdated, .notInstalled] {
                     await preview.change(to: state)
                     tools.refresh()
                     try await render("tools-\(state.rawValue)")
-                    let point = NSPoint(x: 638, y: host.bounds.height - (state == .outdated ? 308 : 365))
+                    // Update has a trailing menu and Set Up does not.
+                    let point = NSPoint(x: state == .outdated ? 607 : 641, y: host.bounds.height - 134)
                     for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
                         let event = try #require(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
                             timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
@@ -363,7 +408,7 @@ struct FinderSettingsTests {
                     }
                     try await render("tools-\(state.rawValue)-done")
                     #expect(tools.report?.isConfigured == true)
-                    #expect(tools.operationMessage != nil)
+                    #expect(tools.operationMessage?.contains("Codex") == true)
                 }
                 window.appearance = NSAppearance(named: .aqua)
             }
@@ -392,5 +437,7 @@ struct FinderSettingsTests {
         try await press(kVK_Escape)
         try await press(kVK_Escape)
         #expect(!window.isVisible)
+        #expect(try String(contentsOf: outside, encoding: .utf8) == "not a transfer")
+        #expect(try box.transferCount() == 5)
     }
 }

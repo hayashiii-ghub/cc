@@ -4,26 +4,20 @@ Finderのフォルダで、Mac上のAIとファイルのコピーを受け渡し
 
 **macOS 26以降・Apple Silicon / Intel** · [サイトで試す](https://cc.shigoto.dev) · [最新版をダウンロード（DMG）](https://github.com/hayashiii-ghub/cc/releases/latest/download/cc-macos.dmg) · [更新履歴](https://github.com/hayashiii-ghub/cc/releases)
 
-以下はFinder版（v0.7.0以降）の手順です。v0.6.0をお使いの方は[棚版の使い方](https://github.com/hayashiii-ghub/cc/blob/v0.6.0/README.md)をご覧ください。
-
 ## セットアップ
 
 DMGまたはZIPを開き、`cc.app` を「アプリケーション」に移します。
 Appleの公証は受けていません。[初回起動がブロックされたら](https://support.apple.com/102445)、配布元を確認したうえで、システム設定の「プライバシーとセキュリティ」から「このまま開く」を選びます。
 
-初めて設定を開いたとき、AI連携が未設定なら隣に「AI Tools」が開きます。「Not Now」で閉じた場合はメニューバーの「cc:」から「AI Tools」を開けます。「Set Up」を押すと、共通のCLIと、Codex・Claude Code・Antigravity・Grok Build用のスキルが入ります。名前はどちらも `cc-box` です。設定後はAIで新しいセッションを開いてください。
-
-旧版の `cc-shelf`・`cc-handoff` を使っている場合は「AI Tools」で更新してください。選んだアプリの旧CLIリンクと未編集の旧スキルを移行し、手で編集した旧スキルは残します。自作のスクリプトからは `cc-box` を呼び出してください。
+初期の保存先は `~/Documents/cc` です。初回は保存先を選び、Finderの使い方を確認してから、連携したいAIを選びます。「Not Now」で後回しにできます。あとから「Integrations」でCodex・Claude Code・Antigravity・Grok Buildごとに「Set Up」「Update」「Disconnect」を選べます。選んだAIのスキルと共通CLIの名前はどちらも `cc-box` です。設定後はAIで新しいセッションを開いてください。解除しても共通CLIは残ります。
 
 <a name="finderで受け渡す"></a>
 
 ## 使い方
 
-設定で「Open in Finder」を押すと、最初は「書類」の `cc` が開きます。保存先に独自のアイコンがなければ、cc: のロゴ入りフォルダになります。よく使う場合はFinderのサイドバーにドラッグできます。cc: を終了しても、このフォルダと `cc-box` は使えます。
+「Open in Finder」で保存先のフォルダ全体を開きます。`cc Inbox` が普段の受け渡し場所です。右の数字はInbox内の件数です。よく使う場合はFinderのサイドバーにドラッグしてください。素材は `Pinned`、定型文は `Snippets` に保存できます。以前から保存先の直下にあるファイルは自動では移動しません。引き続きAIと受け渡すものだけ `cc Inbox` に入れてください。
 
-普段の受け渡しは `cc` 直下で行います。設定の保存先の横には `cc-box list` と同じ件数が表示されます。よく使う素材用の `Pinned` と定型文（`.txt`）用の `Snippets` は自動で作られ、件数には含まれません。残したいものはFinderで移動し、AIには `Pinned/Logo.png` のように指定してください。同名のフォルダはそのまま使い、既存のファイルは自動で移動しません。
-
-- cc: の起動中は **Option + C** でフォルダを開けます。Finderでファイルを選んで0.35秒以上長押しすると、選択したファイルをコピーします。初回はFinderの操作許可が必要です。
+- cc: の起動中に **Option + C** を短く押すと、`cc Inbox` を直接開きます。Finderでファイルを選んで0.35秒以上長押しすると、選択したファイルを `cc Inbox` にコピーします。初回はFinderの操作許可が必要です。
 - `Snippets` 直下のテキストファイルを1つ選んで **Option + C** を長押しすると、本文をコピーします。貼り付け先で **⌘V** を押してください。ほかの場所でも、Finderでテキストファイルを右クリックして「サービス → Copy Text」を選べます。2 MiBまでのUTF-8またはBOM付きUTF-16に対応しています。
 - メニューバーのフォルダを右クリックして「Copy Files…」を選ぶか、Finderの「サービス → Copy to cc:」でも原本を残してコピーできます。Finderで普通にドラッグするとファイルが移動する場合があります。
 - AIに「ccに入れた画像を使って」「結果をccに入れて」と伝えます。Finderで名前を変えたら新しいファイル名で指定してください。
@@ -43,7 +37,7 @@ cc-box list Snippets
 cc-box get "Snippets/Reply.txt" --text
 ```
 
-`cc-box list` は受け渡し中の項目だけを表示します。`Pinned` と `Snippets` はそれぞれ指定して中身を確認できます。どちらも直下の項目を扱えます。
+`cc-box list` はInbox内の項目だけを表示します。`Pinned` と `Snippets` はそれぞれ指定して中身を確認できます。どちらも直下の項目を扱えます。
 
 名前が重なると追加は止まります。明示的に差し替えるには `cc-box replace "example.png" "/path/to/revision.png"`、取り除くには `cc-box remove "example.png"` を使います。いずれも対象の旧ファイルはMacのゴミ箱に入ります。フォルダを指定すると中身も対象です。`Pinned` と `Snippets` 自体はCLIから差し替えたり削除したりできません。
 
@@ -51,15 +45,14 @@ cc-box get "Snippets/Reply.txt" --text
 
 メニューバーの「cc:」入りフォルダをクリックすると設定が開きます。「Show in menu bar」は初期設定でオンです。オフにしてもショートカットは使えます。設定に戻るには「アプリケーション」から `cc.app` をもう一度開きます。
 
-- 「Change…」で別の専用フォルダを選べます。選択したフォルダ内のファイルはAI連携の対象になります。前のフォルダの中身は移動しません。書類をiCloudで同期しているときは受け渡し用のコピーも同期対象です。
+- 「Location」で保存先を選びます。「On This Mac」は初期の `~/Documents/cc` です。「書類」のiCloud同期を有効にしている場合、このフォルダも同期されます。「Choose Folder…」では任意のフォルダを指定できます。「iCloud Drive」では `cc Inbox`・`Pinned`・`Snippets` を同期します。削除も同期されます。iPhone側では「ファイル → iCloud Drive → cc」を開きます。保存先を変更しても以前のファイルは元の場所に残ります。AIフォルダの入口は新しい場所に移ります。
+- 「AI Folder」で指示・メモリ・スキルへのFinderエイリアスを個別に表示できます。「Add Project…」でプロジェクトの指示書を追加できます。同じ名前のプロジェクトは同時に登録できません。「Remove…」でそのプロジェクトのエイリアスだけを外せます。開いて編集すると原本が変わります。AIの原本は同期・受け渡しの対象外です。
+
 - 「Shortcuts」でキーの表示をクリックし、新しい組み合わせを押します。Escか再クリックで入力を取り消せます。「Reset to ⌥C」で初期設定に戻せます。
-- 「AI Tools」で連携を確認できます。左下の「?」はヘルプ、右下の電源は終了です。
+- 「General」にメニューバー表示、ログイン時の起動、ヘルプ、ライセンス、終了があります。
+
 - 「Open at login」でログイン時の起動を切り替えます。更新後に「Operation not permitted」と出た場合は、システム設定の「一般 → ログイン項目と機能拡張 → ログイン時に開く」に以前の「cc」が残っていれば、その項目だけを「−」で外し、cc: でオンにし直してください。
-- 本体の更新は「About cc:」を開き、ロゴ横で確認します。「Install」でダウンロードし、「Relaunch」で再起動します。「Learn More」と表示される版はリンク先の手順で更新してください。
-
-## 以前の棚を使っていた方へ
-
-Finder版はクリップボードの履歴を記録しません。以前の棚やピンは元の保存先に残り、新しいフォルダには自動で移りません。必要な項目は[棚版](https://github.com/hayashiii-ghub/cc/releases/tag/v0.6.0)で書き出し、Finderでコピーしてください。旧版の依頼・返信コマンドはFinder版では使えません。
+- 本体の更新は「Version」で確認します。「Install」でダウンロードし、「Relaunch」で再起動します。「Learn More」と表示される版はリンク先の手順で更新してください。
 
 ## ソースから実行する
 

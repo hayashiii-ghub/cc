@@ -12,29 +12,19 @@ struct AgentToolsReport: Codable, Equatable, Sendable {
         case unknown
     }
 
-    enum LegacyCLI: String, Codable, Sendable {
-        case absent, managed, unrelated, unknown
-    }
-
     let status: Status
     let cli: Status
     let codex: Status
     let claude: Status
     let antigravity: Status
     let grok: Status
-    let legacyCLI: LegacyCLI
     /// What stands in the way of setup, and where it is. The check's JSON has neither; `AgentToolsChecker` adds them.
     var blocker: String?
     var blockerPath: String?
 
-    enum CodingKeys: String, CodingKey {
-        case status, cli, codex, claude, antigravity, grok, blocker, blockerPath
-        case legacyCLI = "legacy_cli"
-    }
-
     static let unknown = AgentToolsReport(
         status: .unknown, cli: .unknown, codex: .unknown, claude: .unknown, antigravity: .unknown,
-        grok: .unknown, legacyCLI: .unknown
+        grok: .unknown
     )
 
     struct Component: Identifiable, Sendable {
@@ -53,38 +43,11 @@ struct AgentToolsReport: Codable, Equatable, Sendable {
 
     var isConfigured: Bool {
         status == .upToDate && components.allSatisfy { $0.status == .upToDate }
-            && (legacyCLI == .absent || legacyCLI == .unrelated)
     }
 
     var canSetUp: Bool {
         [.notInstalled, .outdated].contains(status)
             && components.allSatisfy { [.upToDate, .notInstalled, .outdated].contains($0.status) }
-            && legacyCLI != .unknown
-    }
-
-    // The installer always handles the full set. Only offer a row action when that row is the sole change.
-    var singleChange: Component? {
-        guard canSetUp, legacyCLI != .managed else { return nil }
-        let pending = components.filter { $0.status != .upToDate }
-        return pending.count == 1 ? pending.first : nil
-    }
-
-    var needsUpdate: Bool { status == .outdated && singleChange?.status != .notInstalled }
-
-    var message: String {
-        switch status {
-        case .upToDate: isConfigured ? "AI tools are configured." : "AI tool status needs another check."
-        case .notInstalled: "AI tools are not set up."
-        case .outdated: needsUpdate ? "AI tools need an update." : "AI tools are not set up."
-        case .userModified: "A skill was edited. Review your changes before setup."
-        case .blocked: "Existing files or links need review before setup."
-        case .unknown: "Couldn’t check AI tools."
-        }
-    }
-
-    var menuNotice: String? {
-        guard canSetUp else { return nil }
-        return needsUpdate ? "Update AI Tools" : "Set Up AI Tools"
     }
 }
 
@@ -166,8 +129,10 @@ struct AgentToolsInstaller: Sendable {
     let appURL: URL
     let homeURL: URL
 
-    func install() -> Bool {
-        let process = AgentToolsProcess.make(appURL: appURL, homeURL: homeURL, arguments: [])
+    func install(clients: [String]? = nil, disconnect: Bool = false) -> Bool {
+        if disconnect && clients == nil { return false }
+        let arguments = clients.map { [disconnect ? "--disconnect" : "--setup"] + $0 } ?? []
+        let process = AgentToolsProcess.make(appURL: appURL, homeURL: homeURL, arguments: arguments)
         process.standardOutput = FileHandle.nullDevice
         do {
             try process.run()
@@ -196,14 +161,14 @@ final class AgentToolsStatusController: ObservableObject {
     private let defaults: UserDefaults
     private let version: String
     private let checker: @Sendable () async -> AgentToolsReport
-    private let installer: @Sendable () async -> Bool
+    private let installer: @Sendable ([String]?, Bool) async -> Bool
     private var checkedVersion: String?
     private var task: Task<Void, Never>?
 
     init(
         defaults: UserDefaults = .standard,
         version: String? = nil,
-        installer: (@Sendable () async -> Bool)? = nil,
+        installer: (@Sendable ([String]?, Bool) async -> Bool)? = nil,
         checker: (@Sendable () async -> AgentToolsReport)? = nil
     ) {
         self.defaults = defaults
@@ -220,8 +185,10 @@ final class AgentToolsStatusController: ObservableObject {
         self.checker = checker ?? {
             await Task.detached(priority: .utility) { service.check() }.value
         }
-        self.installer = installer ?? {
-            await Task.detached(priority: .userInitiated) { setup.install() }.value
+        self.installer = installer ?? { clients, disconnect in
+            await Task.detached(priority: .userInitiated) {
+                setup.install(clients: clients, disconnect: disconnect)
+            }.value
         }
         if let data = defaults.data(forKey: Self.cacheKey),
            let cached = try? JSONDecoder().decode(CachedCheck.self, from: data),
@@ -234,15 +201,6 @@ final class AgentToolsStatusController: ObservableObject {
 
     var isWorking: Bool { isChecking || isInstalling }
     var canSetUp: Bool { !isWorking && report?.canSetUp == true }
-    var setupTitle: String { report?.needsUpdate == true ? "Update" : "Set Up" }
-    var needsAttention: Bool { errorMessage != nil || report?.isConfigured == false }
-
-    var message: String {
-        if isInstalling { return "Configuring AI tools…" }
-        if isChecking { return "Checking AI tools…" }
-        return (report ?? .unknown).message
-    }
-
     func checkAfterVersionChange() {
         guard checkedVersion != version else { return }
         refresh()
@@ -264,26 +222,44 @@ final class AgentToolsStatusController: ObservableObject {
     }
 
     func setUp() {
-        guard task == nil, canSetUp else { return }
+        guard canSetUp else { return }
+        change(nil)
+    }
+
+    func change(_ clients: [String]?, disconnect: Bool = false, completed: (() -> Void)? = nil) {
+        guard task == nil, let report else { return }
+        if let clients {
+            let known = report.skills.filter { clients.contains($0.id) }
+            guard !known.isEmpty, known.count == clients.count,
+                  known.allSatisfy({ disconnect ? $0.canDisconnect : $0.canInstall }),
+                  disconnect || report.command.canInstall else { return }
+        } else if disconnect || !canSetUp { return }
         operationMessage = nil
         errorMessage = nil
         isInstalling = true
         let installer = installer
         let checker = checker
         task = Task { [weak self] in
-            let finished = await installer()
+            let finished = await installer(clients, disconnect)
             let result = await checker()
             guard let self else { return }
             publish(result)
-            if finished && result.isConfigured {
-                operationMessage = "AI tools are configured for \(result.skills.map(\.name).joined(separator: ", ")). Start a new assistant session."
+            let selected = result.skills.filter { clients?.contains($0.id) ?? true }
+            let confirmed = clients == nil ? result.isConfigured :
+                selected.allSatisfy { $0.status == (disconnect ? .notInstalled : .upToDate) }
+                && (disconnect || result.cli == .upToDate)
+            if finished && confirmed {
+                let names = selected.map(\.name).joined(separator: ", ")
+                operationMessage = disconnect ? "Disconnected \(names). Start a new session."
+                    : "AI tools are configured for \(names). Start a new assistant session."
             } else {
                 errorMessage = finished
                     ? "Setup finished, but the tools could not be confirmed."
-                    : "Setup did not complete."
+                    : (disconnect ? "Couldn’t disconnect. Check the skill folder." : "Setup did not complete.")
             }
             isInstalling = false
             task = nil
+            if finished && confirmed { completed?() }
         }
     }
 

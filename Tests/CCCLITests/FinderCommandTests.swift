@@ -15,7 +15,7 @@ struct FinderCommandTests {
     @Test func rejectsAmbiguousCopies() {
         for arguments in [["add", "--text", "note", "--reply-to", "id"],
                           ["add", "file", "--stdin"], ["add", "--text", "note", "--to", "Unknown"],
-                          ["add", "file", "--source", ""], ["list", "History"]] {
+                          ["add", "file", "--source", "codex"], ["add", "file", "--note", "old"], ["list", "History"]] {
             #expect(throws: CCBoxError.self) { try CCCLI.run(arguments) }
         }
     }

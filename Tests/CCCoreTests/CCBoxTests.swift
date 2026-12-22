@@ -3,6 +3,20 @@ import Testing
 @testable import CCCore
 
 struct CCBoxTests {
+    @Test func documentsIsTheLocalPresetAndEarlierFoldersStayInPlace() {
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        let documents = home.appendingPathComponent("Documents/cc", isDirectory: true)
+        #expect(CCBox.defaultURL.path == documents.path)
+        #expect(CCBox(root: documents).location == .documents)
+        #expect(CCBox(root: CCBox.iCloudURL).location == .iCloud)
+        for name in ["Documents/Projects/cc", "Library/Application Support/cc-finder/Local/cc"] {
+            let original = home.appendingPathComponent(name, isDirectory: true)
+            let box = CCBox(root: original)
+            #expect(box.location == .custom)
+            #expect(box.root.path == original.path)
+        }
+    }
+
     private func withFixture(_ body: (URL, CCBox) throws -> Void) throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -18,13 +32,13 @@ struct CCBoxTests {
             try Data("updated".utf8).write(to: original)
             #expect(try String(contentsOfFile: added.path, encoding: .utf8) == "original")
             #expect(throws: CCBoxError.self) { try box.add(original) }
-            let moved = box.root.appendingPathComponent("renamed.txt")
+            let moved = box.inbox.appendingPathComponent("renamed.txt")
             try FileManager.default.moveItem(atPath: added.path, toPath: moved.path)
             #expect(try box.get("renamed.txt").id == "renamed.txt")
             #expect(throws: CCBoxError.self) { try box.get(added.id) }
             _ = try box.addText("message", title: "Note")
-            #expect(try FileManager.default.contentsOfDirectory(atPath: box.root.path).sorted() == [
-                "Note.txt", "Pinned", "Snippets", "renamed.txt"
+            #expect(try FileManager.default.contentsOfDirectory(atPath: box.inbox.path).sorted() == [
+                "Note.txt", "renamed.txt"
             ])
             try FileManager.default.removeItem(at: moved)
             #expect(try box.list().map(\.id) == ["Note.txt"])
@@ -83,7 +97,7 @@ struct CCBoxTests {
             #expect(!files.fileExists(atPath: box.root.path))
             try files.createDirectory(at: box.root, withIntermediateDirectories: false)
             try box.prepare(createIfMissing: false)
-            #expect(try files.contentsOfDirectory(atPath: box.root.path).sorted() == ["Pinned", "Snippets"])
+            #expect(try files.contentsOfDirectory(atPath: box.root.path).sorted() == ["Pinned", "Snippets", "cc Inbox"])
             let target = root.appendingPathComponent("Elsewhere")
             try files.moveItem(at: box.root, to: target)
             try files.createSymbolicLink(at: box.root, withDestinationURL: target)
@@ -98,7 +112,7 @@ struct CCBoxTests {
             #expect(!files.fileExists(atPath: box.root.path))
             try box.prepare()
             for name in ["Icon\r", ".DS_Store", ".cc-pending"] {
-                try Data("metadata".utf8).write(to: box.root.appendingPathComponent(name))
+                try Data("metadata".utf8).write(to: box.inbox.appendingPathComponent(name))
             }
             _ = try box.addText("keep", title: "Logo", to: .pinned)
             _ = try box.addText("prompt", title: "Note", to: .snippets)
@@ -107,7 +121,7 @@ struct CCBoxTests {
             #expect(throws: CCBoxError.self) { try box.get("Icon\r") }
             #expect(throws: CCBoxError.self) { try box.trash("icon\r") }
             _ = try box.addText("shared", title: "Note")
-            let transfer = box.root.appendingPathComponent("Files")
+            let transfer = box.inbox.appendingPathComponent("Files")
             try files.createDirectory(at: transfer, withIntermediateDirectories: false)
             try Data().write(to: transfer.appendingPathComponent("File.txt"))
             #expect(try box.transferCount() == 2)
@@ -129,7 +143,7 @@ struct CCBoxTests {
             try Data("private".utf8).write(to: outside.appendingPathComponent("secret.txt"))
             try files.createSymbolicLink(at: box.root.appendingPathComponent("Snippets"), withDestinationURL: outside)
             _ = try box.addText("transfer", title: "Test")
-            #expect(try box.list().map(\.id) == ["Pinned", "Test.txt"])
+            #expect(try box.list().map(\.id) == ["Test.txt"])
             for folder in CCBox.Folder.allCases {
                 #expect(throws: CCBoxError.self) { try box.list(in: folder) }
                 #expect(throws: CCBoxError.self) { try box.addText("text", title: "Reply", to: folder) }
@@ -147,7 +161,7 @@ struct CCBoxTests {
             try FileManager.default.createDirectory(at: lowercase, withIntermediateDirectories: true)
             let caseSensitive = !FileManager.default.fileExists(atPath: box.root.appendingPathComponent("Pinned").path)
             try Data("saved".utf8).write(to: lowercase.appendingPathComponent("note.txt"))
-            #expect(try box.list().map(\.id) == (caseSensitive ? ["pinned"] : []))
+            #expect(try box.list().isEmpty)
             #expect(try box.list(in: .pinned).map(\.id) == (caseSensitive ? [] : ["Pinned/note.txt"]))
         }
     }
@@ -163,7 +177,7 @@ struct CCBoxTests {
                 #expect(throws: CCBoxError.self) { try box.trash(name) }
                 #expect(throws: CCBoxError.self) { try box.addText("note", title: name) }
             }
-            let link = box.root.appendingPathComponent("link")
+            let link = box.inbox.appendingPathComponent("link")
             try FileManager.default.createSymbolicLink(at: link, withDestinationURL: outsider)
             #expect(try box.list().isEmpty)
             #expect(throws: CCBoxError.self) { try box.get("link") }
@@ -186,7 +200,7 @@ struct CCBoxTests {
             #expect(throws: CCBoxError.self) { try box.add(directory) }
             try FileManager.default.removeItem(at: link)
             _ = try box.add(directory)
-            #expect(throws: CCBoxError.self) { try box.add(box.root.appendingPathComponent("project")) }
+            #expect(throws: CCBoxError.self) { try box.add(box.inbox.appendingPathComponent("project")) }
             #expect(try box.list().map(\.kind) == ["folder"])
         }
     }
@@ -198,10 +212,37 @@ struct CCBoxTests {
             #expect(throws: CCBoxError.self) { try box.add(file, replacing: "gone") }
             _ = try box.addText("first", title: "same.txt")
             #expect(throws: CCBoxError.self) { try box.addText("next", title: "same") }
-            #expect(try FileManager.default.contentsOfDirectory(atPath: box.root.path).sorted() == [
-                "Pinned", "Snippets", "same.txt"
+            #expect(try FileManager.default.contentsOfDirectory(atPath: box.inbox.path).sorted() == [
+                "same.txt"
             ])
             #expect(try String(contentsOfFile: box.get("same.txt").path, encoding: .utf8) == "first")
+        }
+    }
+
+    @Test func filesOutsideInboxAreNotTransferItems() throws {
+        try withFixture { _, box in
+            try box.prepare()
+            let original = box.root.appendingPathComponent("Note.txt")
+            try Data("original".utf8).write(to: original)
+            #expect(try box.list().isEmpty)
+            #expect(try box.transferCount() == 0)
+            for id in ["Note.txt", "Legacy/Note.txt", "../Note.txt"] {
+                #expect(throws: CCBoxError.self) { try box.get(id) }
+                #expect(throws: CCBoxError.self) { try box.trash(id) }
+            }
+            let added = try box.addText("copy", title: "Note")
+            #expect(try String(contentsOfFile: added.path, encoding: .utf8) == "copy")
+            #expect(try String(contentsOf: original, encoding: .utf8) == "original")
+        }
+    }
+
+    @Test func inboxCannotRedirectTheCLI() throws {
+        try withFixture { root, box in
+            try FileManager.default.createDirectory(at: box.root, withIntermediateDirectories: false)
+            try FileManager.default.createSymbolicLink(at: box.inbox, withDestinationURL: root)
+            #expect(throws: CCBoxError.self) { try box.addText("hi", title: "secret") }
+            #expect(throws: CCBoxError.self) { try box.list() }
+            #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("secret.txt").path))
         }
     }
 }

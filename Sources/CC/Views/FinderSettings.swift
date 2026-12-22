@@ -4,9 +4,12 @@ import SwiftUI
 @MainActor
 struct FinderSettings: View {
     enum Page: String, CaseIterable {
+        case location = "Location"
+        case ai = "AI Folder"
         case shortcuts = "Shortcuts"
-        case agents = "AI Tools"
-        case about = "About cc:"
+        case agents = "Integrations"
+        case general = "General"
+        case about = "Version"
     }
 
     @ObservedObject var folder: BoxController
@@ -17,101 +20,108 @@ struct FinderSettings: View {
     let shortcuts: ShortcutController
     @ObservedObject var preferences: ShortcutPreferences
     let close: () -> Void
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var folderHovered = false
 
     var body: some View {
-        SettingsWorkspace(appName: "cc:", helpURL: CCApplication.helpURL, pages: Page.allCases,
-                          selected: $navigation.page, accent: .ccAccent, isBusy: folder.isCopying || tools.isWorking,
-                          onClose: close) {
+        Group {
+            if let step = navigation.setupStep {
+                FinderFirstRun(folder: folder, tools: tools, step: step, shortcut: preferences.values.openFolder.displayString,
+                               changeStep: { navigation.setupStep = $0 })
+            } else {
+                settings
+            }
+        }
+        .onChange(of: tools.isWorking, initial: true) {
+            if !tools.isWorking, let report = tools.report {
+                if !navigation.showSetupOnce(needed: report.isNewSetup || report.status == .unknown),
+                   navigation.setupStep == nil && folder.itemCount == nil {
+                    folder.observeExistingFolder()
+                }
+            }
+        }
+        .onChange(of: navigation.setupStep) {
+            if navigation.setupStep == nil { folder.observeExistingFolder() }
+        }
+        .onAppear { tools.refresh() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            tools.refresh()
+        }
+    }
+
+    private var settings: some View {
+        SettingsWorkspace(appName: "cc:", sections: [[.location, .ai], [.shortcuts, .agents], [.general, .about]],
+                          selected: $navigation.page, accent: .ccAccent, onClose: close) {
             CCWordmark(width: 33)
         } basics: {
-            PreferenceGroup {
-                HStack(spacing: 10) {
-                    Button(action: folder.open) {
-                        HStack(spacing: 9) {
-                            Image(nsImage: folder.icon ?? NSWorkspace.shared.icon(for: .folder))
-                                .resizable().interpolation(.high).frame(width: 34, height: 34)
-                                .scaleEffect(folderHovered && !reduceMotion ? 1.08 : 1)
-                                .offset(y: folderHovered && !reduceMotion ? -1 : 0)
-                                .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: folderHovered)
-                                .accessibilityHidden(true)
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text("Open in Finder")
-                                    .foregroundStyle(folderHovered ? Color.ccAccent : .primary)
-                                HStack(spacing: 4) {
-                                    Text((folder.box.root.path as NSString).abbreviatingWithTildeInPath)
-                                        .truncationMode(.middle)
-                                    if folder.isCopying {
-                                        Text("· Copying…").fixedSize()
-                                    } else if let note = folder.accessNote {
-                                        Text("· \(note.rawValue)").fixedSize()
-                                    } else if let count = folder.itemCount {
-                                        Text(count == 1 ? "· 1 item" : "· \(count) items")
-                                            .monospacedDigit().fixedSize()
-                                    }
-                                }
-                                .font(SettingsStyle.note).foregroundStyle(.secondary).lineLimit(1)
-                            }
-                            Spacer(minLength: 0)
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .onHover { folderHovered = $0 }
-                    .help(folder.box.root.path)
-                    Button("Change…", action: folder.chooseFolder)
-                        .buttonStyle(ClipLinkButton()).disabled(folder.isCopying)
-                }
-                .padding(.vertical, 11).padding(.horizontal, 13)
-                PreferenceSwitch(menuBar: $menuBar.isVisible, hiddenHint: "Reopen cc: to access Settings.")
-                LoginPreference()
-            }
+            OpenFolderRow(folder: folder)
         } value: { item in
             switch item {
+            case .location: Text(folder.locationLabel).truncationMode(.middle).help(folder.box.root.path)
+            case .ai:
+                let count = folder.categories.count
+                Text(count == 0 ? "Hidden" : count == 1 ? "1 item" : "\(count) items")
             case .shortcuts:
                 Text(preferences.values.openFolder.displayString)
                     .accessibilityLabel(preferences.values.openFolder.accessibilityString)
             case .agents:
-                if tools.report?.isNewSetup == true && !tools.isWorking {
-                    Text("Set Up").foregroundStyle(.tint)
-                } else {
-                    Text(tools.connectionSummary)
-                }
+                Text(tools.connectionSummary)
+                    .foregroundStyle(tools.connectionSummary == "Set Up" ? Color.ccAccent : .secondary)
+            case .general: EmptyView()
             case .about: AboutVersion(updates: updates)
             }
         } actions: { item in
             if item == .agents {
-                Button(action: tools.refresh) { Image(systemName: "arrow.clockwise") }
-                    .disabled(tools.isWorking)
-                    .accessibilityLabel("Check AI Tools").help("Check AI Tools")
+                Button(action: tools.refresh) {
+                    if tools.isWorking { ProgressView().controlSize(.mini) }
+                    else { Image(systemName: "arrow.clockwise") }
+                }
+                .disabled(tools.isWorking)
+                .accessibilityLabel("Check integrations").help("Check integrations")
             }
         } detail: { item in
             switch item {
-            case .shortcuts:
-                ShortcutSettings(controller: shortcuts, preferences: preferences)
-            case .agents:
-                AgentConnections(tools: tools, setupFolder: folder.box.root, dismiss: { navigation.page = nil })
+            case .location: LocationSettings(folder: folder)
+            case .ai: AIFolderSettings(folder: folder)
+            case .shortcuts: ShortcutSettings(controller: shortcuts, preferences: preferences)
+            case .agents: AgentConnections(tools: tools)
+            case .general:
+                GeneralSettings(appName: "cc:", helpURL: CCApplication.helpURL, menuVisible: $menuBar.isVisible,
+                                hiddenHint: "Reopen cc: to access Settings.", isBusy: folder.isCopying || tools.isInstalling)
             case .about:
-                AppAbout(updates: updates, helpURL: CCApplication.helpURL,
-                         releasesURL: URL(string: "https://github.com/hayashiii-ghub/cc/releases")!,
-                         isBusy: folder.isCopying || tools.isWorking) { CCWordmark(width: 42) }
-            }
-        }
-        .onChange(of: tools.isWorking, initial: true) {
-            if !tools.isWorking, let report = tools.report, report.status != .unknown {
-                navigation.showSetupOnce(.agents, needed: report.isNewSetup)
+                AppVersion(appName: "cc:", updates: updates,
+                           releasesURL: URL(string: "https://github.com/hayashiii-ghub/cc/releases")!,
+                           isBusy: folder.isCopying || tools.isWorking)
             }
         }
         .background {
             Button("Copy Files…", action: folder.chooseFiles)
                 .keyboardShortcut("o").disabled(folder.isCopying).hidden()
         }
-        .onAppear {
-            tools.refresh()
+    }
+}
+
+private struct OpenFolderRow: View {
+    @ObservedObject var folder: BoxController
+    @State private var hovered = false
+
+    var body: some View {
+        Button(action: folder.open) {
+            HStack(spacing: 8) {
+                Text("Open in Finder").layoutPriority(1)
+                Spacer(minLength: 0)
+                Image(nsImage: folder.icon ?? NSWorkspace.shared.icon(for: .folder))
+                    .resizable().interpolation(.high).frame(width: 30, height: 30).accessibilityHidden(true)
+                Group {
+                    if folder.isCopying { Text("Working…") }
+                    else if let note = folder.accessNote { Text(note.rawValue) }
+                    else if let count = folder.itemCount { Text("Inbox · \(count)").monospacedDigit() }
+                    else { Text("Inbox") }
+                }.font(SettingsStyle.note).foregroundStyle(.secondary)
+                Image(systemName: "arrow.up.right").font(SettingsStyle.statusSymbol).foregroundStyle(.secondary)
+            }
+            .lineLimit(1).padding(.horizontal, 13).frame(minHeight: 50)
+            .panelRowBackground(active: false, hover: hovered, accent: .ccAccent)
+            .contentShape(Rectangle())
         }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            tools.refresh()
-        }
+        .buttonStyle(.plain).onHover { hovered = $0 }.help(folder.finderURL.path)
     }
 }

@@ -1,0 +1,257 @@
+import CCCore
+import Foundation
+
+enum AICategory: String, CaseIterable, Sendable {
+    case instructions = "Instructions"
+    case memories = "Memories"
+    case skills = "Skills"
+}
+
+struct FinderLibrary: Sendable {
+    let home: URL
+    private var files: FileManager { .default }
+    private var base: URL { home.appendingPathComponent("Library/Application Support/cc-finder") }
+    var ai: URL { base.appendingPathComponent("AI", isDirectory: true) }
+    var cloudEntry: URL { base.appendingPathComponent("Cloud/cc", isDirectory: true) }
+
+    init(home: URL = FileManager.default.homeDirectoryForCurrentUser) {
+        self.home = home
+    }
+
+    func entry(for box: CCBox) -> URL {
+        box.location == .iCloud ? cloudEntry : box.root
+    }
+
+    private static let instructionFiles = ["AGENTS.md", "CLAUDE.md", "GEMINI.md"]
+    private var instructions: URL { base.appendingPathComponent("Sources/Instructions") }
+
+    func prepareCloudEntry(storage: CCBox) throws {
+        try edit { try prepareCloudEntry(storage: storage, edits: $0) }
+    }
+
+    private func prepareCloudEntry(storage: CCBox, edits: Edits) throws {
+        try localDirectory(cloudEntry)
+        for name in [CCBox.inboxName] + CCBox.Folder.allCases.map(\.rawValue) {
+            let target = storage.root.appendingPathComponent(name)
+            guard try files.attributesOfItem(atPath: target.path)[.type] as? FileAttributeType == .typeDirectory else {
+                throw conflict(target)
+            }
+            try alias(target, at: cloudEntry.appendingPathComponent(name), edits: edits)
+        }
+    }
+
+    func switchLocation(from old: CCBox, to new: CCBox, categories: Set<AICategory>, projects: [URL],
+                        save: () throws -> Void) throws {
+        try new.prepare()
+        try edit { edits in
+            if entry(for: new) == cloudEntry { try prepareCloudEntry(storage: new, edits: edits) }
+            let previous = entry(for: old)
+            let next = entry(for: new)
+            if previous.resolvingSymlinksInPath().path != next.resolvingSymlinksInPath().path {
+                let link = previous.appendingPathComponent("AI")
+                if !categories.isEmpty || (try? verifyAliasIfPresent(link, target: ai)) == true {
+                    try withdraw(link, target: ai, edits: edits)
+                }
+                let hidden = previous.appendingPathComponent(".cc-AI")
+                if (try? verifyAliasIfPresent(hidden, target: ai)) == true {
+                    try withdraw(hidden, target: ai, edits: edits)
+                }
+            }
+            if !categories.isEmpty {
+                try configure(categories, in: next, projects: projects, edits: edits)
+            }
+            try save()
+        }
+    }
+
+    func show(_ categories: Set<AICategory>, in box: CCBox, projects: [URL], previousProjects: [URL] = []) throws {
+        var names = Set<String>()
+        for project in projects {
+            let name = project.lastPathComponent
+            guard names.insert(name.folding(options: .caseInsensitive, locale: nil)).inserted else {
+                throw CCBoxError(code: "project_conflict", message: "A project named \(name) is already in AI. Remove it first or choose a different name.")
+            }
+            if !previousProjects.contains(where: { $0.path == project.path }) {
+                let urls = Self.instructionFiles.map { project.appendingPathComponent($0) }
+                guard isAllowed(project), urls.contains(where: isInstruction) else {
+                    throw CCBoxError(code: "invalid_project", message: "Choose a project in your home folder with an instructions file.")
+                }
+            }
+        }
+        try box.prepare()
+        try edit { edits in
+            if entry(for: box) == cloudEntry { try prepareCloudEntry(storage: box, edits: edits) }
+            for project in previousProjects where !projects.contains(where: { $0.path == project.path }) {
+                let folder = instructions.appendingPathComponent("Projects").appendingPathComponent(project.lastPathComponent)
+                try localDirectory(folder)
+                for name in Self.instructionFiles {
+                    try withdraw(folder.appendingPathComponent(name), target: project.appendingPathComponent(name),
+                                 allowMissingTarget: true, edits: edits)
+                }
+                edits.emptyFolders.append(folder)
+            }
+            try configure(categories, in: entry(for: box), projects: projects, edits: edits)
+        }
+    }
+
+    private func configure(_ categories: Set<AICategory>, in entry: URL, projects: [URL], edits: Edits) throws {
+        try localDirectory(ai)
+        let shortcut = entry.appendingPathComponent("AI")
+        try verifyAliasIfPresent(shortcut, target: ai)
+        for category in AICategory.allCases {
+            let folder = base.appendingPathComponent("Sources").appendingPathComponent(category.rawValue)
+            let link = ai.appendingPathComponent(category.rawValue)
+            if categories.contains(category) {
+                try localDirectory(folder)
+                try populate(category, folder: folder, projects: projects, edits: edits)
+                try alias(folder, at: link, edits: edits)
+            } else {
+                try withdraw(link, target: folder, edits: edits)
+            }
+        }
+        if categories.isEmpty { try withdraw(shortcut, target: ai, edits: edits) }
+        else { try alias(ai, at: shortcut, edits: edits) }
+    }
+
+    private func isAllowed(_ url: URL) -> Bool {
+        let path = url.resolvingSymlinksInPath().path
+        let excluded = base.resolvingSymlinksInPath().path
+        return path.hasPrefix(home.resolvingSymlinksInPath().path + "/") &&
+            path != excluded && !path.hasPrefix(excluded + "/")
+    }
+
+    private func isInstruction(_ url: URL) -> Bool {
+        guard isAllowed(url),
+              let values = try? url.resolvingSymlinksInPath().resourceValues(forKeys: [.isRegularFileKey, .isAliasFileKey])
+        else { return false }
+        return values.isRegularFile == true && values.isAliasFile != true
+    }
+
+    private func populate(_ category: AICategory, folder: URL, projects: [URL], edits: Edits) throws {
+        func add(_ original: URL, as name: String) throws {
+            guard files.fileExists(atPath: original.path), isAllowed(original) else { return }
+            let destination = folder.appendingPathComponent(name)
+            try localDirectory(destination.deletingLastPathComponent())
+            try alias(original.resolvingSymlinksInPath(), at: destination, edits: edits)
+        }
+        switch category {
+        case .instructions:
+            try add(home.appendingPathComponent(".codex/AGENTS.md"), as: "Global/AGENTS.md")
+            try add(home.appendingPathComponent(".claude/CLAUDE.md"), as: "Global/CLAUDE.md")
+            try add(home.appendingPathComponent(".gemini/GEMINI.md"), as: "Global/GEMINI.md")
+            for project in projects {
+                let group = "Projects/" + project.lastPathComponent
+                let destination = folder.appendingPathComponent(group)
+                try localDirectory(destination)
+                for name in Self.instructionFiles {
+                    let source = project.appendingPathComponent(name)
+                    if isInstruction(source) {
+                        try add(source, as: group + "/" + name)
+                    } else {
+                        // A previous project with the same name may have published a different set of files.
+                        try verifyAliasIfPresent(destination.appendingPathComponent(name), target: source, allowMissingTarget: true)
+                    }
+                }
+            }
+        case .memories:
+            try add(home.appendingPathComponent(".codex/memories/memory_summary.md"), as: "Codex/Summary")
+            try add(home.appendingPathComponent(".codex/memories/MEMORY.md"), as: "Codex/Details")
+            let claude = home.appendingPathComponent(".claude/projects")
+            if files.fileExists(atPath: claude.path) {
+                for project in try files.contentsOfDirectory(at: claude, includingPropertiesForKeys: nil, options: .skipsHiddenFiles) {
+                    try add(project.appendingPathComponent("memory"), as: "Claude Code/" + project.lastPathComponent)
+                }
+            }
+        case .skills:
+            for (name, path) in [("Codex", ".codex/skills"), ("Claude Code", ".claude/skills"),
+                                 ("Grok Build", ".grok/skills"), ("Antigravity", ".gemini/config/skills")] {
+                try add(home.appendingPathComponent(path), as: name)
+            }
+        }
+    }
+
+    // No directory underneath the local library may redirect writes into an AI tool's original files.
+    private func localDirectory(_ directory: URL) throws {
+        let support = home.appendingPathComponent("Library/Application Support")
+        guard directory.standardizedFileURL.path.hasPrefix(support.path + "/") else { throw conflict(directory) }
+        var current = support
+        for part in directory.pathComponents.dropFirst(support.pathComponents.count) {
+            current.appendPathComponent(part)
+            if mkdir(current.path, 0o700) != 0 && errno != EEXIST { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+            guard try files.attributesOfItem(atPath: current.path)[.type] as? FileAttributeType == .typeDirectory else {
+                throw conflict(current)
+            }
+        }
+    }
+
+    private func conflict(_ url: URL) -> CCBoxError {
+        CCBoxError(code: "alias_conflict", message: "Check \(url.lastPathComponent) in Finder. Existing files and links are never replaced.")
+    }
+
+    @discardableResult
+    private func verifyAliasIfPresent(_ link: URL, target: URL, allowMissingTarget: Bool = false) throws -> Bool {
+        var item = stat()
+        if lstat(link.path, &item) != 0 {
+            if errno == ENOENT { return false }
+            throw conflict(link)
+        }
+        guard item.st_mode & S_IFMT == S_IFREG,
+              try link.resourceValues(forKeys: [.isAliasFileKey]).isAliasFile == true
+        else { throw conflict(link) }
+        if let resolved = try? URL(resolvingAliasFileAt: link, options: [.withoutUI, .withoutMounting]) {
+            guard resolved.resolvingSymlinksInPath().path == target.resolvingSymlinksInPath().path else { throw conflict(link) }
+            return true
+        }
+        // A broken project alias can still identify its source without opening or recreating the original.
+        guard allowMissingTarget, !files.fileExists(atPath: target.path),
+              let bookmark = try? URL.bookmarkData(withContentsOf: link),
+              let path = URL.resourceValues(forKeys: [.pathKey], fromBookmarkData: bookmark)?.path
+        else { throw conflict(link) }
+        let original = URL(fileURLWithPath: path)
+        guard original.lastPathComponent == target.lastPathComponent,
+              original.deletingLastPathComponent().resolvingSymlinksInPath().path ==
+                target.deletingLastPathComponent().resolvingSymlinksInPath().path else { throw conflict(link) }
+        return true
+    }
+
+    // Folder switches and multi-file projects must either publish all their aliases or restore the previous set.
+    private final class Edits {
+        var created: [(link: URL, target: URL)] = []
+        var withdrawn: [(link: URL, staged: URL)] = []
+        var emptyFolders: [URL] = []
+    }
+
+    private func edit(_ operation: (Edits) throws -> Void) throws {
+        let edits = Edits()
+        do {
+            try operation(edits)
+        } catch {
+            for item in edits.created.reversed() where (try? verifyAliasIfPresent(item.link, target: item.target)) == true {
+                unlink(item.link.path)
+            }
+            for item in edits.withdrawn.reversed() {
+                try files.moveItem(at: item.staged, to: item.link)
+            }
+            throw error
+        }
+        for item in edits.withdrawn { unlink(item.staged.path) }
+        for folder in edits.emptyFolders { rmdir(folder.path) }
+    }
+
+    private func alias(_ original: URL, at link: URL, edits: Edits) throws {
+        if try verifyAliasIfPresent(link, target: original) { return }
+        let bookmark = try original.bookmarkData(options: .suitableForBookmarkFile, includingResourceValuesForKeys: nil, relativeTo: nil)
+        let staged = link.deletingLastPathComponent().appendingPathComponent(".cc-" + UUID().uuidString)
+        try URL.writeBookmarkData(bookmark, to: staged)
+        defer { unlink(staged.path) }
+        try files.moveItem(at: staged, to: link)
+        edits.created.append((link, original))
+    }
+
+    private func withdraw(_ link: URL, target: URL, allowMissingTarget: Bool = false, edits: Edits) throws {
+        guard try verifyAliasIfPresent(link, target: target, allowMissingTarget: allowMissingTarget) else { return }
+        let staged = link.deletingLastPathComponent().appendingPathComponent(".cc-" + UUID().uuidString)
+        try files.moveItem(at: link, to: staged)
+        edits.withdrawn.append((link, staged))
+    }
+}

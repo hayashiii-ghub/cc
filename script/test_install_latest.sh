@@ -186,37 +186,6 @@ for kind in file link; do
   test "$(cat "$custom_dir/cc.app/Contents/Resources/existing-marker")" = 9.9.9
 done
 
-# App-only updates keep old agent-tool state until its explicit reinstall.
-PREVIOUS_DIR="$TEST_ROOT/Previous Applications"
-PREVIOUS_HOME="$TEST_ROOT/previous-home"
-mkdir -p "$PREVIOUS_HOME/.local/bin" "$PREVIOUS_HOME/.codex/skills/cc-handoff"
-make_app "$PREVIOUS_DIR/cc.app" 1.0.0 work.hayashigoto.cc cc-shelf
-PREVIOUS_TARGET="$PREVIOUS_DIR/cc.app/Contents/Helpers/cc-shelf"
-ln -s "$PREVIOUS_TARGET" "$PREVIOUS_HOME/.local/bin/cc-shelf"
-printf 'previous handoff instructions\n' >"$PREVIOUS_HOME/.codex/skills/cc-handoff/SKILL.md"
-expect_rejection "$PREVIOUS_DIR" "$PREVIOUS_HOME" "$TEST_ROOT/missing-helper.zip"
-test "$(cat "$PREVIOUS_DIR/cc.app/Contents/Resources/existing-marker")" = 1.0.0
-test "$(readlink "$PREVIOUS_HOME/.local/bin/cc-shelf")" = "$PREVIOUS_TARGET"
-run_installer "$PREVIOUS_DIR" "$PREVIOUS_HOME" "$TEST_ROOT/valid.zip" "$ROOT_DIR/script/install_latest.sh"
-test "$(cat "$PREVIOUS_DIR/cc.app/Contents/Resources/existing-marker")" = 9.9.9
-test -x "$PREVIOUS_DIR/cc.app/Contents/Helpers/cc-box"
-test "$(readlink "$PREVIOUS_HOME/.local/bin/cc-shelf")" = "$PREVIOUS_TARGET"
-test ! -L "$PREVIOUS_HOME/.local/bin/cc-box"
-test "$(cat "$PREVIOUS_HOME/.codex/skills/cc-handoff/SKILL.md")" = 'previous handoff instructions'
-grep -Fq "To switch the CLI to cc-box and update its skills, run:" "$TEST_ROOT/install.log"
-follow_up_command="$(sed -n 's/^  CC_INSTALL_HOME=/CC_INSTALL_HOME=/p' "$TEST_ROOT/install.log")"
-test -n "$follow_up_command"
-# Execute the printed command with a harmless recorder to verify its quoted
-# app and home targets, including paths containing spaces.
-cat >"$PREVIOUS_DIR/cc.app/Contents/Resources/install_agent_tools.sh" <<'FOLLOW_UP'
-#!/bin/bash
-printf '%s\n%s\n' "$CC_INSTALL_HOME" "$CC_INSTALL_APP"
-FOLLOW_UP
-chmod +x "$PREVIOUS_DIR/cc.app/Contents/Resources/install_agent_tools.sh"
-env -u CC_INSTALL_HOME -u CC_INSTALL_APP bash -c "$follow_up_command" >"$TEST_ROOT/follow-up.log"
-test "$(sed -n '1p' "$TEST_ROOT/follow-up.log")" = "$PREVIOUS_HOME"
-test "$(sed -n '2p' "$TEST_ROOT/follow-up.log")" = "$PREVIOUS_DIR/cc.app"
-
 FOREIGN_DIR="$TEST_ROOT/foreign-apps"
 FOREIGN_HOME="$TEST_ROOT/foreign-home"
 mkdir "$FOREIGN_HOME"

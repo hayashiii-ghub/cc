@@ -91,10 +91,9 @@ struct CCCLI {
               cc-box remove ID
               cc-box open [ID]
 
-            List and add use the main folder by default. Use Pinned for reusable files
+            List and add use cc Inbox by default. Use Pinned for reusable files
             and Snippets for text. Use the exact item ID from list, e.g. Snippets/Reply.txt.
-            Add always copies. The two built-in folders cannot be replaced or removed.
-            Legacy --source and --note flags on add are accepted without storing metadata.
+            Add always copies. Built-in folders cannot be replaced or removed.
             Duplicate names fail. Replace and remove send the previous item to the Trash.
             Open reveals the item in Finder. JSON on stdout or errors on stderr.
             """)
@@ -167,9 +166,6 @@ struct CCCLI {
                     case "--text": text = value
                     case "--title": title = value
                     case "--to": destination = try folder(value)
-                    case "--source":
-                        guard CCSource.isValid(value) else { throw invalidArguments }
-                    case "--note": break
                     default: throw invalidArguments
                     }
                 } else {
