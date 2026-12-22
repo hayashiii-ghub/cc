@@ -76,7 +76,11 @@ test "$(basename "$APP_BUNDLE")" = cc.app
 test "$CC_CLI_NAME" = cc-box
 test "$CC_CLI_PRODUCT_NAME" = cc-box
 test "$(plutil -extract CFBundleName raw "$INFO_PLIST")" = cc:
-test "$(plutil -extract CFBundleDisplayName raw "$INFO_PLIST")" = cc:
+test "$(plutil -extract CFBundleDisplayName raw "$INFO_PLIST")" = "$(basename "$APP_BUNDLE" .app)"
+test "$(plutil -extract CFBundleDevelopmentRegion raw "$INFO_PLIST")" = en
+for language in en ja; do
+  test "$(plutil -extract CFBundleDisplayName raw "$APP_RESOURCES/$language.lproj/InfoPlist.strings")" = cc:
+done
 test "$(plutil -extract CFBundleExecutable raw "$INFO_PLIST")" = cc
 test -n "$(plutil -extract NSDocumentsFolderUsageDescription raw "$INFO_PLIST")"
 test "$(plutil -extract CFBundleIconFile raw "$INFO_PLIST")" = cc.icns

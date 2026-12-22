@@ -50,6 +50,12 @@ cc_copy_bundle_resources() {
     --output-partial-info-plist "$resources_dir/ccIcon.plist"
   cp "$root_dir/Assets/MenuBarTemplate.svg" "$root_dir/Assets/SettingsWordmark.svg" "$resources_dir/"
   cp "$root_dir/Assets/cc.icon/Assets/Folder.svg" "$resources_dir/"
+  # Finder uses the localized display name when the base name matches cc.app.
+  local language
+  for language in en ja; do
+    mkdir -p "$resources_dir/$language.lproj"
+    printf '"CFBundleDisplayName" = "%s";\n' "$CC_APP_NAME" > "$resources_dir/$language.lproj/InfoPlist.strings"
+  done
   ditto "$bin_dir/cc_CC.bundle" "$resources_dir/cc_CC.bundle"
   cp "$root_dir/LICENSE" "$root_dir/THIRD_PARTY_NOTICES.md" "$resources_dir/"
   cp "$root_dir/script/install_agent_tools.sh" "$resources_dir/install_agent_tools.sh"
@@ -109,8 +115,10 @@ cc_write_info_plist() {
   <string>$CC_BUNDLE_ID</string>
   <key>CFBundleName</key>
   <string>$CC_APP_NAME</string>
+  <key>CFBundleDevelopmentRegion</key>
+  <string>en</string>
   <key>CFBundleDisplayName</key>
-  <string>$CC_APP_NAME</string>
+  <string>$CC_APP_BUNDLE_NAME</string>
   <key>CFBundleIconFile</key>
   <string>cc.icns</string>
   <key>CFBundleIconName</key>
