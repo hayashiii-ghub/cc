@@ -8,7 +8,7 @@ enum BoxFolderIcon {
     private static let resourceFork = "com.apple.ResourceFork"
 
     enum Role: String, CaseIterable {
-        case inbox = "cc Inbox", pinned = "Pinned", snippets = "Snippets", ai = "AI"
+        case inbox = "Inbox", pinned = "Pinned", snippets = "Snippets", ai = "AI"
 
         var symbol: (name: String, scale: CGFloat) {
             switch self {

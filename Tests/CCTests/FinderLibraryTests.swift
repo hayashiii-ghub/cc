@@ -48,7 +48,7 @@ struct FinderLibraryTests {
             #expect(throws: CCBoxError.self) { try library.show([.instructions], in: box, projects: [source]) }
             #expect(!FileManager.default.fileExists(atPath: destination.appendingPathComponent("AGENTS.md").path))
             #expect(try Data(contentsOf: destination.appendingPathComponent("CLAUDE.md")) == Data("CLAUDE.md".utf8))
-            #expect(!FileManager.default.fileExists(atPath: box.root.appendingPathComponent("AI").path))
+            #expect(!FileManager.default.fileExists(atPath: library.entry.appendingPathComponent("AI").path))
         }
     }
 
@@ -95,36 +95,95 @@ struct FinderLibraryTests {
         }
     }
 
-    @Test func switchingStorageRetiresTheOldEntryOnlyAfterSuccessfulSelection() throws {
+    @Test func switchingStorageRetargetsOnlyManagedAliasesAndRollsBackOnFailure() throws {
         try fixture { library, old in
             let next = CCBox(root: library.home.appendingPathComponent("new"))
-            let before = old.root.appendingPathComponent("AI")
-            let after = next.root.appendingPathComponent("AI")
+            let link = library.entry.appendingPathComponent("Inbox")
+            let ai = library.entry.appendingPathComponent("AI")
             try library.show([.instructions], in: old, projects: [])
+            _ = try old.addText("Keep", title: "Original")
+            let id = try library.entry.resourceValues(forKeys: [.fileResourceIdentifierKey]).fileResourceIdentifier
             #expect(throws: POSIXError.self) {
                 try library.switchLocation(from: old, to: next, categories: [.instructions], projects: []) {
                     throw POSIXError(.EACCES)
                 }
             }
-            #expect(try resolve(before).path == library.ai.resolvingSymlinksInPath().path)
-            #expect(!FileManager.default.fileExists(atPath: after.path))
+            #expect(try resolve(link).path == old.inbox.resolvingSymlinksInPath().path)
             try library.switchLocation(from: old, to: next, categories: [.instructions], projects: []) {}
-            try library.show([.skills], in: next, projects: [])
-            #expect(!FileManager.default.fileExists(atPath: before.path))
-            #expect(!FileManager.default.fileExists(atPath: old.root.appendingPathComponent(".cc-AI").path))
-            #expect(try resolve(after).path == library.ai.resolvingSymlinksInPath().path)
+            let newID = try library.entry.resourceValues(forKeys: [.fileResourceIdentifierKey]).fileResourceIdentifier
+            #expect(id?.isEqual(newID) == true)
+            for folder in ["Inbox", "Pinned", "Snippets"] {
+                let destination = try resolve(library.entry.appendingPathComponent(folder))
+                #expect(destination.path == next.root.appendingPathComponent(folder).resolvingSymlinksInPath().path)
+            }
+            #expect(try resolve(ai).path == library.ai.resolvingSymlinksInPath().path)
+            #expect(try old.list().count == 1)
+            #expect(try next.list().isEmpty)
         }
     }
 
-    @Test func cloudEntryIsLocalAndLinksOnlyTheThreeStorageFolders() throws {
+    @Test func storageSwitchWithdrawsOldAIShortcutsOnlyAfterSuccess() throws {
+        try fixture { library, old in
+            let files = FileManager.default
+            let next = CCBox(root: library.home.appendingPathComponent("next"))
+            try library.show([.instructions], in: old, projects: [])
+            let shortcut = library.entry.appendingPathComponent("AI")
+            let links = ["AI", ".cc-AI"].map { old.root.appendingPathComponent($0) }
+            for link in links { try files.copyItem(at: shortcut, to: link) }
+            #expect(throws: POSIXError.self) {
+                try library.switchLocation(from: old, to: next, categories: [.instructions], projects: []) {
+                    throw POSIXError(.EACCES)
+                }
+            }
+            for link in links { #expect(try resolve(link).path == library.ai.resolvingSymlinksInPath().path) }
+            try library.switchLocation(from: old, to: next, categories: [.instructions], projects: []) {}
+            try library.show([.skills], in: next, projects: [])
+            for link in links { #expect(!files.fileExists(atPath: link.path)) }
+            #expect(try files.fileExists(atPath: resolve(shortcut).appendingPathComponent("Skills").path))
+        }
+    }
+
+    @Test func preparingExistingStorageRetiresOnlyVerifiedAIShortcuts() throws {
+        try fixture { library, box in
+            let files = FileManager.default
+            let link = box.root.appendingPathComponent("AI")
+            let unrelated = box.root.appendingPathComponent(".cc-AI")
+            try library.show([.instructions], in: box, projects: [])
+            try files.copyItem(at: library.entry.appendingPathComponent("AI"), to: link)
+            try files.copyItem(at: library.entry.appendingPathComponent("Pinned"), to: unrelated)
+            try library.prepareEntry(storage: box, showAI: true)
+            #expect(!files.fileExists(atPath: link.path))
+            try Data("personal".utf8).write(to: link)
+            try library.show([], in: box, projects: [])
+            #expect(try String(contentsOf: link, encoding: .utf8) == "personal")
+            #expect(try resolve(unrelated).path == box.root.appendingPathComponent("Pinned").resolvingSymlinksInPath().path)
+        }
+    }
+
+    @Test func switchingStorageDoesNotReplaceUserFiles() throws {
+        try fixture { library, old in
+            try library.prepareEntry(storage: old)
+            let next = CCBox(root: library.home.appendingPathComponent("new"))
+            let pinned = library.entry.appendingPathComponent("Pinned")
+            try FileManager.default.removeItem(at: pinned)
+            try Data("personal".utf8).write(to: pinned)
+            #expect(throws: CCBoxError.self) {
+                try library.switchLocation(from: old, to: next, categories: [], projects: []) { Issue.record("Saved on failure") }
+            }
+            #expect(try resolve(library.entry.appendingPathComponent("Inbox")).path == old.inbox.resolvingSymlinksInPath().path)
+            #expect(try Data(contentsOf: pinned) == Data("personal".utf8))
+        }
+    }
+
+    @Test func entryIsLocalAndLinksOnlyTheThreeStorageFolders() throws {
         try fixture { library, storage in
-            try library.prepareCloudEntry(storage: storage)
-            try library.prepareCloudEntry(storage: storage)
-            for name in ["cc Inbox", "Pinned", "Snippets"] {
-                let link = library.cloudEntry.appendingPathComponent(name)
+            try library.prepareEntry(storage: storage)
+            try library.prepareEntry(storage: storage)
+            for name in ["Inbox", "Pinned", "Snippets"] {
+                let link = library.entry.appendingPathComponent(name)
                 #expect(try resolve(link).path == storage.root.appendingPathComponent(name).resolvingSymlinksInPath().path)
                 let target = storage.root.appendingPathComponent(name)
-                #expect(library.folderAlias(to: target, in: library.cloudEntry)?.path == link.path)
+                #expect(library.folderAlias(to: target, in: library.entry)?.path == link.path)
                 #expect(library.folderAlias(to: target, in: storage.root) == nil)
             }
             #expect(!FileManager.default.fileExists(atPath: storage.root.appendingPathComponent("AI").path))
@@ -134,15 +193,15 @@ struct FinderLibraryTests {
 
     @Test func folderIconsIgnoreFilesAndAliasesToAnotherTarget() throws {
         try fixture { library, box in
-            try library.prepareCloudEntry(storage: box)
+            try library.prepareEntry(storage: box)
             let name = box.inbox.lastPathComponent
             let other = library.home.appendingPathComponent(name)
             try FileManager.default.createDirectory(at: other, withIntermediateDirectories: false)
-            #expect(library.folderAlias(to: other, in: library.cloudEntry) == nil)
-            let file = library.cloudEntry.appendingPathComponent(name)
+            #expect(library.folderAlias(to: other, in: library.entry) == nil)
+            let file = library.entry.appendingPathComponent(name)
             try FileManager.default.removeItem(at: file)
             try Data("personal".utf8).write(to: file)
-            #expect(library.folderAlias(to: box.inbox, in: library.cloudEntry) == nil)
+            #expect(library.folderAlias(to: box.inbox, in: library.entry) == nil)
         }
     }
 
@@ -155,8 +214,8 @@ struct FinderLibraryTests {
             try Data("private".utf8).write(to: source)
             let chosen: Set<AICategory> = [.instructions, .memories]
             try library.show(chosen, in: box, projects: [project])
-            let ai = try resolve(box.root.appendingPathComponent("AI"))
-            #expect(library.folderAlias(to: library.ai, in: box.root)?.lastPathComponent == "AI")
+            let ai = try resolve(library.entry.appendingPathComponent("AI"))
+            #expect(library.folderAlias(to: library.ai, in: library.entry)?.lastPathComponent == "AI")
             let link = ai.appendingPathComponent("Instructions")
             let instruction = try resolve(link).appendingPathComponent("Projects/Demo/AGENTS.md")
             #expect(try resolve(instruction).path == source.resolvingSymlinksInPath().path)
@@ -168,7 +227,7 @@ struct FinderLibraryTests {
             try library.show([.memories], in: box, projects: [])
             #expect(!files.fileExists(atPath: link.path))
             try library.show([], in: box, projects: [])
-            #expect(!files.fileExists(atPath: box.root.appendingPathComponent("AI").path))
+            #expect(!files.fileExists(atPath: library.entry.appendingPathComponent("AI").path))
             try library.show(chosen, in: box, projects: [project])
             #expect(try resolve(instruction).path == source.resolvingSymlinksInPath().path)
             #expect(try String(contentsOf: source, encoding: .utf8) == "private")
@@ -177,15 +236,16 @@ struct FinderLibraryTests {
 
     @Test func existingFilesAndRedirectedDirectoriesArePreserved() throws {
         try fixture { library, box in
-            let ai = box.root.appendingPathComponent("AI")
+            let ai = library.entry.appendingPathComponent("AI")
+            try FileManager.default.createDirectory(at: library.entry, withIntermediateDirectories: true)
             try Data("personal".utf8).write(to: ai)
             #expect(throws: CCBoxError.self) { try library.show([.skills], in: box, projects: []) }
             #expect(try String(contentsOf: ai, encoding: .utf8) == "personal")
-            let cloud = library.cloudEntry
+            let cloud = library.entry
             try FileManager.default.createDirectory(at: cloud, withIntermediateDirectories: true)
-            let link = cloud.appendingPathComponent("cc Inbox")
+            let link = cloud.appendingPathComponent("Inbox")
             try FileManager.default.createSymbolicLink(at: link, withDestinationURL: box.inbox)
-            #expect(throws: CCBoxError.self) { try library.prepareCloudEntry(storage: box) }
+            #expect(throws: CCBoxError.self) { try library.prepareEntry(storage: box) }
             #expect(try FileManager.default.destinationOfSymbolicLink(atPath: link.path) == box.inbox.path)
         }
     }

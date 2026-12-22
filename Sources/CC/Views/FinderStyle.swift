@@ -21,17 +21,3 @@ struct CCWordmark: View {
         }
     }
 }
-
-// The macOS link style uses the system link color even when the panel sets a tint.
-struct ClipLinkButton: ButtonStyle {
-    @Environment(\.isEnabled) private var enabled
-    @State private var hovered = false
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .foregroundStyle(Color.ccAccent)
-            .underline(enabled && hovered)
-            .opacity(enabled ? (configuration.isPressed ? 0.65 : 1) : 0.45)
-            .onHover { hovered = $0 }
-    }
-}

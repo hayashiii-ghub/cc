@@ -3,13 +3,13 @@ import Testing
 @testable import CCCore
 
 struct CCBoxTests {
-    @Test func documentsIsTheLocalPresetAndEarlierFoldersStayInPlace() {
+    @Test func homeFolderIsTheLocalPresetAndSavedFoldersStayInPlace() {
         let home = FileManager.default.homeDirectoryForCurrentUser
-        let documents = home.appendingPathComponent("Documents/cc", isDirectory: true)
-        #expect(CCBox.defaultURL.path == documents.path)
-        #expect(CCBox(root: documents).location == .documents)
+        let local = home.appendingPathComponent("cc", isDirectory: true)
+        #expect(CCBox.defaultURL.path == local.path)
+        #expect(CCBox(root: local).location == .local)
         #expect(CCBox(root: CCBox.iCloudURL).location == .iCloud)
-        for name in ["Documents/Projects/cc", "Library/Application Support/cc-finder/Local/cc"] {
+        for name in ["Documents/cc", "Documents/Projects/cc", "Library/Application Support/cc-finder/Local/cc"] {
             let original = home.appendingPathComponent(name, isDirectory: true)
             let box = CCBox(root: original)
             #expect(box.location == .custom)
@@ -127,7 +127,7 @@ struct CCBoxTests {
             #expect(!files.fileExists(atPath: box.root.path))
             try files.createDirectory(at: box.root, withIntermediateDirectories: false)
             try box.prepare(createIfMissing: false)
-            #expect(try files.contentsOfDirectory(atPath: box.root.path).sorted() == ["Pinned", "Snippets", "cc Inbox"])
+            #expect(try files.contentsOfDirectory(atPath: box.root.path).sorted() == ["Inbox", "Pinned", "Snippets"])
             let target = root.appendingPathComponent("Elsewhere")
             try files.moveItem(at: box.root, to: target)
             try files.createSymbolicLink(at: box.root, withDestinationURL: target)

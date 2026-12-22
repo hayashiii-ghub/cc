@@ -98,14 +98,12 @@
   --ink: #f5f6f8;
   --secondary: #b9bec8;
   --stroke: #ffffff1c;
-  --stripe: #ffffff0a;
 }
 .stage.light {
   --panel: linear-gradient(145deg, #fbfcff, #f3f5f8);
   --ink: #1a1d23;
   --secondary: #5a616b;
   --stroke: #0000001a;
-  --stripe: #0000000a;
 }
 .finder {
   font:
@@ -161,33 +159,65 @@
 .finderBar svg:first-of-type {
   margin-left: auto;
 }
-.finderList {
+.finderColumns {
+  display: grid;
+  grid-template-columns: 36% 1fr;
+  min-height: 39.5cqw;
+  font-size: 3.45cqw;
+}
+.finderFolders {
+  border-right: 1px solid var(--stroke);
+}
+.finderList,
+.finderFolders {
   list-style: none;
   margin: 0;
-  padding: 2.4cqw;
-  min-height: 36cqw;
+  padding: 2.4cqw 1.5cqw;
 }
 .finderRow {
-  gap: 3cqw;
-  height: 9cqw;
-  padding-inline: 3cqw;
+  gap: 1.8cqw;
+  height: 8.1cqw;
+  padding-inline: 1.6cqw;
   border-radius: 1.7cqw;
+  white-space: nowrap;
 }
-.finderRow:nth-child(even) {
-  background: var(--stripe);
+.finderFolders img,
+.folderBadge {
+  width: 5.8cqw;
+  height: 5.8cqw;
+  flex: none;
 }
-.kind {
-  color: var(--secondary);
-  font-weight: 400;
-  font-size: 3.15cqw;
+.folderBadge {
+  display: grid;
+  place-items: center;
+  background: linear-gradient(#78afff 24%, #2681ed 25%, #72a7ff 32%, #2f83ef 80%, #246bc9);
+  clip-path: polygon(4% 14%, 34% 14%, 42% 21%, 96% 21%, 96% 86%, 4% 86%);
+  border-radius: 1.4cqw;
+}
+.folderBadge svg {
+  width: 2.9cqw;
+  fill: #165dbb;
+  margin-top: 0.7cqw;
+}
+.finderRow.current {
+  background: color-mix(in srgb, var(--ink) 14%, transparent);
+}
+.finderFolders .finderRow::after {
+  content: "";
+  width: 1.05cqw;
+  height: 1.05cqw;
+  border: solid var(--secondary);
+  border-width: 0.4cqw 0.4cqw 0 0;
+  transform: rotate(45deg);
   margin-left: auto;
 }
+.finder:not(:has(.result)) .current,
 .finderRow.result {
   background: #1163cd;
   color: white;
 }
-.result .kind {
-  color: #ffffffe6;
+.finder:not(:has(.result)) .current::after {
+  border-color: white;
 }
 .finderPath {
   gap: 2.5cqw;
@@ -209,9 +239,10 @@
 }
 .fileIcon {
   position: relative;
-  width: 4.65cqw;
-  height: 5.8cqw;
-  margin-inline: 0.975cqw;
+  width: 4.1cqw;
+  height: 5.2cqw;
+  margin-inline: 0.65cqw;
+  flex: none;
   border-radius: 0.5cqw;
   background: linear-gradient(135deg, #fff, #e8edf6);
   box-shadow:

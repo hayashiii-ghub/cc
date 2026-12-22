@@ -77,7 +77,7 @@ struct FinderServicesTests {
                 try #require(selection.writeObjects([file as NSURL]))
                 var error: NSString?
                 services.copyText(selection, userData: nil, error: &error)
-                #expect(error != nil)
+                #expect(error == nil)
                 #expect(throws: CCBoxError.self) { try services.copySnippetIfSelected([file]) }
             }
             try Data("ok".utf8).write(to: file)

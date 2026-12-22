@@ -16,11 +16,11 @@ public struct CCBox: Sendable {
     }
 
     public static var defaultURL: URL {
-        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("cc", isDirectory: true)
     }
 
-    public static let inboxName = "cc Inbox"
+    public static let inboxName = "Inbox"
     public var inbox: URL { root.appendingPathComponent(Self.inboxName, isDirectory: true) }
     public static var iCloudURL: URL {
         FileManager.default.homeDirectoryForCurrentUser
@@ -32,11 +32,11 @@ public struct CCBox: Sendable {
             .appendingPathComponent("Library/Application Support/cc-finder/Local/cc", isDirectory: true)
     }
 
-    public enum Location: Sendable { case documents, iCloud, custom }
+    public enum Location: Sendable { case local, iCloud, custom }
 
     public var location: Location {
         switch root.path {
-        case Self.defaultURL.path: .documents
+        case Self.defaultURL.path: .local
         case Self.iCloudURL.path: .iCloud
         default: .custom
         }

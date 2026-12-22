@@ -308,6 +308,23 @@ struct AgentToolsStatusTests {
         #expect(report(.upToDate).connectionSummary == "4 connected")
     }
 
+    @Test func integrationStatesRespectSharedAndIndividualProblems() {
+        #expect(report(.notInstalled).connectionSummary == "Connect")
+        let mixed = AgentToolsReport(status: .blocked, cli: .upToDate, codex: .notInstalled, claude: .outdated,
+                                     antigravity: .userModified, grok: .blocked,
+                                     blocker: "Skill changed", blockerPath: "/tmp/antigravity")
+        #expect(mixed.skills.map { mixed.state(for: $0) } == [
+            .connect, .update, .review("Check the existing cc-box skill. Your files are preserved.", nil),
+            .review("Skill changed", URL(fileURLWithPath: "/tmp/antigravity"))
+        ])
+        for state in [AgentToolsReport.Status.unknown, .blocked, .outdated, .upToDate] {
+            let shared = AgentToolsReport(status: state, cli: state, codex: .upToDate, claude: .upToDate,
+                                          antigravity: .upToDate, grok: .upToDate)
+            let expected: IntegrationState = state == .upToDate ? .connected : state == .outdated ? .update : .unavailable
+            #expect(shared.skills.allSatisfy { shared.state(for: $0) == expected })
+        }
+    }
+
     @Test func sharedCommandIsSeparateFromTheFourAssistants() {
         let commandOnly = AgentToolsReport(status: .outdated, cli: .outdated, codex: .upToDate,
                                           claude: .upToDate, antigravity: .upToDate, grok: .upToDate)

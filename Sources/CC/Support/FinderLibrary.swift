@@ -12,14 +12,11 @@ struct FinderLibrary: Sendable {
     private var files: FileManager { .default }
     private var base: URL { home.appendingPathComponent("Library/Application Support/cc-finder") }
     var ai: URL { base.appendingPathComponent("AI", isDirectory: true) }
-    var cloudEntry: URL { base.appendingPathComponent("Cloud/cc", isDirectory: true) }
+    // Finder favorites track this directory. Keep its identity when switching storage.
+    var entry: URL { base.appendingPathComponent("Cloud/cc", isDirectory: true) }
 
     init(home: URL = FileManager.default.homeDirectoryForCurrentUser) {
         self.home = home
-    }
-
-    func entry(for box: CCBox) -> URL {
-        box.location == .iCloud ? cloudEntry : box.root
     }
 
     func folderAlias(to folder: URL, in parent: URL) -> URL? {
@@ -34,18 +31,47 @@ struct FinderLibrary: Sendable {
     private static let instructionFiles = ["AGENTS.md", "CLAUDE.md", "GEMINI.md"]
     private var instructions: URL { base.appendingPathComponent("Sources/Instructions") }
 
-    func prepareCloudEntry(storage: CCBox) throws {
-        try edit { try prepareCloudEntry(storage: storage, edits: $0) }
+    func prepareEntry(storage: CCBox, showAI: Bool = false) throws {
+        try edit { edits in
+            try prepareEntry(storage: storage, edits: edits)
+            try setAIVisible(showAI, edits: edits)
+        }
     }
 
-    private func prepareCloudEntry(storage: CCBox, edits: Edits) throws {
-        try localDirectory(cloudEntry)
+    private func prepareEntry(storage: CCBox, replacing old: CCBox? = nil, edits: Edits) throws {
+        try localDirectory(entry)
+        // Before the shared Finder entry, local storage could link directly to the same changing AI folder.
+        if let old, old.root.path != storage.root.path {
+            try withdrawStorageAliases(in: old, edits: edits)
+        }
+        try withdrawStorageAliases(in: storage, edits: edits)
+        let legacy = entry.appendingPathComponent("cc Inbox")
+        let legacyTarget = CCBox.iCloudURL.appendingPathComponent("cc Inbox")
+        let hadCloudEntry = (try? verifyAliasIfPresent(legacy, target: legacyTarget, allowMissingTarget: true)) == true
+        if hadCloudEntry { try withdraw(legacy, target: legacyTarget, allowMissingTarget: true, edits: edits) }
         for name in [CCBox.inboxName] + CCBox.Folder.allCases.map(\.rawValue) {
             let target = storage.root.appendingPathComponent(name)
             guard try files.attributesOfItem(atPath: target.path)[.type] as? FileAttributeType == .typeDirectory else {
                 throw conflict(target)
             }
-            try alias(target, at: cloudEntry.appendingPathComponent(name), edits: edits)
+            let link = entry.appendingPathComponent(name)
+            if (try? verifyAliasIfPresent(link, target: target)) == true { continue }
+            if let previous = hadCloudEntry ? CCBox.iCloudURL : old?.root {
+                try withdraw(link, target: previous.appendingPathComponent(name), allowMissingTarget: true, edits: edits)
+            }
+            try alias(target, at: link, edits: edits)
+        }
+    }
+
+    private func withdrawStorageAliases(in box: CCBox, edits: Edits) throws {
+        guard box.location != .iCloud,
+              (try? files.attributesOfItem(atPath: box.root.path)[.type] as? FileAttributeType) == .typeDirectory
+        else { return }
+        for name in ["AI", ".cc-AI"] {
+            let link = box.root.appendingPathComponent(name)
+            if (try? verifyAliasIfPresent(link, target: ai, allowMissingTarget: true)) == true {
+                try withdraw(link, target: ai, allowMissingTarget: true, edits: edits)
+            }
         }
     }
 
@@ -53,22 +79,8 @@ struct FinderLibrary: Sendable {
                         save: () throws -> Void) throws {
         try new.prepare()
         try edit { edits in
-            if entry(for: new) == cloudEntry { try prepareCloudEntry(storage: new, edits: edits) }
-            let previous = entry(for: old)
-            let next = entry(for: new)
-            if previous.resolvingSymlinksInPath().path != next.resolvingSymlinksInPath().path {
-                let link = previous.appendingPathComponent("AI")
-                if !categories.isEmpty || (try? verifyAliasIfPresent(link, target: ai)) == true {
-                    try withdraw(link, target: ai, edits: edits)
-                }
-                let hidden = previous.appendingPathComponent(".cc-AI")
-                if (try? verifyAliasIfPresent(hidden, target: ai)) == true {
-                    try withdraw(hidden, target: ai, edits: edits)
-                }
-            }
-            if !categories.isEmpty {
-                try configure(categories, in: next, projects: projects, edits: edits)
-            }
+            try prepareEntry(storage: new, replacing: old, edits: edits)
+            try configure(categories, projects: projects, edits: edits)
             try save()
         }
     }
@@ -89,7 +101,7 @@ struct FinderLibrary: Sendable {
         }
         try box.prepare()
         try edit { edits in
-            if entry(for: box) == cloudEntry { try prepareCloudEntry(storage: box, edits: edits) }
+            try prepareEntry(storage: box, edits: edits)
             for project in previousProjects where !projects.contains(where: { $0.path == project.path }) {
                 let folder = instructions.appendingPathComponent("Projects").appendingPathComponent(project.lastPathComponent)
                 try localDirectory(folder)
@@ -99,14 +111,12 @@ struct FinderLibrary: Sendable {
                 }
                 edits.emptyFolders.append(folder)
             }
-            try configure(categories, in: entry(for: box), projects: projects, edits: edits)
+            try configure(categories, projects: projects, edits: edits)
         }
     }
 
-    private func configure(_ categories: Set<AICategory>, in entry: URL, projects: [URL], edits: Edits) throws {
+    private func configure(_ categories: Set<AICategory>, projects: [URL], edits: Edits) throws {
         try localDirectory(ai)
-        let shortcut = entry.appendingPathComponent("AI")
-        try verifyAliasIfPresent(shortcut, target: ai)
         for category in AICategory.allCases {
             let folder = base.appendingPathComponent("Sources").appendingPathComponent(category.rawValue)
             let link = ai.appendingPathComponent(category.rawValue)
@@ -118,8 +128,17 @@ struct FinderLibrary: Sendable {
                 try withdraw(link, target: folder, edits: edits)
             }
         }
-        if categories.isEmpty { try withdraw(shortcut, target: ai, edits: edits) }
-        else { try alias(ai, at: shortcut, edits: edits) }
+        try setAIVisible(!categories.isEmpty, edits: edits)
+    }
+
+    private func setAIVisible(_ visible: Bool, edits: Edits) throws {
+        let shortcut = entry.appendingPathComponent("AI")
+        if visible {
+            try localDirectory(ai)
+            try alias(ai, at: shortcut, edits: edits)
+        } else {
+            try withdraw(shortcut, target: ai, allowMissingTarget: true, edits: edits)
+        }
     }
 
     private func isAllowed(_ url: URL) -> Bool {
@@ -230,7 +249,12 @@ struct FinderLibrary: Sendable {
         var emptyFolders: [URL] = []
     }
 
+    private static let editLock = NSLock()
+
     private func edit(_ operation: (Edits) throws -> Void) throws {
+        Self.editLock.lock()
+        defer { Self.editLock.unlock() }
+        try Task.checkCancellation()
         let edits = Edits()
         do {
             try operation(edits)

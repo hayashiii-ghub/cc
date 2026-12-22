@@ -25,6 +25,7 @@ struct FinderSettings: View {
         Group {
             if let step = navigation.setupStep {
                 FinderFirstRun(folder: folder, tools: tools, step: step, shortcut: preferences.values.openFolder.displayString,
+                               copyShortcut: preferences.values.addFinderSelection?.displayString,
                                changeStep: { navigation.setupStep = $0 })
             } else {
                 settings
@@ -62,20 +63,16 @@ struct FinderSettings: View {
             case .shortcuts:
                 Text(preferences.values.openFolder.displayString)
                     .accessibilityLabel(preferences.values.openFolder.accessibilityString)
+                if preferences.errorMessage != nil { ShortcutWarning() }
             case .agents:
                 Text(tools.connectionSummary)
-                    .foregroundStyle(tools.connectionSummary == "Set Up" ? Color.ccAccent : .secondary)
+                    .foregroundStyle(tools.connectionSummary == "Connect" ? Color.ccAccent : .secondary)
             case .general: EmptyView()
             case .about: AboutVersion(updates: updates)
             }
         } actions: { item in
             if item == .agents {
-                Button(action: tools.refresh) {
-                    if tools.isWorking { ProgressView().controlSize(.mini) }
-                    else { Image(systemName: "arrow.clockwise") }
-                }
-                .disabled(tools.isWorking)
-                .accessibilityLabel("Check integrations").help("Check integrations")
+                IntegrationRefresh(checking: tools.isChecking, busy: tools.isWorking, refresh: tools.refresh)
             }
         } detail: { item in
             switch item {

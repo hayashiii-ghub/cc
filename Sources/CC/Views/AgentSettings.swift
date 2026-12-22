@@ -22,7 +22,7 @@ extension AgentToolsReport {
         if hasProblem { return "Needs attention" }
         if components.contains(where: { $0.status == .outdated }) { return "Update available" }
         let count = skills.filter { $0.status == .upToDate }.count
-        if count == 0 { return "Set Up" }
+        if count == 0 { return "Connect" }
         return cli == .upToDate ? "\(count) connected" : "Needs attention"
     }
 }
@@ -41,55 +41,53 @@ extension AgentToolsStatusController {
     }
 }
 
+extension AgentToolsReport {
+    func state(for skill: Component) -> IntegrationState {
+        if skill.status == .unknown || cli == .unknown { return .unavailable }
+        if !command.canInstall { return .unavailable }
+        if !skill.canInstall {
+            // The installer reports one diagnostic in preflight order, which differs from display order.
+            let first = [codex, claude, antigravity, grok].firstIndex { $0 == .blocked || $0 == .userModified }
+            let ownsDiagnostic = first.map { ["codex", "claude", "antigravity", "grok"][$0] == skill.id } == true
+            if ownsDiagnostic, let blocker {
+                return .review(blocker, blockerPath.map { URL(fileURLWithPath: $0) })
+            }
+            return .review("Check the existing cc-box skill. Your files are preserved.", nil)
+        }
+        if skill.status == .notInstalled { return .connect }
+        return cli == .upToDate && skill.status == .upToDate ? .connected : .update
+    }
+}
+
 struct AgentConnections: View {
     @ObservedObject var tools: AgentToolsStatusController
-    @State private var removing: AgentToolsReport.Component?
 
     var body: some View {
-        SetupIntro(title: "File sharing", detail: tools.errorMessage ?? tools.operationMessage
-                   ?? "Exchange files through cc Inbox.",
-                   isWarning: tools.errorMessage != nil)
-        if let report = tools.report {
+        SetupIntro(title: "File sharing", detail: "Exchange files through Inbox.")
+        PreferenceGroup {
+            let report = tools.report ?? .unknown
+            ForEach(report.skills) { component in
+                IntegrationRow(name: component.name, state: state(component, report: report),
+                               connect: { tools.change([component.id]) },
+                               disconnect: component.canDisconnect ? { tools.change([component.id], disconnect: true) } : nil,
+                               removalMessage: "Remove the cc-box skill for this tool. The shared command and your files stay in place.") {
+                    AgentMark(id: component.id)
+                }
+            }
+        }
+        .disabled(tools.isWorking)
+        if let message = tools.errorMessage ?? tools.operationMessage {
+            SettingsNote(message, isWarning: tools.errorMessage != nil)
+        }
+        if let report = tools.report, let notice = report.commandNotice {
             PreferenceGroup {
-                ForEach(report.skills) { component in
-                    HStack(spacing: 8) {
-                        AgentMark(id: component.id).frame(width: 24, height: 24).accessibilityHidden(true)
-                        Text(component.name)
-                        Spacer(minLength: 0)
-                        if !component.canInstall || !report.command.canInstall {
-                            Text("Needs attention").foregroundStyle(.orange).font(SettingsStyle.note)
-                        } else if component.status == .upToDate && report.cli == .upToDate {
-                            ConnectedLabel()
-                        } else {
-                            let title = component.status == .notInstalled ? "Set Up" : "Update"
-                            Button(title) { tools.change([component.id]) }
-                                .buttonStyle(SettingsActionButton())
-                                .accessibilityLabel("\(title) \(component.name)")
-                        }
-                        if component.canDisconnect {
-                            IntegrationMenu(name: component.name) {
-                                Button("Disconnect…", role: .destructive) { removing = component }
-                            }
-                        } else if report.skills.contains(where: \.canDisconnect) {
-                            Color.clear.frame(width: 24, height: 1)
-                        }
+                if !report.command.canInstall {
+                    let problem = report.blocker ?? "Couldn’t verify the shared command. Check the integration again."
+                    IntegrationRow(name: "cc-box", state: .review(problem, report.blockerPath.map { URL(fileURLWithPath: $0) }),
+                                   connect: {}, disconnect: nil, removalMessage: "") {
+                        AgentMark(id: report.command.id)
                     }
-                    .padding(.horizontal, 12).frame(minHeight: 46)
-                }
-            }
-            .disabled(tools.isWorking)
-            .confirmationDialog("Disconnect \(removing?.name ?? "this tool")?",
-                                isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
-                                titleVisibility: .visible) {
-                if let target = removing {
-                    Button("Disconnect", role: .destructive) { tools.change([target.id], disconnect: true) }
-                }
-                Button("Cancel", role: .cancel) { removing = nil }
-            } message: {
-                Text("Remove this tool’s cc-box skill. The shared command and your files stay in place.")
-            }
-            if let notice = report.commandNotice {
-                PreferenceGroup {
+                } else {
                     HStack(spacing: 8) {
                         AgentMark(id: report.command.id).frame(width: 24, height: 24).accessibilityHidden(true)
                         Text("cc-box")
@@ -102,18 +100,13 @@ struct AgentConnections: View {
                     .help("The shared command that copies files for connected AI tools.")
                 }
             }
-            if let reason = report.blocker {
-                PreferenceGroup {
-                    PreferenceRow("Needs attention", detail: reason) {
-                        if let path = report.blockerPath {
-                            Button("Show in Finder") {
-                                NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
-                            }.buttonStyle(ClipLinkButton())
-                        }
-                    }
-                }
-            }
         }
+    }
+
+    private func state(_ component: AgentToolsReport.Component, report: AgentToolsReport) -> IntegrationState {
+        if tools.workingClients.contains(component.id) { return .working }
+        if tools.report == nil { return .checking }
+        return report.state(for: component)
     }
 }
 
