@@ -18,6 +18,11 @@ enum MenuBarIcon {
             context.addQuadCurve(to: CGPoint(x: 2, y: 16), control: CGPoint(x: 2, y: 18))
             context.closePath()
             context.fillPath()
+            context.setBlendMode(.clear)
+            context.addPath(CGPath(roundedRect: CGRect(x: 3.5, y: 7, width: 15, height: 1),
+                                   cornerWidth: 0.5, cornerHeight: 0.5, transform: nil))
+            context.fillPath()
+            context.setBlendMode(.normal)
             mark.draw(in: NSRect(x: 4, y: 5, width: 14, height: 14), from: .zero,
                       operation: .destinationOut, fraction: 1, respectFlipped: true, hints: nil)
             context.endTransparencyLayer()

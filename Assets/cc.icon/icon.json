@@ -31,10 +31,10 @@
             "solid": "extended-srgb:1.00000,1.00000,1.00000,1.00000"
           },
           "position": {
-            "scale": 0.51918,
+            "scale": 0.4597,
             "translation-in-points": [
               0,
-              64.17
+              61.77
             ]
           }
         },
@@ -54,10 +54,10 @@
             "solid": "extended-srgb:1.00000,1.00000,1.00000,1.00000"
           },
           "position": {
-            "scale": 0.51918,
+            "scale": 0.4597,
             "translation-in-points": [
               0,
-              64.17
+              61.77
             ]
           }
         }
@@ -74,9 +74,9 @@
     {
       "layers": [
         {
-          "image-name": "FolderHighlight.svg",
-          "glass": true,
-          "name": "Folder Highlight",
+          "image-name": "Paper.svg",
+          "glass": false,
+          "name": "Paper",
           "position": {
             "scale": 0.78339,
             "translation-in-points": [0, 0]

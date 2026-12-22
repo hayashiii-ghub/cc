@@ -251,6 +251,9 @@ struct FinderSettingsTests {
         #expect(try alpha(5, 3.5) < 0.1)
         #expect(try alpha(5, 4.5) > 0.9)
         #expect(try alpha(15, 5) < 0.1)
+        #expect(try alpha(11, 6.5) > 0.9)
+        #expect(try alpha(11, 7.5) < 0.1)
+        #expect(try alpha(11, 8.5) > 0.9)
         #expect(try alpha(11, 17.5) > 0.9)
         #expect(try alpha(11, 18.5) < 0.1)
         for x in [1.5, 20.5] { #expect(try alpha(x, 12) < 0.1) }

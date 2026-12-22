@@ -14,17 +14,24 @@ import { renderDocument } from "../src/document.ts";
 
 const distRoot = join(import.meta.dirname, "../.cloudflare/output/v1/workers/default/assets");
 
-test("keeps the Finder folder and white cc: mark on a transparent favicon", () => {
+test("uses the app folder, white paper and mark, with an engraved tray for Inbox", () => {
   const favicon = readFileSync(join(distRoot, "cc/cc-favicon.svg"), "utf8");
+  const inbox = readFileSync(join(distRoot, "cc/cc-inbox.svg"), "utf8");
   const layer = (file: string) =>
     readFileSync(join(import.meta.dirname, "../../Assets/cc.icon/Assets", file), "utf8");
-  assert.doesNotMatch(favicon, /class="(?:tile|edge)"/);
-  assert.equal(favicon.match(/<rect\b/g)?.length, 1);
-  assert.match(favicon, /<rect fill="url\(#front\)"/);
+  const folder = readFileSync(join(import.meta.dirname, "../../Assets/FinderFolder.svg"), "utf8");
+  assert.equal(layer("Folder.svg"), folder);
+  for (const image of [favicon, inbox]) {
+    assert.doesNotMatch(image, /class="(?:tile|edge)"/);
+    assert.equal(image.match(/<rect\b/g)?.length, 2);
+    for (const [element] of folder.matchAll(/<(?:linearGradient|stop|path|rect)\b[^>]*>/g))
+      assert.ok(image.includes(element), element);
+  }
   assert.match(favicon, /<g fill="#fff"/);
-  for (const file of ["Folder.svg", "FolderHighlight.svg", "01-cc.svg", "02-colon.svg"]) {
+  assert.match(inbox, /id="tray"/);
+  for (const file of ["Paper.svg", "01-cc.svg", "02-colon.svg"]) {
     for (const [shape] of layer(file).matchAll(/\bd="[^"]+"|<circle\b[^>]+>/g))
-      assert.ok(favicon.includes(shape), file);
+      assert.ok(favicon.includes(shape) && !inbox.includes(shape), file);
   }
 });
 
@@ -56,7 +63,7 @@ test("renders the standalone cc: site at the root", async () => {
   assert.match(html, /Light preview/);
   assert.doesNotMatch(html, /<video\b|-poster\.webp/);
   assert.doesNotMatch(html, /aria-label="(?:Pause|Play) /);
-  assert.match(html, /cc-mark\.svg/);
+  assert.equal(html.match(/class="brand"[^>]*><img src="\/cc\/cc-mark\.svg"/g)?.length, 2);
   assert.match(html, /property="og:type" content="website"/);
   assert.match(html, /property="og:url" content="https:\/\/cc\.shigoto\.dev\/"/);
   assert.ok(html.includes(`property="og:image" content="${ogURL}"`));
@@ -142,6 +149,8 @@ for (const language of ["en", "ja"] as const) {
         assert.ok(html.includes(escapeHtml(received ? copy.reply : copy.request)));
         assert.doesNotMatch(html, /Pinned|Snippets/);
         assert.equal(html.match(/cc Inbox/g)?.length, 2);
+        assert.match(html, /class="folderIcon" src="\/cc\/cc-inbox\.svg"/);
+        assert.match(html, /class="finderPath".*cc-favicon\.svg.*cc-inbox\.svg/);
         assert.ok(html.includes(escapeHtml(copy.documents)));
         assert.equal(html.includes('class="finderRow result"'), received);
         assert.equal((html.match(/class="fileIcon /g) ?? []).length, received ? 3 : 2);
