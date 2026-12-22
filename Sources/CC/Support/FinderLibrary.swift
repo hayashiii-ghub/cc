@@ -22,6 +22,15 @@ struct FinderLibrary: Sendable {
         box.location == .iCloud ? cloudEntry : box.root
     }
 
+    func folderAlias(to folder: URL, in parent: URL) -> URL? {
+        let link = parent.appendingPathComponent(folder.lastPathComponent, isDirectory: false)
+        var info = stat()
+        guard link.path != folder.path,
+              lstat(parent.path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR,
+              (try? verifyAliasIfPresent(link, target: folder)) == true else { return nil }
+        return link
+    }
+
     private static let instructionFiles = ["AGENTS.md", "CLAUDE.md", "GEMINI.md"]
     private var instructions: URL { base.appendingPathComponent("Sources/Instructions") }
 

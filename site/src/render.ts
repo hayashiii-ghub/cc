@@ -35,12 +35,12 @@ export function renderFinder(language: SiteLanguage, state: PreviewState = defau
     <div class="finder" role="group" aria-label="${escapeHtml(copy.contents)}">
       <div class="finderBar" aria-hidden="true">
         <span class="lights"></span>
-        <span class="folderIcon"><img src="/cc/cc-mark.svg" alt="" width="20" height="20"></span>cc Inbox
+        <img class="folderIcon" src="/cc/cc-inbox.svg" alt="" width="32" height="32">cc Inbox
         <svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.5M3 12h.5M3 18h.5"/></svg>
         <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
       </div>
       <ul class="finderList" role="list">${rows.join("")}</ul>
-      <div class="finderPath">${escapeHtml(copy.documents)} <span aria-hidden="true">›</span> cc <span aria-hidden="true">›</span> cc Inbox</div>
+      <div class="finderPath">${escapeHtml(copy.documents)} <span aria-hidden="true">›</span> <img src="/cc/cc-favicon.svg" alt="" width="18" height="18">cc <span aria-hidden="true">›</span> <img src="/cc/cc-inbox.svg" alt="" width="18" height="18">cc Inbox</div>
     </div>
   </div>`;
 }

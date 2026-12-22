@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="back" gradientUnits="userSpaceOnUse" x1="0" y1="134" x2="0" y2="302">
+      <stop stop-color="#70a0ff"/>
+      <stop offset=".07" stop-color="#3086fb"/>
+      <stop offset=".41" stop-color="#2b7be6"/>
+      <stop offset="1" stop-color="#256bcb"/>
+    </linearGradient>
+    <linearGradient id="front" gradientUnits="userSpaceOnUse" x1="0" y1="269" x2="0" y2="889">
+      <stop stop-color="#90b1ff"/>
+      <stop offset=".025" stop-color="#659aff"/>
+      <stop offset=".29" stop-color="#3188fe"/>
+      <stop offset=".97" stop-color="#2a78e1"/>
+      <stop offset=".98" stop-color="#2975dc"/>
+      <stop offset="1" stop-color="#246bc9"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#cee6ff" stop-opacity=".24"/>
+      <stop offset=".14" stop-color="#cee6ff" stop-opacity="0"/>
+      <stop offset=".88" stop-color="#004698" stop-opacity="0"/>
+      <stop offset="1" stop-color="#004698" stop-opacity=".16"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#back)" d="M43 201Q43 134 110 134H309C369 134 363 201 426 201H914Q981 201 981 269V478H43Z"/>
+  <path fill="none" stroke="#4896ff" stroke-opacity=".55" stroke-width="8" d="M377 182Q394 205 426 205H914Q977 205 977 269"/>
+  <rect fill="url(#front)" x="43" y="269" width="938" height="620" rx="67"/>
+  <rect fill="none" stroke="url(#rim)" stroke-width="4" x="45" y="271" width="934" height="616" rx="65"/>
+</svg>

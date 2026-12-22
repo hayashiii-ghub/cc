@@ -76,7 +76,11 @@ test "$(basename "$APP_BUNDLE")" = cc.app
 test "$CC_CLI_NAME" = cc-box
 test "$CC_CLI_PRODUCT_NAME" = cc-box
 test "$(plutil -extract CFBundleName raw "$INFO_PLIST")" = cc:
-test "$(plutil -extract CFBundleDisplayName raw "$INFO_PLIST")" = cc:
+test "$(plutil -extract CFBundleDisplayName raw "$INFO_PLIST")" = "$(basename "$APP_BUNDLE" .app)"
+test "$(plutil -extract CFBundleDevelopmentRegion raw "$INFO_PLIST")" = en
+for language in en ja; do
+  test "$(plutil -extract CFBundleDisplayName raw "$APP_RESOURCES/$language.lproj/InfoPlist.strings")" = cc:
+done
 test "$(plutil -extract CFBundleExecutable raw "$INFO_PLIST")" = cc
 test -n "$(plutil -extract NSDocumentsFolderUsageDescription raw "$INFO_PLIST")"
 test "$(plutil -extract CFBundleIconFile raw "$INFO_PLIST")" = cc.icns
@@ -99,7 +103,7 @@ cmp -s "$TMP_ROOT/$CC_CLI_PRODUCT_NAME" "$APP_HELPERS/cc-box"
 test "$("$APP_HELPERS/cc-box")" = "test CLI"
 test -x "$APP_RESOURCES/install_agent_tools.sh"
 cmp -s "$ROOT_DIR/Assets/SettingsWordmark.svg" "$APP_RESOURCES/SettingsWordmark.svg"
-cmp -s "$ROOT_DIR/Assets/cc.icon/Assets/Folder.svg" "$APP_RESOURCES/Folder.svg"
+cmp -s "$ROOT_DIR/Assets/FinderFolder.svg" "$APP_RESOURCES/FinderFolder.svg"
 for mark in codex claude grok antigravity; do
   cmp -s "$ROOT_DIR/Sources/CC/AgentMarks/$mark.svg" "$APP_RESOURCES/$MARKS/$mark.svg"
 done
@@ -234,7 +238,7 @@ mkdir -p "$FAKE_ROOT/script" "$FAKE_ROOT/Assets" "$FAKE_ROOT/skills" "$TMP_ROOT/
 for script in app_bundle.sh sparkle.sh version.sh build_and_run.sh install_agent_tools.sh; do
   cp "$ROOT_DIR/script/$script" "$FAKE_ROOT/script/$script"
 done
-cp "$ROOT_DIR/Assets/MenuBarTemplate.svg" "$ROOT_DIR/Assets/SettingsWordmark.svg" "$FAKE_ROOT/Assets/"
+cp "$ROOT_DIR/Assets/"{MenuBarTemplate,SettingsWordmark,FinderFolder}.svg "$FAKE_ROOT/Assets/"
 ditto "$ROOT_DIR/Assets/cc.icon" "$FAKE_ROOT/Assets/cc.icon"
 cp "$ROOT_DIR/LICENSE" "$ROOT_DIR/THIRD_PARTY_NOTICES.md" "$FAKE_ROOT/"
 ditto "$ROOT_DIR/skills/cc-box" "$FAKE_ROOT/skills/cc-box"

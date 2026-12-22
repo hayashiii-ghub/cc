@@ -123,9 +123,26 @@ struct FinderLibraryTests {
             for name in ["cc Inbox", "Pinned", "Snippets"] {
                 let link = library.cloudEntry.appendingPathComponent(name)
                 #expect(try resolve(link).path == storage.root.appendingPathComponent(name).resolvingSymlinksInPath().path)
+                let target = storage.root.appendingPathComponent(name)
+                #expect(library.folderAlias(to: target, in: library.cloudEntry)?.path == link.path)
+                #expect(library.folderAlias(to: target, in: storage.root) == nil)
             }
             #expect(!FileManager.default.fileExists(atPath: storage.root.appendingPathComponent("AI").path))
             #expect(try storage.list().isEmpty)
+        }
+    }
+
+    @Test func folderIconsIgnoreFilesAndAliasesToAnotherTarget() throws {
+        try fixture { library, box in
+            try library.prepareCloudEntry(storage: box)
+            let name = box.inbox.lastPathComponent
+            let other = library.home.appendingPathComponent(name)
+            try FileManager.default.createDirectory(at: other, withIntermediateDirectories: false)
+            #expect(library.folderAlias(to: other, in: library.cloudEntry) == nil)
+            let file = library.cloudEntry.appendingPathComponent(name)
+            try FileManager.default.removeItem(at: file)
+            try Data("personal".utf8).write(to: file)
+            #expect(library.folderAlias(to: box.inbox, in: library.cloudEntry) == nil)
         }
     }
 
@@ -139,6 +156,7 @@ struct FinderLibraryTests {
             let chosen: Set<AICategory> = [.instructions, .memories]
             try library.show(chosen, in: box, projects: [project])
             let ai = try resolve(box.root.appendingPathComponent("AI"))
+            #expect(library.folderAlias(to: library.ai, in: box.root)?.lastPathComponent == "AI")
             let link = ai.appendingPathComponent("Instructions")
             let instruction = try resolve(link).appendingPathComponent("Projects/Demo/AGENTS.md")
             #expect(try resolve(instruction).path == source.resolvingSymlinksInPath().path)

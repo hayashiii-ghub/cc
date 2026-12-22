@@ -24,6 +24,36 @@ struct CCBoxTests {
         try body(dir, CCBox(root: dir.appendingPathComponent("cc", isDirectory: true)))
     }
 
+    @Test func cloudDriveCheckDoesNotAssumeThatSyncIsOff() throws {
+        try withFixture { drive, box in
+            try CCBox.checkCloudDrive(at: drive, hasIdentity: true)
+            #expect(throws: CCBoxError.cloudUnavailable) {
+                try CCBox.checkCloudDrive(at: drive, hasIdentity: false)
+            }
+            #expect(throws: CCBoxError.cloudMissing) {
+                try CCBox.checkCloudDrive(at: box.root, hasIdentity: false)
+            }
+            #expect(!FileManager.default.fileExists(atPath: box.root.path))
+            try Data().write(to: box.root)
+            #expect(throws: CCBoxError.cloudMissing) {
+                try CCBox.checkCloudDrive(at: box.root, hasIdentity: true)
+            }
+            #expect(CCBoxError.cloudUnavailable.code == "cloud_unavailable")
+            #expect(CCBoxError.cloudUnavailable.message != CCBoxError.cloudMissing.message)
+            #expect(!CCBoxError.cloudUnavailable.message.contains("Turn on"))
+        }
+    }
+
+    @Test func explicitPermissionErrorsAreDistinctFromAnUnavailableAccount() {
+        #expect(CCBoxError.isAccessDenied(POSIXError(.EACCES)))
+        #expect(CCBoxError.isAccessDenied(POSIXError(.EPERM)))
+        #expect(CCBoxError.isAccessDenied(CocoaError(.fileWriteNoPermission)))
+        #expect(CCBoxError.isAccessDenied(CocoaError(.fileReadNoPermission)))
+        #expect(CCBoxError.isAccessDenied(CCBoxError.cloudAccessDenied))
+        #expect(!CCBoxError.isAccessDenied(POSIXError(.ENOENT)))
+        #expect(!CCBoxError.isAccessDenied(CCBoxError.cloudUnavailable))
+    }
+
     @Test func copiesAreIndependentAndFinderOwnsNames() throws {
         try withFixture { root, box in
             let original = root.appendingPathComponent("手書き 1.txt")

@@ -10,6 +10,20 @@ public struct CCBoxError: Error, LocalizedError, Codable, Equatable, Sendable {
     }
 
     public var errorDescription: String? { message }
+
+    public static let cloudUnavailable = CCBoxError(code: "cloud_unavailable",
+        message: "Can’t verify iCloud Drive access. Open iCloud Drive in Finder and try again.")
+    static let cloudMissing = CCBoxError(code: "cloud_unavailable",
+        message: "iCloud Drive wasn’t found. Check iCloud Drive in System Settings and try again.")
+    public static let cloudAccessDenied = CCBoxError(code: "cloud_access_denied",
+        message: "Access to iCloud Drive was denied. Check this app’s file permissions and try again.")
+
+    public static func isAccessDenied(_ error: Error) -> Bool {
+        let posix = (error as? POSIXError)?.code
+        let cocoa = (error as? CocoaError)?.code
+        return posix == .EACCES || posix == .EPERM || cocoa == .fileReadNoPermission ||
+            cocoa == .fileWriteNoPermission || (error as? CCBoxError) == .cloudAccessDenied
+    }
 }
 
 func validateTransferTree(_ url: URL) throws {
