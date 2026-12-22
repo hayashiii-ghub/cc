@@ -6,21 +6,31 @@ struct LocationOptions: View {
     let choose: (URL) -> Void
     let browse: () -> Void
 
+    @State private var custom: URL?
+
     var body: some View {
         let location = CCBox(root: selection).location
-        PreferenceGroup {
-            SetupOption(title: "On This Mac", subtitle: (CCBox.defaultURL.path as NSString).abbreviatingWithTildeInPath,
-                        symbol: "desktopcomputer", selected: location == .documents) {
-                choose(CCBox.defaultURL)
+        VStack(alignment: .leading, spacing: 12) {
+            PreferenceGroup {
+                SettingsOption(title: "On This Mac", subtitle: (CCBox.defaultURL.path as NSString).abbreviatingWithTildeInPath,
+                               symbol: "desktopcomputer", selected: location == .local) {
+                    choose(CCBox.defaultURL)
+                }
+                SettingsOption(title: "iCloud Drive", subtitle: "iCloud Drive/cc", symbol: "icloud", selected: location == .iCloud) {
+                    choose(CCBox.iCloudURL)
+                }
+                if let url = location == .custom ? selection : custom {
+                    SettingsOption(title: url.lastPathComponent, subtitle: (url.path as NSString).abbreviatingWithTildeInPath,
+                                   symbol: "folder", selected: location == .custom) {
+                        choose(url)
+                    }
+                    .help(url.path)
+                }
             }
-            SetupOption(title: "iCloud Drive", symbol: "icloud", selected: location == .iCloud) {
-                choose(CCBox.iCloudURL)
+            .onChange(of: selection, initial: true) {
+                if location == .custom { custom = selection }
             }
-            SetupOption(title: "Choose Folder…",
-                        subtitle: location == .custom ? (selection.path as NSString).abbreviatingWithTildeInPath : nil,
-                        symbol: "folder", selected: location == .custom, action: browse)
-                .lineLimit(1).truncationMode(.middle)
-                .help(location == .custom ? selection.path : "Choose Folder…")
+            SettingsAddButton(title: "Choose Folder…", action: browse)
         }
     }
 }
@@ -31,7 +41,9 @@ struct LocationSettings: View {
 
     var body: some View {
         LocationOptions(selection: folder.box.root, choose: choose, browse: {
-            if let url = folder.chooseFolder() { choose(url) }
+            guard let url = folder.chooseFolder(), url.standardizedFileURL.path != folder.box.root.path else { return }
+            if CCBox(root: url).location == .iCloud { choose(url) }
+            else { folder.select(url) }
         })
             .disabled(folder.isCopying)
             .confirmationDialog("Change file location?", isPresented: Binding(
@@ -49,19 +61,17 @@ struct LocationSettings: View {
         if let error = folder.locationError {
             SettingsNote(error, isWarning: true)
             if let retry = folder.cloudRetry {
-                Button("Try Again") {
+                Button("Retry") {
                     switch retry {
                     case .select: pending = CCBox.iCloudURL
                     case .check: folder.observeExistingFolder()
                     }
                 }
-                .buttonStyle(ClipLinkButton())
+                .buttonStyle(SettingsActionButton())
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 13)
                 .disabled(folder.isCopying || folder.accessNote == .checking)
             }
-        } else if folder.box.location == .iCloud {
-            SettingsNote("Files → iCloud Drive → cc. Deletions sync. AI stays on this Mac.")
         }
     }
 
@@ -91,16 +101,12 @@ struct AIFolderSettings: View {
             }
         }
         .disabled(folder.isCopying)
-        Button("Add Project…", action: folder.chooseProject)
-            .buttonStyle(ClipLinkButton())
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 13).disabled(folder.isCopying)
         if !folder.projects.isEmpty {
             PreferenceGroup {
                 ForEach(folder.projects, id: \.path) { project in
                     PreferenceRow(project.lastPathComponent) {
                         Button("Remove…") { removing = project }
-                            .buttonStyle(ClipLinkButton())
+                            .buttonStyle(SettingsLinkStyle())
                             .accessibilityLabel("Remove \(project.lastPathComponent)")
                     }
                     .help(project.path)
@@ -116,6 +122,8 @@ struct AIFolderSettings: View {
                 Text("Only the aliases are removed. The files in \(project.path) stay in place.")
             }
         }
+        SettingsAddButton(title: "Add Project…", action: folder.chooseProject)
+            .disabled(folder.isCopying)
         if let error = folder.locationError { SettingsNote(error, isWarning: true) }
         else { SettingsNote("AI files aren’t shared through cc-box.") }
     }

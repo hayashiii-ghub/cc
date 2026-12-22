@@ -16,19 +16,15 @@ final class FinderServices: NSObject {
     }
 
     @objc func copyToCC(_ board: NSPasteboard, userData: String?, error: AutoreleasingUnsafeMutablePointer<NSString?>) {
-        let urls = fileURLs(board)
-        guard !urls.isEmpty, !folder.isCopying else {
-            error.pointee = "Select files in Finder and wait for any copy to finish."
-            return
-        }
-        folder.copyFiles(urls)
+        folder.copyFiles(fileURLs(board))
     }
 
     @objc func copyText(_ board: NSPasteboard, userData: String?, error serviceError: AutoreleasingUnsafeMutablePointer<NSString?>) {
         do {
             try copyContents(fileURLs(board))
+            folder.onCopyResult(.success)
         } catch {
-            serviceError.pointee = error.localizedDescription as NSString
+            folder.onCopyResult(.failure)
         }
     }
 

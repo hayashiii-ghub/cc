@@ -7,27 +7,24 @@ export const siteCopy = {
     meta: {
       title: "cc:",
       description:
-        "Share files with Codex, Claude Code, Grok Build, and Antigravity in Finder. Hold Option + C to copy files to cc Inbox and get the results in the same folder.",
-      imageAlt: "The cc Inbox folder in Finder with two source files and a summary from Codex.",
+        "Share files with Codex, Claude Code, Grok Build, and Antigravity in Finder. Tap Option + C to open Inbox. Hold it to copy selected files there.",
+      imageAlt: "Finder with Inbox selected in cc, showing two files and a summary from Codex.",
     },
     skip: "Skip to content",
     primary: "Primary",
     home: "cc: home",
     languageLabel: "Display language",
     heroTitle: "Meet your AI in Finder",
-    heroLead: [
-      "Hold ⌥C to copy selected files to cc Inbox.",
-      "Ask your AI to save the results there.",
-    ],
+    heroLead: ["Tap ⌥C to open or close Inbox in Finder.", "Hold ⌥C to copy selected files there."],
     downloadForMac: "Download for macOS",
     heroMeta: "macOS 26+ · Apple Silicon & Intel",
     setup: "Setup",
     installTitle: "Install cc:",
     installNote:
-      "Drag cc.app from the DMG to Applications. Not notarized by Apple. macOS may ask for approval on first launch.",
+      "Drag cc.app to Applications. The default folder is ~/cc. You can also choose iCloud Drive or another folder. Not notarized by Apple. macOS may ask for approval on first launch.",
     agentTitle: "Connect your AI",
     agentNote:
-      "Share copies with Codex, Claude Code, Grok Build, or Antigravity. Your original files stay in place.",
+      "In Integrations, click Connect for Codex, Claude Code, Grok Build, or Antigravity. Start a new chat and ask your AI to save the results in cc.",
     guideLabel: "User guide",
     preview: {
       contents: "Sample file exchange with Codex",
@@ -36,8 +33,7 @@ export const siteCopy = {
       give: "Share files",
       receive: "Get summary",
       request: "“Summarize the two files in cc.”",
-      reply: "“I saved Summary.md in cc.”",
-      documents: "Documents",
+      reply: "“I saved Summary.md in Inbox.”",
       you: "You",
       sampleItems: [
         { title: "Project brief.pdf", kind: "PDF" },
@@ -50,24 +46,24 @@ export const siteCopy = {
     meta: {
       title: "cc:",
       description:
-        "Finderでファイルを選び、Option + Cを長押ししてcc Inboxにコピー。Codex、Claude Code、Grok Build、Antigravityの成果物も同じ場所で受け取れます。",
-      imageAlt: "Finderで開いたcc Inbox。資料2点とCodexが作った要約が並んでいます。",
+        "Option + CでFinderのInboxを開き、長押しで選択したファイルをコピー。Codex、Claude Code、Grok Build、Antigravityの成果物も同じ場所で受け取れます。",
+      imageAlt: "FinderでccのInboxを選択した画面。資料2点とCodexが作った要約が並んでいます。",
     },
     skip: "本文へ移動",
     primary: "メインナビゲーション",
     home: "cc: ホーム",
     languageLabel: "表示言語",
     heroTitle: "AIと、Finderで。",
-    heroLead: ["⌥Cの長押しで、ファイルをcc Inboxにコピー。", "AIが作った資料も、同じフォルダに。"],
+    heroLead: ["⌥CでFinderのInboxを開閉。", "長押しで、選んだファイルをコピー。"],
     downloadForMac: "macOS用をダウンロード",
     heroMeta: "macOS 26+ · Apple Silicon・Intel",
     setup: "セットアップ",
     installTitle: "cc: を入れる",
     installNote:
-      "DMGを開き、cc.appを「アプリケーション」に移します。Apple未公証のため、初回起動時に確認が出る場合があります。",
+      "cc.appを「アプリケーション」に移します。初期の保存先は ~/cc です。iCloud Driveやほかのフォルダも選べます。Apple未公証のため、初回起動時に確認が出る場合があります。",
     agentTitle: "AIとつなぐ",
     agentNote:
-      "Codex、Claude Code、Grok Build、Antigravityに対応。元のファイルはそのまま残ります。",
+      "「Integrations」でCodex、Claude Code、Grok Build、Antigravityのうち使いたいAIの「Connect」を押します。新しい会話で「結果をccに入れて」と頼むと、Inboxで受け取れます。",
     guideLabel: "使い方",
     preview: {
       contents: "Codexとのファイルの受け渡し例",
@@ -76,8 +72,7 @@ export const siteCopy = {
       give: "AIに渡す",
       receive: "要約を受け取る",
       request: "「ccの資料2つを要約して」",
-      reply: "「ccに要約.mdを保存しました」",
-      documents: "書類",
+      reply: "「Inboxに要約.mdを保存しました」",
       you: "あなた",
       sampleItems: [
         { title: "企画書.pdf", kind: "PDF" },

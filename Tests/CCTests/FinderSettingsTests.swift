@@ -6,7 +6,16 @@ import Testing
 @testable import CC
 
 @MainActor
-struct FinderSettingsTests {
+final class FinderSettingsTests {
+    private let library = FinderLibrary(home: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+
+    init() throws {
+        try FileManager.default.createDirectory(at: library.home.appendingPathComponent("Library/Application Support"),
+                                                withIntermediateDirectories: true)
+    }
+
+    deinit { try? FileManager.default.removeItem(at: library.home) }
+
     @Test func menuBarIsVisibleByDefaultAndRemembersChanges() throws {
         let suite = "cc.menuBar.\(UUID())"
         let defaults = try #require(UserDefaults(suiteName: suite))
@@ -64,7 +73,7 @@ struct FinderSettingsTests {
         defer { try? FileManager.default.removeItem(at: root) }
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
         let box = CCBox(root: root)
-        let folder = BoxController(box: box)
+        let folder = BoxController(box: box, library: library)
         folder.settingsVisibilityChanged([])
         #expect(folder.accessNote == nil)
         #expect(try FileManager.default.contentsOfDirectory(atPath: root.path).isEmpty)
@@ -82,7 +91,7 @@ struct FinderSettingsTests {
         let box = CCBox(root: root)
         try box.prepare()
         let access = DispatchSemaphore(value: 0)
-        let folder = BoxController(box: box, openMonitor: { _ in
+        let folder = BoxController(box: box, library: library, openMonitor: { _ in
             guard access.wait(timeout: .now()) == .success else { throw POSIXError(.EPERM) }
             return nil
         })
@@ -106,7 +115,7 @@ struct FinderSettingsTests {
         let box = CCBox(root: root)
         try box.prepare()
         let access = DispatchSemaphore(value: 0)
-        let folder = BoxController(box: box, openMonitor: { _ in
+        let folder = BoxController(box: box, library: library, openMonitor: { _ in
             guard access.wait(timeout: .now()) == .success else { throw CCBoxError.cloudUnavailable }
             return nil
         })
@@ -129,7 +138,7 @@ struct FinderSettingsTests {
         defer { try? FileManager.default.removeItem(at: root) }
         let box = CCBox(root: root)
         try box.prepare()
-        let folder = BoxController(box: box)
+        let folder = BoxController(box: box, library: library)
         folder.reportLocationFailure(CCBoxError.cloudUnavailable, selecting: CCBox(root: CCBox.iCloudURL))
         folder.observeExistingFolder()
         try await waitForCount(0, in: folder)
@@ -144,36 +153,97 @@ struct FinderSettingsTests {
         defer { try? FileManager.default.removeItem(at: root) }
         let box = CCBox(root: root)
         var opened: [URL] = []
-        let folder = BoxController(box: box, showInFinder: { url in
-            let files = try? FileManager.default.contentsOfDirectory(atPath: url.path).sorted()
-            #expect(files == ["Pinned", "Snippets", "cc Inbox"])
+        let folder = BoxController(box: box, library: library, showInFinder: { url in
+            let files = try? FileManager.default.contentsOfDirectory(atPath: url.path).filter { !$0.hasPrefix(".") && $0 != "Icon\r" }.sorted()
+            #expect(files == ["Inbox", "Pinned", "Snippets"])
             opened.append(url)
         })
         folder.open()
         folder.open()
         #expect(opened.isEmpty)
         try await waitForCount(0, in: folder)
-        #expect(opened == [box.root])
+        #expect(opened == [library.entry])
         _ = try await waitForIcon(in: folder)
     }
 
-    @Test func shortcutOpensTheInboxAndTheFinderButtonStillOpensItsParent() async throws {
+    @Test func shortcutAndFinderButtonBothStartAtTheFixedEntry() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         let box = CCBox(root: root)
         var opened: [URL] = []
-        let folder = BoxController(box: box, showInFinder: { url in
+        let folder = BoxController(box: box, library: library, showInFinder: { url in
             #expect(FileManager.default.fileExists(atPath: url.path))
             opened.append(url)
         })
-        folder.openInbox()
+        folder.openEntry { entry, storage, ai in
+            #expect(entry == self.library.entry)
+            #expect(ai == self.library.ai)
+            opened.append(storage.inbox)
+        }
         try await waitForCount(0, in: folder)
         #expect(opened == [box.inbox])
         folder.open()
         for _ in 0..<100 where opened.count < 2 {
             try await Task.sleep(for: .milliseconds(20))
         }
-        #expect(opened == [box.inbox, box.root])
+        #expect(opened == [box.inbox, library.entry])
+    }
+
+    @Test func inboxWindowCentersAndRemembersOnlyReachableBounds() {
+        let screen = CGRect(x: 0, y: 24, width: 1512, height: 944)
+        let centered = CGRect(x: 372, y: 256, width: 768, height: 480)
+        let saved = CGRect(x: -1060, y: 100, width: 710, height: 455)
+        let other = CGRect(x: -1280, y: 24, width: 1280, height: 720)
+        #expect(InboxWindow.placement(saved: nil, visible: [screen]) == centered)
+        #expect(InboxWindow.placement(saved: saved, visible: [screen, other]) == saved)
+        #expect(InboxWindow.placement(saved: saved, visible: [screen]) == centered)
+    }
+
+    @Test func inboxWindowDoesNotFollowTheOldLocationAfterSwitchingStorage() {
+        let box = CCBox(root: library.home.appendingPathComponent("cc"))
+        let other = CCBox(root: library.home.appendingPathComponent("other"))
+        let location = InboxWindow.Location(entry: library.entry, box: box, ai: library.ai)
+        #expect(location.contains(box.inbox.appendingPathComponent("Subfolder"), for: box))
+        #expect(location.contains(library.entry, for: box))
+        #expect(!location.contains(box.root.appendingPathComponent("Inbox 2"), for: box))
+        #expect(!location.contains(other.inbox, for: box))
+        #expect(!location.contains(box.inbox, for: other))
+        #expect(!location.contains(library.entry, for: other))
+    }
+
+    @Test func copyingPreservesOriginalsAndReportsOneResultPerBatch() async throws {
+        let box = CCBox(root: library.home.appendingPathComponent("cc"))
+        let folder = BoxController(box: box, library: library)
+        var results: [CopyFeedback.Result] = []
+        folder.onCopyResult = { results.append($0) }
+        let first = library.home.appendingPathComponent("First.txt")
+        let second = library.home.appendingPathComponent("Second.txt")
+        try Data("one".utf8).write(to: first)
+        try Data("two".utf8).write(to: second)
+        folder.copyFiles([first])
+        try await waitForCount(1, in: folder)
+        try Data("changed".utf8).write(to: first)
+        folder.copyFiles([first, second])
+        try await waitForCount(2, in: folder)
+        #expect(results == [.success, .failure])
+        #expect(try Data(contentsOf: box.inbox.appendingPathComponent("First.txt")) == Data("one".utf8))
+        #expect(try Data(contentsOf: first) == Data("changed".utf8))
+        #expect(try Data(contentsOf: second) == Data("two".utf8))
+    }
+
+    @Test func copyAnimationsStayInsideTheMenuBarItemAndReset() {
+        for result in [CopyFeedback.Result.success, .failure] {
+            #expect(result.frame(at: 0) == CopyFeedback.Frame())
+            #expect(result.frame(at: 1) == CopyFeedback.Frame())
+            for index in 1..<100 {
+                let frame = result.frame(at: Double(index) / 100)
+                #expect(abs(frame.x) <= 1.5 && abs(frame.y) < 1)
+                if result == .failure { #expect(frame.paperOpacity == 0) }
+            }
+        }
+        #expect(CopyFeedback.Result.success.frame(at: 0.25).paperOpacity == 1)
+        #expect(CopyFeedback.Result.failure.frame(at: 0.125).x < 0)
+        #expect(CopyFeedback.Result.failure.frame(at: 0.375).x > 0)
     }
 
     @Test func slowFinderIconDoesNotBlockSettingsOrCounts() async throws {
@@ -182,7 +252,7 @@ struct FinderSettingsTests {
         let box = CCBox(root: root)
         try box.prepare()
         let gate = DispatchSemaphore(value: 0)
-        let folder = BoxController(box: box, loadIcon: { _ in
+        let folder = BoxController(box: box, library: library, loadIcon: { _ in
             #expect(!Thread.isMainThread)
             #expect(gate.wait(timeout: .now() + 4) == .success)
             return NSImage(size: NSSize(width: 32, height: 32))
@@ -205,7 +275,7 @@ struct FinderSettingsTests {
         let icon = box.root.appendingPathComponent("Icon\r")
         let existing = Data("existing".utf8)
         try existing.write(to: icon)
-        let folder = BoxController(box: box)
+        let folder = BoxController(box: box, library: library)
         folder.observeExistingFolder()
         #expect(folder.icon == nil)
         folder.observeExistingFolder()
@@ -258,8 +328,9 @@ struct FinderSettingsTests {
         #expect(try alpha(11, 18.5) < 0.1)
         for x in [1.5, 20.5] { #expect(try alpha(x, 12) < 0.1) }
         for x in [2.5, 19.5] { #expect(try alpha(x, 12) > 0.9) }
-        #expect(try alpha(5, 12) < 0.1)
-        #expect(try alpha(16.75, 10.25) < 0.1)
+        #expect(try alpha(5, 13) < 0.1)
+        for y in [9.5, 16.5] { #expect(try alpha(16.75, y) > 0.9) }
+        for y in [10.5, 15.25] { #expect(try alpha(16.75, y) < 0.1) }
     }
 
     private func folderPixels(_ role: BoxFolderIcon.Role? = nil) throws -> (Int, Int) throws -> NSColor {
@@ -345,10 +416,10 @@ struct FinderSettingsTests {
         let outside = box.root.appendingPathComponent("Outside.txt")
         try Data("not a transfer".utf8).write(to: outside)
         for index in 1...5 { _ = try box.addText("Sample", title: "File \(index)") }
-        let folder = BoxController(box: box, defaults: defaults)
+        let folder = BoxController(box: box, defaults: defaults, library: library)
         folder.observeExistingFolder()
         let icon = try await waitForIcon(in: folder)
-        try #require(FileManager.default.fileExists(atPath: box.root.appendingPathComponent("Icon\r").path))
+        try #require(FileManager.default.fileExists(atPath: library.entry.appendingPathComponent("Icon\r").path))
         let folderPreview = NSImage(size: NSSize(width: 256, height: 256), flipped: false) { rect in
             icon.draw(in: rect)
             return true
@@ -472,7 +543,7 @@ struct FinderSettingsTests {
                     await preview.change(to: state)
                     tools.refresh()
                     try await render("tools-\(state.rawValue)")
-                    // Update has a trailing menu and Set Up does not.
+                    // Update has a trailing menu and Connect does not.
                     let point = NSPoint(x: state == .outdated ? 607 : 641, y: host.bounds.height - 134)
                     for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
                         let event = try #require(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],

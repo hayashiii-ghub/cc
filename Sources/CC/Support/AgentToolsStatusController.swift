@@ -148,7 +148,8 @@ struct AgentToolsInstaller: Sendable {
 final class AgentToolsStatusController: ObservableObject {
     @Published private(set) var report: AgentToolsReport?
     @Published private(set) var isChecking = false
-    @Published private(set) var isInstalling = false
+    @Published private(set) var workingClients: Set<String> = []
+    var isInstalling: Bool { !workingClients.isEmpty }
     @Published private(set) var operationMessage: String?
     @Published private(set) var errorMessage: String?
 
@@ -236,7 +237,7 @@ final class AgentToolsStatusController: ObservableObject {
         } else if disconnect || !canSetUp { return }
         operationMessage = nil
         errorMessage = nil
-        isInstalling = true
+        workingClients = Set(clients ?? report.skills.map(\.id))
         let installer = installer
         let checker = checker
         task = Task { [weak self] in
@@ -251,13 +252,13 @@ final class AgentToolsStatusController: ObservableObject {
             if finished && confirmed {
                 let names = selected.map(\.name).joined(separator: ", ")
                 operationMessage = disconnect ? "Disconnected \(names). Start a new session."
-                    : "AI tools are configured for \(names). Start a new assistant session."
+                    : "Connected \(names). Start a new session."
             } else {
                 errorMessage = finished
                     ? "Setup finished, but the tools could not be confirmed."
                     : (disconnect ? "Couldn’t disconnect. Check the skill folder." : "Setup did not complete.")
             }
-            isInstalling = false
+            workingClients.removeAll()
             task = nil
             if finished && confirmed { completed?() }
         }

@@ -1,9 +1,10 @@
 import AppKit
 
 enum MenuBarIcon {
-    static func templateImage(mark: NSImage = wordmark()) -> NSImage {
+    static func templateImage(mark: NSImage = wordmark(), frame: CopyFeedback.Frame = .init()) -> NSImage {
         let image = NSImage(size: NSSize(width: 22, height: 22), flipped: true) { _ in
             guard let context = NSGraphicsContext.current?.cgContext else { return false }
+            context.translateBy(x: frame.x, y: frame.y)
             context.beginTransparencyLayer(auxiliaryInfo: nil)
             context.setFillColor(NSColor.black.cgColor)
             context.move(to: CGPoint(x: 2, y: 6))
@@ -18,12 +19,25 @@ enum MenuBarIcon {
             context.addQuadCurve(to: CGPoint(x: 2, y: 16), control: CGPoint(x: 2, y: 18))
             context.closePath()
             context.fillPath()
+            if frame.paperOpacity > 0 {
+                context.saveGState()
+                context.clip(to: CGRect(x: 0, y: 0, width: 22, height: 7))
+                context.translateBy(x: 0, y: frame.paperY)
+                context.setAlpha(frame.paperOpacity)
+                context.setBlendMode(.destinationOut)
+                context.fill(CGRect(x: 6, y: 0, width: 10, height: 8))
+                context.setBlendMode(.normal)
+                context.fill(CGRect(x: 7, y: 1, width: 8, height: 7))
+                context.setBlendMode(.destinationOut)
+                context.fill(CGRect(x: 8.5, y: 2.5, width: 5, height: 1))
+                context.restoreGState()
+            }
             context.setBlendMode(.clear)
             context.addPath(CGPath(roundedRect: CGRect(x: 3.5, y: 7, width: 15, height: 1),
                                    cornerWidth: 0.5, cornerHeight: 0.5, transform: nil))
             context.fillPath()
             context.setBlendMode(.normal)
-            mark.draw(in: NSRect(x: 4, y: 5, width: 14, height: 14), from: .zero,
+            mark.draw(in: NSRect(x: 4, y: 6, width: 14, height: 14), from: .zero,
                       operation: .destinationOut, fraction: 1, respectFlipped: true, hints: nil)
             context.endTransparencyLayer()
             return true

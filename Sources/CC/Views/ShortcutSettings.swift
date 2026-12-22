@@ -6,8 +6,8 @@ struct ShortcutSettings: View {
     var body: some View {
         PreferenceGroup {
             let combined = preferences.values.addFinderSelection == nil
-            PreferenceRow("Open cc Inbox") {
-                recorder(.openFolder, "Open cc Inbox")
+            PreferenceRow("Open Inbox") {
+                recorder(.openFolder, "Open Inbox")
             }
             if !combined {
                 PreferenceRow("Add Finder selection", detail: "Copies text from Snippets.") {

@@ -28,19 +28,26 @@ export function renderFinder(language: SiteLanguage, state: PreviewState = defau
   const rows = files.map(
     ({ title, kind }) => `<li class="finderRow${kind === "MD" ? " result" : ""}">
       <span class="fileIcon ${kind.toLowerCase()}" aria-hidden="true"></span>
-      <span>${escapeHtml(title)}</span><span class="kind">${kind}</span>
+      <span>${escapeHtml(title)}</span>
     </li>`,
   );
   return `<div class="stage${state.light ? " light" : ""}">
     <div class="finder" role="group" aria-label="${escapeHtml(copy.contents)}">
       <div class="finderBar" aria-hidden="true">
         <span class="lights"></span>
-        <img class="folderIcon" src="/cc/cc-inbox.svg" alt="" width="32" height="32">cc Inbox
-        <svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.5M3 12h.5M3 18h.5"/></svg>
+        <img class="folderIcon" src="/cc/cc-inbox.svg" alt="" width="32" height="32">Inbox
+        <svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M9 4v16m6-16v16"/></svg>
         <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
       </div>
-      <ul class="finderList" role="list">${rows.join("")}</ul>
-      <div class="finderPath">${escapeHtml(copy.documents)} <span aria-hidden="true">›</span> <img src="/cc/cc-favicon.svg" alt="" width="18" height="18">cc <span aria-hidden="true">›</span> <img src="/cc/cc-inbox.svg" alt="" width="18" height="18">cc Inbox</div>
+      <div class="finderColumns">
+        <div class="finderFolders" aria-hidden="true">
+          <div class="finderRow current"><img src="/cc/cc-inbox.svg" alt="">Inbox</div>
+          <div class="finderRow"><span class="folderBadge"><svg viewBox="0 0 16 16"><path d="M4 2h8l-1.5 6 2.5 2v1H8.6L8 16l-.6-5H3v-1l2.5-2Z"/></svg></span>Pinned</div>
+          <div class="finderRow"><span class="folderBadge"><svg viewBox="0 0 16 16"><path d="M2 12V8q0-4 5-5v2Q4 6 4 8h3v4Zm7 0V8q0-4 5-5v2q-3 1-3 3h3v4Z"/></svg></span>Snippets</div>
+        </div>
+        <ul class="finderList" role="list">${rows.join("")}</ul>
+      </div>
+      <div class="finderPath"><img src="/cc/cc-favicon.svg" alt="" width="18" height="18">cc <span aria-hidden="true">›</span> <img src="/cc/cc-inbox.svg" alt="" width="18" height="18">Inbox</div>
     </div>
   </div>`;
 }

@@ -56,8 +56,8 @@ test("renders the standalone cc: site at the root", async () => {
   assert.match(text, /Meet your AI in Finder/);
   assert.match(html, /<h1 id="cc-title">Meet your AI in Finder<\/h1>/);
   assert.doesNotMatch(html, /mac-desktop-scene|desktopBackdrop|heroSubtitle/);
-  assert.match(text, /Hold ⌥C to copy selected files to cc/);
-  assert.match(text, /Ask your AI to save the results there/);
+  assert.match(text, /Tap ⌥C to open or close Inbox in Finder/);
+  assert.match(text, /Hold ⌥C to copy selected files there/);
   assert.match(text, /Summary\.md/);
   assert.match(text, /Codex/);
   assert.match(html, /Light preview/);
@@ -103,6 +103,10 @@ for (const language of ["en", "ja"] as const) {
     const footer = html.slice(html.indexOf("<footer"));
     assert.doesNotMatch(footer, /以前の棚|From the shelf|棚からの移行/);
     for (const line of copy.heroLead) assert.ok(html.includes(escapeHtml(line)));
+    assert.match(html, /~\/cc/);
+    assert.match(html, /iCloud Drive/);
+    assert.doesNotMatch(html, /cc Inbox|Documents|書類/);
+    assert.match(html, language === "ja" ? /⌥CでFinderのInboxを開閉.*長押し/ : /Tap ⌥C.*Hold ⌥C/);
     assert.ok(html.includes(escapeHtml(copy.guideLabel)));
     assert.match(html, new RegExp(`class="page" lang="${language}" data-page`));
     assert.equal((html.match(/<h1\b/g) ?? []).length, 1);
@@ -147,11 +151,14 @@ for (const language of ["en", "ja"] as const) {
         for (const material of [brief, note]) assert.ok(html.includes(escapeHtml(material.title)));
         assert.equal(html.includes(escapeHtml(result.title)), received);
         assert.ok(html.includes(escapeHtml(received ? copy.reply : copy.request)));
-        assert.doesNotMatch(html, /Pinned|Snippets/);
-        assert.equal(html.match(/cc Inbox/g)?.length, 2);
+        assert.match(
+          html,
+          /class="finderColumns"[\s\S]*current">.*Inbox[\s\S]*Pinned[\s\S]*Snippets/,
+        );
+        assert.doesNotMatch(html, /cc Inbox|Documents|書類/);
         assert.match(html, /class="folderIcon" src="\/cc\/cc-inbox\.svg"/);
         assert.match(html, /class="finderPath".*cc-favicon\.svg.*cc-inbox\.svg/);
-        assert.ok(html.includes(escapeHtml(copy.documents)));
+        assert.match(html, /class="finderPath".*>cc .*?>Inbox<\/div>/);
         assert.equal(html.includes('class="finderRow result"'), received);
         assert.equal((html.match(/class="fileIcon /g) ?? []).length, received ? 3 : 2);
         assert.doesNotMatch(html, /data-shelf-state|shelfTools|Paste|⌘V/);

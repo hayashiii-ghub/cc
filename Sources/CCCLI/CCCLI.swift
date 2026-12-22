@@ -91,7 +91,7 @@ struct CCCLI {
               cc-box remove ID
               cc-box open [ID]
 
-            List and add use cc Inbox by default. Use Pinned for reusable files
+            List and add use Inbox by default. Use Pinned for reusable files
             and Snippets for text. Use the exact item ID from list, e.g. Snippets/Reply.txt.
             Add always copies. Built-in folders cannot be replaced or removed.
             Duplicate names fail. Replace and remove send the previous item to the Trash.
