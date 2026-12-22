@@ -259,34 +259,66 @@ struct FinderSettingsTests {
         #expect(try alpha(16.75, 10.25) < 0.1)
     }
 
-    private func folderArtwork() throws -> NSImage {
-        let assets = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("Assets")
-        let mark = try #require(NSImage(contentsOf: assets.appendingPathComponent("MenuBarTemplate.svg")))
-        let artwork = try #require(NSImage(contentsOf: assets.appendingPathComponent("cc.icon/Assets/Folder.svg")))
-        return try #require(BoxFolderIcon.makeImage(mark: mark, artwork: artwork))
+    private func folderPixels(_ role: BoxFolderIcon.Role? = nil) throws -> (Int, Int) throws -> NSColor {
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("Assets/FinderFolder.svg")
+        let image = try #require(BoxFolderIcon.makeImage(for: role, artwork: url))
+        let cg = try #require(image.cgImage(forProposedRect: nil, context: nil, hints: nil))
+        let bitmap = try #require(NSBitmapImageRep(cgImage: cg).converting(to: .sRGB, renderingIntent: .default))
+        return { x, y in
+            try #require(bitmap.colorAt(x: x * bitmap.pixelsWide / 1024, y: y * bitmap.pixelsHigh / 1024))
+        }
     }
 
-    @Test func finderFolderHasAWhiteMarkOnBlue() throws {
-        let image = try folderArtwork()
-        let cg = try #require(image.cgImage(forProposedRect: nil, context: nil, hints: nil))
-        // colorAt labels samples as calibrated RGB even for a display-profile bitmap.
-        let bitmap = try #require(NSBitmapImageRep(cgImage: cg).converting(to: .sRGB, renderingIntent: .default))
-        func color(_ x: Double, _ y: Double) throws -> NSColor {
-            try #require(bitmap.colorAt(x: Int(x * Double(cg.width)), y: Int(y * Double(cg.height))))
-        }
-        // Sample inside the first C and the upper colon dot, away from antialiased edges.
-        for pixel in [try color(0.27, 0.58), try color(0.72, 0.51)] {
+    @Test func finderFolderHasWhitePaperAndWordmarkOnBlue() throws {
+        let color = try folderPixels()
+        #expect(try color(8, 8).alphaComponent == 0)
+        for pixel in [try color(512, 242), try color(307, 590), try color(710, 530)] {
             #expect(min(pixel.redComponent, pixel.greenComponent, pixel.blueComponent, pixel.alphaComponent) > 0.95)
         }
-        // Sample just inside the front flap so edge antialiasing does not affect the gradient endpoints.
-        for (y, accent) in [(0.27, Color.ccLightBlue), (0.86, Color.ccBlue)] {
-            let actual = try color(0.5, y)
-            let expected = try #require(NSColor(accent).usingColorSpace(.sRGB))
-            #expect(abs(actual.redComponent - expected.redComponent) < 0.025)
-            #expect(abs(actual.greenComponent - expected.greenComponent) < 0.025)
-            #expect(abs(actual.blueComponent - expected.blueComponent) < 0.025)
+        let top = try color(512, 275)
+        let base = try color(512, 850)
+        #expect(top.redComponent > base.redComponent + 0.25)
+        #expect(base.blueComponent > 0.8)
+        #expect(base.redComponent < 0.25)
+    }
+
+    @Test func innerFoldersHaveBlueRecessesAndLightLowerEdges() throws {
+        let roles: [(BoxFolderIcon.Role, Int, Int)] = [
+            (.inbox, 512, 458), (.pinned, 512, 570), (.snippets, 416, 630), (.ai, 566, 650)
+        ]
+        for (role, x, y) in roles {
+            let color = try folderPixels(role)
+            let ink = try color(x, y)
+            let face = try color(200, y)
+            #expect(ink.blueComponent > ink.redComponent + 0.5)
+            #expect(ink.blueComponent < face.blueComponent - 0.08)
+            #expect(try color(512, 242).redComponent < 0.3)
+            let column = try (380...810).map { try color(x, $0).redComponent }
+            #expect((column.max() ?? 0) > 0.4)
+            if role == .inbox { #expect(try color(512, 540).blueComponent > 0.9) }
         }
+    }
+
+    @Test func folderIconsPreserveCustomFilesAndDanglingLinks() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        let icon = root.appendingPathComponent("Icon\r", isDirectory: false)
+        let target = root.appendingPathComponent("Missing")
+        #expect(BoxFolderIcon.needsUpdate(icon, role: .inbox))
+        try FileManager.default.createSymbolicLink(at: icon, withDestinationURL: target)
+        #expect(!BoxFolderIcon.needsUpdate(icon, role: .inbox))
+        try FileManager.default.removeItem(at: icon)
+        try Data().write(to: icon)
+        #expect(!BoxFolderIcon.needsUpdate(icon, role: .inbox))
+        // An unrelated icon can have the same byte count as the 0.8.0 Inbox.
+        let unrelated = Data(repeating: 0x41, count: 396681)
+        let result = unrelated.withUnsafeBytes {
+            setxattr(icon.path, "com.apple.ResourceFork", $0.baseAddress, $0.count, 0, XATTR_NOFOLLOW)
+        }
+        try #require(result == 0)
+        #expect(!BoxFolderIcon.needsUpdate(icon, role: .inbox))
     }
 
     @Test func finderSettingsNavigation() async throws {

@@ -48,8 +48,7 @@ cc_copy_bundle_resources() {
     --minimum-deployment-target "$CC_MIN_SYSTEM_VERSION" \
     --app-icon cc \
     --output-partial-info-plist "$resources_dir/ccIcon.plist"
-  cp "$root_dir/Assets/MenuBarTemplate.svg" "$root_dir/Assets/SettingsWordmark.svg" "$resources_dir/"
-  cp "$root_dir/Assets/cc.icon/Assets/Folder.svg" "$resources_dir/"
+  cp "$root_dir/Assets/"{MenuBarTemplate,SettingsWordmark,FinderFolder}.svg "$resources_dir/"
   # Finder uses the localized display name when the base name matches cc.app.
   local language
   for language in en ja; do

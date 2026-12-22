@@ -335,20 +335,7 @@ final class BoxController: ObservableObject {
 
     private func observePreparedFolder(_ handles: [FileHandle]) {
         stopObserving()
-        // Finder can wait on extended attributes independently of the directory monitor and count.
-        iconTask = Task { [weak self, box, loadIcon, library, categories] in
-            let entry = library.entry(for: box)
-            let icon = await Task.detached(priority: .utility) { loadIcon(entry) }.value
-            guard !Task.isCancelled else { return }
-            self?.icon = icon
-            for role in BoxFolderIcon.Role.allCases where role != .ai || !categories.isEmpty {
-                guard !Task.isCancelled else { return }
-                let path = role == .ai ? library.ai : box.root.appendingPathComponent(role.rawValue)
-                await Task.detached(priority: .utility) {
-                    _ = BoxFolderIcon.installIfNeeded(at: path, role: role)
-                }.value
-            }
-        }
+        refreshIcons()
         for handle in handles {
             let index = monitors.count
             let source = DispatchSource.makeFileSystemObjectSource(
@@ -368,6 +355,25 @@ final class BoxController: ObservableObject {
             source.resume()
         }
         refreshCount()
+    }
+
+    private func refreshIcons() {
+        iconTask?.cancel()
+        // Finder can wait on extended attributes independently of the directory monitor and count.
+        iconTask = Task { [weak self, box, loadIcon, library, categories] in
+            let entry = library.entry(for: box)
+            let icon = await Task.detached(priority: .utility) { loadIcon(entry) }.value
+            guard !Task.isCancelled else { return }
+            self?.icon = icon
+            for role in BoxFolderIcon.Role.allCases where role != .ai || !categories.isEmpty {
+                guard !Task.isCancelled else { return }
+                let path = role == .ai ? library.ai : box.root.appendingPathComponent(role.rawValue)
+                await Task.detached(priority: .utility) {
+                    let alias = library.folderAlias(to: path, in: entry)
+                    _ = BoxFolderIcon.installIfNeeded(at: path, role: role, alias: alias)
+                }.value
+            }
+        }
     }
 
     private func stopObserving() {
@@ -486,10 +492,12 @@ final class BoxController: ObservableObject {
                 try await Task.detached(priority: .userInitiated) {
                     try library.show(selected, in: box, projects: targets, previousProjects: previous)
                 }.value
+                let addedAlias = categories.isEmpty && !selected.isEmpty
                 categories = selected
                 projects = targets
                 defaults.set(selected.map(\.rawValue), forKey: Self.categoriesKey)
                 defaults.set(targets.map(\.path), forKey: Self.projectsKey)
+                if addedAlias && !monitors.isEmpty { refreshIcons() }
                 observeExistingFolder()
             } catch { reportLocationFailure(error) }
         }
