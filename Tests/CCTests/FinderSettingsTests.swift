@@ -100,6 +100,45 @@ struct FinderSettingsTests {
         _ = try await waitForIcon(in: folder)
     }
 
+    @Test func retryClearsAStaleAccessWarning() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let box = CCBox(root: root)
+        try box.prepare()
+        let access = DispatchSemaphore(value: 0)
+        let folder = BoxController(box: box, openMonitor: { _ in
+            guard access.wait(timeout: .now()) == .success else { throw CCBoxError.cloudUnavailable }
+            return nil
+        })
+        folder.observeExistingFolder()
+        for _ in 0..<100 where folder.accessNote == .checking {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(folder.locationError == CCBoxError.cloudUnavailable.message)
+        #expect(folder.accessNote != .denied)
+        access.signal()
+        folder.observeExistingFolder()
+        try await waitForCount(0, in: folder)
+        #expect(folder.locationError == nil)
+        #expect(folder.box.root == box.root)
+        _ = try await waitForIcon(in: folder)
+    }
+
+    @Test func readingTheCurrentFolderDoesNotHideAFailedCloudSwitch() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let box = CCBox(root: root)
+        try box.prepare()
+        let folder = BoxController(box: box)
+        folder.reportLocationFailure(CCBoxError.cloudUnavailable, selecting: CCBox(root: CCBox.iCloudURL))
+        folder.observeExistingFolder()
+        try await waitForCount(0, in: folder)
+        #expect(folder.locationError == CCBoxError.cloudUnavailable.message)
+        #expect(folder.cloudRetry == .select)
+        #expect(folder.box.root == box.root)
+        _ = try await waitForIcon(in: folder)
+    }
+
     @Test func openingCreatesAMissingFolderAndDoesNotWaitForObservation() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
@@ -434,6 +473,12 @@ struct FinderSettingsTests {
         try await render("ready")
         #expect(window.frame == about && window.isVisible)
         updates.dismissUpdateInstallation()
+        navigation.page = .location
+        for error in [CCBoxError.cloudUnavailable, .cloudAccessDenied] {
+            folder.reportLocationFailure(error, selecting: CCBox(root: CCBox.iCloudURL))
+            try await render(error.code)
+            #expect(folder.cloudRetry == .select && folder.box.root == temporary)
+        }
         try await press(kVK_Escape)
         try await press(kVK_Escape)
         #expect(!window.isVisible)

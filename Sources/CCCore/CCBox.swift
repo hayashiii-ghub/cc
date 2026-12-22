@@ -68,6 +68,19 @@ public struct CCBox: Sendable {
         Self.preferences.set(root.path, forKey: Self.folderKey)
     }
 
+    static func checkCloudDrive(at drive: URL, hasIdentity: Bool) throws {
+        var info = stat()
+        if stat(drive.path, &info) != 0 {
+            let code = errno
+            if code == EPERM || code == EACCES { throw CCBoxError.cloudAccessDenied }
+            if code != ENOENT && code != ENOTDIR { throw CCBoxError.cloudUnavailable }
+            throw CCBoxError.cloudMissing
+        }
+        guard info.st_mode & S_IFMT == S_IFDIR else { throw CCBoxError.cloudMissing }
+        // A restricted caller can lack an identity even when Finder can use iCloud Drive.
+        guard hasIdentity else { throw CCBoxError.cloudUnavailable }
+    }
+
     private func validateRoot(createIfMissing: Bool) throws {
         // A saved folder or an override must not expose the old app's private database to agent tools.
         let home = files.homeDirectoryForCurrentUser
@@ -88,11 +101,7 @@ public struct CCBox: Sendable {
             throw CCBoxError(code: "invalid_box", message: "Choose a dedicated folder for cc:.")
         }
         if location == .iCloud {
-            var cloud = stat()
-            guard files.ubiquityIdentityToken != nil, stat(root.deletingLastPathComponent().path, &cloud) == 0,
-                  cloud.st_mode & S_IFMT == S_IFDIR else {
-                throw CCBoxError(code: "cloud_unavailable", message: "Turn on iCloud Drive in System Settings and try again.")
-            }
+            try Self.checkCloudDrive(at: root.deletingLastPathComponent(), hasIdentity: files.ubiquityIdentityToken != nil)
         }
         if createIfMissing, !files.fileExists(atPath: root.path) {
             try files.createDirectory(at: root, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
@@ -108,6 +117,14 @@ public struct CCBox: Sendable {
     }
 
     public func prepare(createIfMissing: Bool = true) throws {
+        do {
+            try prepareFolders(createIfMissing: createIfMissing)
+        } catch where location == .iCloud && CCBoxError.isAccessDenied(error) {
+            throw CCBoxError.cloudAccessDenied
+        }
+    }
+
+    private func prepareFolders(createIfMissing: Bool) throws {
         try validateRoot(createIfMissing: createIfMissing)
         for name in [Self.inboxName] + Folder.allCases.map(\.rawValue) {
             let url = root.appendingPathComponent(name, isDirectory: true)
@@ -197,7 +214,11 @@ public struct CCBox: Sendable {
         let name = folder?.rawValue ?? Self.inboxName
         let url = root.appendingPathComponent(name, isDirectory: true)
         var directory = stat()
-        guard lstat(url.path, &directory) == 0, (directory.st_mode & S_IFMT) == S_IFDIR else {
+        let result = lstat(url.path, &directory)
+        if result != 0, errno == EPERM || errno == EACCES, location == .iCloud {
+            throw CCBoxError.cloudAccessDenied
+        }
+        guard result == 0, (directory.st_mode & S_IFMT) == S_IFDIR else {
             throw CCBoxError(code: "folder_conflict", message: "Check \(name) in Finder. It must be a folder, not a link or file.")
         }
         return url

@@ -46,10 +46,23 @@ struct LocationSettings: View {
                     Text("Use \((url.path as NSString).abbreviatingWithTildeInPath). Existing files stay in place.")
                 }
             }
-        if folder.box.location == .iCloud {
+        if let error = folder.locationError {
+            SettingsNote(error, isWarning: true)
+            if let retry = folder.cloudRetry {
+                Button("Try Again") {
+                    switch retry {
+                    case .select: pending = CCBox.iCloudURL
+                    case .check: folder.observeExistingFolder()
+                    }
+                }
+                .buttonStyle(ClipLinkButton())
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 13)
+                .disabled(folder.isCopying || folder.accessNote == .checking)
+            }
+        } else if folder.box.location == .iCloud {
             SettingsNote("Files → iCloud Drive → cc. Deletions sync. AI stays on this Mac.")
         }
-        if let error = folder.locationError { SettingsNote(error, isWarning: true) }
     }
 
     private func choose(_ url: URL) {

@@ -195,7 +195,17 @@ final class BoxController: ObservableObject {
     @Published private(set) var accessNote: AccessNote?
     @Published private(set) var categories: Set<AICategory>
     @Published private(set) var projects: [URL]
-    @Published private(set) var locationError: String?
+    // A successful read of the current folder cannot clear a failed switch to another folder.
+    @Published private var actionFailure: (message: String, cloudSelection: Bool)?
+    @Published private var accessError: String?
+
+    enum CloudRetry { case select, check }
+    var locationError: String? { actionFailure?.message ?? accessError }
+    var cloudRetry: CloudRetry? {
+        if let actionFailure { return actionFailure.cloudSelection ? .select : nil }
+        return accessError != nil && box.location == .iCloud ? .check : nil
+    }
+
     private let library: FinderLibrary
     private let defaults: UserDefaults
     private var monitors: [DispatchSourceFileSystemObject] = []
@@ -279,15 +289,21 @@ final class BoxController: ObservableObject {
             guard !Task.isCancelled, let self else { return }
             self.preparation = nil
             switch result {
-            case .success(let handle): self.observePreparedFolder(handle)
+            case .success(let handle):
+                self.accessError = nil
+                self.observePreparedFolder(handle)
             case .failure(let error):
-                let code = (error as? POSIXError)?.code
-                let denied = code == .EACCES || code == .EPERM || (error as? CocoaError)?.code == .fileReadNoPermission
-                self.accessNote = denied ? .denied : nil
-                if error is CCBoxError { self.locationError = error.localizedDescription }
-                if !denied && self.pendingObservation { self.observeExistingFolder() }
+                self.reportAccessFailure(error)
+                if self.accessNote != .denied && self.pendingObservation { self.observeExistingFolder() }
             }
         }
+    }
+
+    private func reportAccessFailure(_ error: Error) {
+        let denied = CCBoxError.isAccessDenied(error)
+        accessNote = denied ? .denied : nil
+        accessError = denied && box.location == .iCloud
+            ? CCBoxError.cloudAccessDenied.message : (error as? CCBoxError)?.message
     }
 
     func open() {
@@ -381,12 +397,20 @@ final class BoxController: ObservableObject {
             try? await Task.sleep(for: .milliseconds(75))
             guard !Task.isCancelled else { return }
             self?.pendingCount = false
-            let count = await Task.detached(priority: .utility) {
-                try? box.transferCount()
-            }.value
+            let result = await Task.detached(priority: .utility) {
+                try box.transferCount()
+            }.result
             guard !Task.isCancelled, let self else { return }
             self.countTask = nil
-            self.itemCount = count
+            switch result {
+            case .success(let count):
+                self.itemCount = count
+                self.accessError = nil
+                self.accessNote = nil
+            case .failure(let error):
+                self.itemCount = nil
+                if box.location == .iCloud { self.reportAccessFailure(error) }
+            }
             if self.pendingCount { self.refreshCount() }
         }
     }
@@ -403,10 +427,14 @@ final class BoxController: ObservableObject {
         return picker.runModal() == .OK ? picker.url : nil
     }
 
+    func reportLocationFailure(_ error: Error, selecting target: CCBox? = nil) {
+        actionFailure = (error.localizedDescription, target?.location == .iCloud)
+    }
+
     func select(_ url: URL, completion: (() -> Void)? = nil) {
         guard !isCopying else { return }
         isCopying = true
-        locationError = nil
+        actionFailure = nil
         let selected = CCBox(root: url)
         Task { [box, library, categories, projects] in
             defer { isCopying = false }
@@ -419,10 +447,11 @@ final class BoxController: ObservableObject {
                 opening?.cancel()
                 opening = nil
                 stopObserving()
+                accessError = nil
                 self.box = selected
                 observeExistingFolder()
                 completion?()
-            } catch { locationError = error.localizedDescription }
+            } catch { reportLocationFailure(error, selecting: selected) }
         }
     }
 
@@ -449,7 +478,7 @@ final class BoxController: ObservableObject {
     func updateAI(_ selected: Set<AICategory>, projects selection: [URL]? = nil) {
         guard !isCopying else { return }
         let targets = selection ?? projects
-        locationError = nil
+        actionFailure = nil
         isCopying = true
         Task { [box, library, previous = projects] in
             defer { isCopying = false }
@@ -462,7 +491,7 @@ final class BoxController: ObservableObject {
                 defaults.set(selected.map(\.rawValue), forKey: Self.categoriesKey)
                 defaults.set(targets.map(\.path), forKey: Self.projectsKey)
                 observeExistingFolder()
-            } catch { locationError = error.localizedDescription }
+            } catch { reportLocationFailure(error) }
         }
     }
 
