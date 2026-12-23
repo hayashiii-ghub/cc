@@ -98,7 +98,6 @@ struct FinderSettings: View {
 
 private struct OpenFolderRow: View {
     @ObservedObject var folder: BoxController
-    @State private var hovered = false
 
     var body: some View {
         Button(action: folder.open) {
@@ -116,9 +115,8 @@ private struct OpenFolderRow: View {
                 Image(systemName: "arrow.up.right").font(SettingsStyle.statusSymbol).foregroundStyle(.secondary)
             }
             .lineLimit(1).padding(.horizontal, 13).frame(minHeight: 50)
-            .panelRowBackground(active: false, hover: hovered, accent: .ccAccent)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain).onHover { hovered = $0 }.help(folder.finderURL.path)
+        .buttonStyle(SettingsRowStyle()).help(folder.finderURL.path)
     }
 }
