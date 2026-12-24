@@ -16,6 +16,18 @@ final class FinderSettingsTests {
 
     deinit { try? FileManager.default.removeItem(at: library.home) }
 
+    @Test func finderAlertsKeepDetailsAndSystemRecovery() {
+        let problem = CCBoxError(code: "link_unavailable", message: "Check Downloads in Finder.")
+        let alert = FinderAlert.error(problem, title: "Couldn’t open “Downloads”")
+        #expect(alert.localizedDescription == "Couldn’t open “Downloads”")
+        #expect(alert.localizedRecoverySuggestion == problem.message)
+        let recoverable = NSError(domain: NSCocoaErrorDomain, code: 257, userInfo: [
+            NSLocalizedRecoveryOptionsErrorKey: ["Try Again", "Cancel"],
+            NSLocalizedRecoverySuggestionErrorKey: "Check permissions."
+        ])
+        #expect(FinderAlert.error(recoverable, title: "Couldn’t open the folder in Finder") === recoverable)
+    }
+
     @Test func menuBarIsVisibleByDefaultAndRemembersChanges() throws {
         let suite = "cc.menuBar.\(UUID())"
         let defaults = try #require(UserDefaults(suiteName: suite))
@@ -622,9 +634,42 @@ final class FinderSettingsTests {
                 try await click(647, 125)
                 try await waitForLayout(in: folder)
                 #expect(folder.layout.pinned)
-                try await click(657, 252)
+                try await click(627, 252)
                 try await waitForLayout(in: folder)
                 #expect(folder.layout.links.first?.name == "Projects")
+                func buttons(in view: NSView) -> [NSButton] {
+                    if let button = view as? NSButton { return [button] }
+                    return view.subviews.flatMap { buttons(in: $0) }
+                }
+                func checkDialog(at x: CGFloat, action: String, destructive: Bool) async throws {
+                    let layout = folder.layout
+                    try await click(x, 252)
+                    try await Task.sleep(for: .milliseconds(250))
+                    let actions = NSApp.windows.filter { $0.isVisible && $0 !== window }
+                        .compactMap(\.contentView).flatMap { buttons(in: $0) }.filter { !$0.title.isEmpty }
+                    #expect(Set(actions.map(\.title)) == Set([action, "Cancel"]))
+                    let confirm = try #require(actions.first { $0.title == action })
+                    #expect(confirm.hasDestructiveAction == destructive)
+                    if action == "Rename" {
+                        #expect(!confirm.isEnabled)
+                        func editableField(in view: NSView) -> NSTextField? {
+                            if let field = view as? NSTextField, field.isEditable { return field }
+                            return view.subviews.lazy.compactMap { editableField(in: $0) }.first
+                        }
+                        let field = try #require(confirm.window?.contentView.flatMap { editableField(in: $0) })
+                        field.selectText(nil)
+                        let editor = try #require(confirm.window?.firstResponder as? NSTextView)
+                        editor.insertText("Draft", replacementRange: NSRange(location: 0, length: editor.string.utf16.count))
+                        try await Task.sleep(for: .milliseconds(150))
+                        #expect(confirm.isEnabled)
+                    }
+                    let cancel = try #require(actions.first { $0.title == "Cancel" })
+                    try #require(cancel.sendAction(cancel.action, to: cancel.target))
+                    try await Task.sleep(for: .milliseconds(300))
+                    #expect(folder.layout == layout)
+                }
+                try await checkDialog(at: 570, action: "Rename", destructive: false)
+                try await checkDialog(at: 660, action: "Remove Link", destructive: true)
             }
             if page == .general || page == .about || page == .location {
                 window.appearance = NSAppearance(named: .darkAqua)

@@ -3,6 +3,19 @@ import CCCore
 import Combine
 import SwiftUI
 
+enum FinderAlert {
+    static func error(_ error: Error, title: String) -> NSError {
+        let original = error as NSError
+        // Keep system recovery buttons, suggestions and cancellation handling intact.
+        guard original.localizedRecoveryOptions == nil, original.recoveryAttempter == nil,
+              original.localizedRecoverySuggestion == nil else { return original }
+        var info = original.userInfo
+        info[NSLocalizedDescriptionKey] = title
+        info[NSLocalizedRecoverySuggestionErrorKey] = original.localizedDescription
+        return NSError(domain: original.domain, code: original.code, userInfo: info)
+    }
+}
+
 @MainActor
 final class MenuBarPreference: ObservableObject {
     private static let key = "showInMenuBar"
@@ -152,7 +165,7 @@ final class FinderApplication: NSObject, NSApplicationDelegate {
                 try inboxWindow.open(entry: entry, box: box, ai: ai, linked: linked)
             }
         } catch {
-            NSApp.presentError(error)
+            NSApp.presentError(FinderAlert.error(error, title: "Couldn’t switch Finder windows"))
         }
     }
 
@@ -379,7 +392,9 @@ final class BoxController: ObservableObject {
                 self.observeExistingFolder()
                 try await show(target, box, library.ai)
             } catch {
-                if !Task.isCancelled { NSApp.presentError(error) }
+                if !Task.isCancelled {
+                    NSApp.presentError(FinderAlert.error(error, title: "Couldn’t open the folder in Finder"))
+                }
             }
         }
     }
@@ -580,7 +595,9 @@ final class BoxController: ObservableObject {
                     return resolved
                 }.value
                 try await showInFinder(url)
-            } catch { NSApp.presentError(error) }
+            } catch {
+                NSApp.presentError(FinderAlert.error(error, title: "Couldn’t open “\(link.name)”"))
+            }
         }
     }
 

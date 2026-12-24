@@ -135,28 +135,35 @@ struct FolderSettings: View {
                 }
             }
             .disabled(folder.isCopying)
-            .alert("Edit Link", isPresented: Binding(get: { editor != nil }, set: { if !$0 { editor = nil } }),
+            .alert("Rename Link", isPresented: Binding(get: { editor != nil }, set: { if !$0 { editor = nil } }),
                    presenting: editor) { link in
                 TextField("Name", text: $name)
-                Button("Save") {
-                    let label = name.trimmingCharacters(in: .whitespacesAndNewlines)
+                Button("Rename") {
+                    let label = trimmedName
                     folder.changeLayout { layout in
                         if let i = layout.links.firstIndex(of: link) { layout.links[i].name = label }
                     }
                 }
-                Button("Remove Link…", role: .destructive) { removing = link }
+                .disabled(trimmedName.isEmpty || trimmedName == link.name)
                 Button("Cancel", role: .cancel) {}
-            } message: { link in Text(link.url.path) }
-            .confirmationDialog("Remove this link?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+            } message: { link in
+                Text("The folder at \((link.url.path as NSString).abbreviatingWithTildeInPath) keeps its name.")
+            }
+            .confirmationDialog("Remove link “\(removing?.name ?? "")”?",
+                                isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
                                 titleVisibility: .visible, presenting: removing) { link in
                 Button("Remove Link", role: .destructive) {
                     folder.changeLayout { $0.links.removeAll { $0 == link } }
                 }
                 Button("Cancel", role: .cancel) {}
-            } message: { link in Text("The folder and its files stay at \(link.url.path).") }
+            } message: { link in
+                Text("\((link.url.path as NSString).abbreviatingWithTildeInPath) and its files stay in place.")
+            }
         }
         if let error = folder.layoutError { SettingsNote(error, isWarning: true) }
     }
+
+    private var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     private func visibility(_ role: BoxFolderIcon.Role, _ key: WritableKeyPath<FolderLayout, Bool>) -> some View {
         HStack {
@@ -186,6 +193,7 @@ struct FolderSettings: View {
                     SettingsEditIndicator()
                 }.contentShape(Rectangle())
             }.buttonStyle(.plain).help(link.url.path)
+                .accessibilityLabel("Rename link “\(link.name)”")
             ForEach([-1, 1], id: \.self) { offset in
                 let i = folder.layout.links.firstIndex(of: link) ?? -1
                 Button {
@@ -199,6 +207,11 @@ struct FolderSettings: View {
                 .buttonStyle(.plain).disabled(!folder.layout.links.indices.contains(i + offset))
                 .accessibilityLabel(offset < 0 ? "Move \(link.name) up" : "Move \(link.name) down")
             }
+            Button { removing = link } label: {
+                Image(systemName: "minus.circle").frame(width: 22, height: 30).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).foregroundStyle(.secondary)
+            .help("Remove Link…").accessibilityLabel("Remove link “\(link.name)”")
         }.padding(.horizontal, 13).frame(minHeight: compact ? 44 : 52)
     }
 }
