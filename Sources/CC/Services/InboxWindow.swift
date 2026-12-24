@@ -186,7 +186,7 @@ final class InboxWindow {
                 return true
                 """)
             } catch {
-                NSApp.presentError(error)
+                NSApp.presentError(FinderAlert.error(error, title: "Couldn’t select Inbox in Finder"))
             }
         }
     }

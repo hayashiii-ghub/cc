@@ -39,6 +39,10 @@ struct LocationSettings: View {
     @ObservedObject var folder: BoxController
     @State private var pending: URL?
 
+    private var useCloud: Bool {
+        pending.map { CCBox(root: $0).location == .iCloud } ?? false
+    }
+
     var body: some View {
         LocationOptions(selection: folder.box.root, choose: choose, browse: {
             guard let url = folder.chooseFolder(), url.standardizedFileURL.path != folder.box.root.path else { return }
@@ -46,16 +50,16 @@ struct LocationSettings: View {
             else { folder.select(url) }
         })
             .disabled(folder.isCopying)
-            .confirmationDialog("Change storage?", isPresented: Binding(
+            .confirmationDialog(useCloud ? "Use iCloud Drive?" : "Change storage?", isPresented: Binding(
                 get: { pending != nil }, set: { if !$0 { pending = nil } }
-            ), presenting: pending) { url in
-                Button("Use Folder") { folder.select(url) }
+            ), titleVisibility: .visible, presenting: pending) { url in
+                Button(useCloud ? "Use iCloud" : "Use Folder") { folder.select(url) }
                 Button("Cancel", role: .cancel) {}
             } message: { url in
                 if CCBox(root: url).location == .iCloud {
-                    Text("Inbox and Pinned sync across devices, including deletions. Existing files stay in place.")
+                    Text("Inbox and Pinned sync across devices, including deletions. Existing files won’t move.")
                 } else {
-                    Text("Use \((url.path as NSString).abbreviatingWithTildeInPath). Existing files stay in place.")
+                    Text("Use \((url.path as NSString).abbreviatingWithTildeInPath) for Inbox and Pinned. Existing files won’t move.")
                 }
             }
         if let error = folder.locationError {
@@ -113,13 +117,13 @@ struct AIFolderSettings: View {
                 }
             }
             .disabled(folder.isCopying)
-            .confirmationDialog("Remove \(removing?.lastPathComponent ?? "this project") from AI?",
+            .confirmationDialog("Remove “\(removing?.lastPathComponent ?? "")” from AI?",
                                 isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
                                 titleVisibility: .visible, presenting: removing) { project in
                 Button("Remove", role: .destructive) { folder.removeProject(project) }
                 Button("Cancel", role: .cancel) {}
-            } message: { project in
-                Text("Only the aliases are removed. The files in \(project.path) stay in place.")
+            } message: { _ in
+                Text("Only the aliases are removed. Your project files stay in place.")
             }
         }
         SettingsAddButton(title: "Add Project…", action: folder.chooseProject)

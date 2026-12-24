@@ -70,7 +70,7 @@ struct AgentConnections: View {
                 IntegrationRow(name: component.name, state: state(component, report: report),
                                connect: { tools.change([component.id]) },
                                disconnect: component.canDisconnect ? { tools.change([component.id], disconnect: true) } : nil,
-                               removalMessage: "Remove the cc-box skill for this tool. The shared command and your files stay in place.") {
+                               removalMessage: "Your files and the cc-box command stay on this Mac.") {
                     AgentMark(id: component.id)
                 }
             }
