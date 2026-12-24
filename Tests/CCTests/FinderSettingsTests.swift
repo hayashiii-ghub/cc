@@ -155,7 +155,7 @@ final class FinderSettingsTests {
         var opened: [URL] = []
         let folder = BoxController(box: box, library: library, showInFinder: { url in
             let files = try? FileManager.default.contentsOfDirectory(atPath: url.path).filter { !$0.hasPrefix(".") && $0 != "Icon\r" }.sorted()
-            #expect(files == ["Inbox", "Pinned", "Snippets"])
+            #expect(files == ["Inbox", "Pinned"])
             opened.append(url)
         })
         folder.open()
@@ -187,6 +187,45 @@ final class FinderSettingsTests {
             try await Task.sleep(for: .milliseconds(20))
         }
         #expect(opened == [box.inbox, library.entry])
+    }
+
+    private func waitForLayout(in folder: BoxController) async throws {
+        for _ in 0..<150 where folder.isCopying {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        try #require(!folder.isCopying && folder.layoutError == nil)
+    }
+
+    @Test func folderRowsOpenTheirTargetsAndLayoutSurvivesReopening() async throws {
+        let suite = "cc.links.\(UUID())"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let box = CCBox(root: library.home.appendingPathComponent("cc"))
+        var opened: [String] = []
+        let folder = BoxController(box: box, defaults: defaults, library: library,
+                                   showInFinder: { opened.append($0.resolvingSymlinksInPath().path) })
+        let groups = ["Projects", "Downloads"].map { library.home.appendingPathComponent($0) }
+        for url in groups { try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true) }
+        folder.changeLayout {
+            $0.ai = true
+            for url in groups { $0.addLink(to: url) }
+        }
+        try await waitForLayout(in: folder)
+        folder.changeLayout { $0.links.swapAt(0, 1) }
+        try await waitForLayout(in: folder)
+        let restored = BoxController(box: box, defaults: defaults, library: library)
+        #expect(restored.layout == folder.layout)
+        #expect(restored.layout.links.map(\.name) == ["Downloads", "Projects"])
+        for role in [BoxFolderIcon.Role.inbox, .pinned, .ai] {
+            let previous = opened.count
+            folder.openFolder(role)
+            for _ in 0..<100 where opened.count == previous { try await Task.sleep(for: .milliseconds(20)) }
+            try #require(opened.count == previous + 1)
+        }
+        folder.openLink(try #require(folder.layout.links.first))
+        for _ in 0..<100 where opened.count < 4 { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(opened == [box.inbox, box.root.appendingPathComponent("Pinned"), library.ai, groups[1]]
+            .map { $0.resolvingSymlinksInPath().path })
     }
 
     @Test func inboxWindowCentersAndRemembersOnlyReachableBounds() {
@@ -284,7 +323,7 @@ final class FinderSettingsTests {
         let note = box.inbox.appendingPathComponent("Reply.txt")
         try Data("Hi!".utf8).write(to: note)
         try await waitForCount(1, in: folder)
-        try files.moveItem(at: note, to: box.root.appendingPathComponent("Snippets/Reply.txt"))
+        try files.moveItem(at: note, to: box.root.appendingPathComponent("Pinned/Reply.txt"))
         try await waitForCount(0, in: folder)
         _ = try box.addText("new", title: "Report")
         try await waitForCount(1, in: folder)
@@ -452,8 +491,9 @@ final class FinderSettingsTests {
         let menuBar = MenuBarPreference(defaults: defaults)
         let preferences = ShortcutPreferences(defaults: defaults)
         let shortcuts = ShortcutController(preferences: preferences, onAddFinderSelection: {}, onOpenFolder: {})
+        let panel = FinderPanelState()
         let controller = PanelController(title: "cc:") { close in
-            FinderSettings(folder: folder, tools: tools, updates: updates, navigation: navigation, menuBar: menuBar,
+            FinderSettings(panel: panel, folder: folder, tools: tools, updates: updates, navigation: navigation, menuBar: menuBar,
                            shortcuts: shortcuts, preferences: preferences, close: close)
         }
         let screen = try #require(NSScreen.main)
@@ -466,16 +506,38 @@ final class FinderSettingsTests {
         func render(_ name: String) async throws {
             try await Task.sleep(for: .milliseconds(240))
             host.layoutSubtreeIfNeeded()
-            let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            guard let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                Issue.record("Could not capture \(name)")
+                return
+            }
             host.cacheDisplay(in: host.bounds, to: bitmap)
-            let png = try #require(bitmap.representation(using: .png, properties: [:]))
+            guard let png = bitmap.representation(using: .png, properties: [:]) else {
+                Issue.record("Could not encode \(name)")
+                return
+            }
             try png.write(to: base.appendingPathComponent("finder-\(name).png"))
         }
         func press(_ code: Int) async throws {
-            let event = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+            guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
                 timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
-                characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: UInt16(code)))
+                characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: UInt16(code)) else {
+                Issue.record("Could not create key event \(code)")
+                return
+            }
             window.sendEvent(event)
+            try await Task.sleep(for: .milliseconds(180))
+        }
+        func click(_ x: CGFloat, _ y: CGFloat) async throws {
+            let point = NSPoint(x: x, y: host.bounds.height - y)
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                guard let event = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
+                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                    context: nil, eventNumber: 1, clickCount: 1, pressure: 1) else {
+                    Issue.record("Could not click \(point)")
+                    return
+                }
+                window.sendEvent(event)
+            }
             try await Task.sleep(for: .milliseconds(180))
         }
         window.appearance = NSAppearance(named: .darkAqua)
@@ -497,16 +559,56 @@ final class FinderSettingsTests {
         let home = window.frame
         #expect(home.size == NSSize(width: 342, height: 400))
         #expect(home.midX == button.midX)
+        folder.changeLayout { $0.pinned = false }
+        try await waitForLayout(in: folder)
+        try await render("inbox-only")
+        #expect(window.frame == home)
+        let links = ["Downloads", "Projects", "A very long folder name for checking truncation"].map {
+            library.home.appendingPathComponent($0)
+        }
+        for url in links { try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true) }
+        folder.changeLayout {
+            $0.pinned = true
+            $0.ai = true
+            for url in links.prefix(2) { $0.addLink(to: url) }
+        }
+        try await waitForLayout(in: folder)
+        try await render("five")
+        #expect(window.frame == home)
+        try await click(275, 30)
+        try #require(panel.showsSettings)
+        try await render("settings-dark")
+        try await click(29, 30)
+        try #require(!panel.showsSettings)
+        folder.changeLayout { $0.addLink(to: links[2]) }
+        try await waitForLayout(in: folder)
+        try await render("six")
+        #expect(window.frame == home)
         window.appearance = NSAppearance(named: .aqua)
         try await render("light")
+        try await click(275, 30)
+        try #require(panel.showsSettings)
+        try await render("settings")
         menuBar.isVisible = false
         try await render("menu-hidden")
         #expect(window.frame == home)
         menuBar.isVisible = true
         for page in FinderSettings.Page.allCases {
             try await press(kVK_DownArrow)
-            #expect(window.frame.width == 698 && window.frame.minX == home.minX)
+            #expect(navigation.page == page)
+            #expect(window.frame.size == NSSize(width: 698, height: 400) && window.frame.minX == home.minX)
             try await render(page.rawValue)
+            if page == .folders {
+                try await click(647, 125)
+                try await waitForLayout(in: folder)
+                #expect(!folder.layout.pinned)
+                try await click(647, 125)
+                try await waitForLayout(in: folder)
+                #expect(folder.layout.pinned)
+                try await click(657, 252)
+                try await waitForLayout(in: folder)
+                #expect(folder.layout.links.first?.name == "Projects")
+            }
             if page == .general || page == .about || page == .location {
                 window.appearance = NSAppearance(named: .darkAqua)
                 try await render("\(page.rawValue)-dark")
@@ -544,13 +646,7 @@ final class FinderSettingsTests {
                     tools.refresh()
                     try await render("tools-\(state.rawValue)")
                     // Update has a trailing menu and Connect does not.
-                    let point = NSPoint(x: state == .outdated ? 607 : 641, y: host.bounds.height - 134)
-                    for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-                        let event = try #require(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
-                            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
-                            context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
-                        window.sendEvent(event)
-                    }
+                    try await click(state == .outdated ? 607 : 641, 134)
                     try await render("tools-\(state.rawValue)-done")
                     #expect(tools.report?.isConfigured == true)
                     #expect(tools.operationMessage?.contains("Codex") == true)
@@ -586,6 +682,8 @@ final class FinderSettingsTests {
             #expect(folder.cloudRetry == .select && folder.box.root == temporary)
         }
         try await press(kVK_Escape)
+        try await press(kVK_Escape)
+        #expect(!panel.showsSettings)
         try await press(kVK_Escape)
         #expect(!window.isVisible)
         #expect(try String(contentsOf: outside, encoding: .utf8) == "not a transfer")

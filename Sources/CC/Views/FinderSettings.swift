@@ -2,9 +2,15 @@ import CCCore
 import SwiftUI
 
 @MainActor
+final class FinderPanelState: ObservableObject {
+    @Published var showsSettings = false
+}
+
+@MainActor
 struct FinderSettings: View {
     enum Page: String, CaseIterable {
-        case location = "Location"
+        case folders = "Folders"
+        case location = "Storage"
         case ai = "AI Folder"
         case shortcuts = "Shortcuts"
         case agents = "Integrations"
@@ -12,6 +18,7 @@ struct FinderSettings: View {
         case about = "Version"
     }
 
+    @ObservedObject var panel: FinderPanelState
     @ObservedObject var folder: BoxController
     @ObservedObject var tools: AgentToolsStatusController
     @ObservedObject var updates: AppUpdateController
@@ -27,8 +34,16 @@ struct FinderSettings: View {
                 FinderFirstRun(folder: folder, tools: tools, step: step, shortcut: preferences.values.openFolder.displayString,
                                copyShortcut: preferences.values.addFinderSelection?.displayString,
                                changeStep: { navigation.setupStep = $0 })
-            } else {
+            } else if panel.showsSettings || navigation.page != nil {
                 settings
+            } else {
+                FolderLauncher(folder: folder, updates: updates, panel: panel, close: close)
+            }
+        }
+        .background {
+            if navigation.setupStep == nil {
+                Button("Copy Files…", action: folder.chooseFiles)
+                    .keyboardShortcut("o").disabled(folder.isCopying).hidden()
             }
         }
         .onChange(of: tools.isWorking, initial: true) {
@@ -49,17 +64,21 @@ struct FinderSettings: View {
     }
 
     private var settings: some View {
-        SettingsWorkspace(appName: "cc:", sections: [[.location, .ai], [.shortcuts, .agents], [.general, .about]],
-                          selected: $navigation.page, accent: .ccAccent, onClose: close) {
+        SettingsWorkspace(appName: "cc:", sections: [[.folders, .location, .ai], [.shortcuts, .agents], [.general, .about]],
+                          selected: $navigation.page, accent: .ccAccent, onBack: {
+                              navigation.page = nil
+                              panel.showsSettings = false
+                          }, onClose: close) {
             CCWordmark(width: 33)
         } basics: {
-            OpenFolderRow(folder: folder)
+            EmptyView()
         } value: { item in
             switch item {
+            case .folders: FolderStrip(layout: folder.layout)
             case .location: Text(folder.locationLabel).truncationMode(.middle).help(folder.box.root.path)
             case .ai:
                 let count = folder.categories.count
-                Text(count == 0 ? "Hidden" : count == 1 ? "1 item" : "\(count) items")
+                Text(!folder.layout.ai ? "Hidden" : count == 1 ? "1 item" : "\(count) items")
             case .shortcuts:
                 Text(preferences.values.openFolder.displayString)
                     .accessibilityLabel(preferences.values.openFolder.accessibilityString)
@@ -76,6 +95,7 @@ struct FinderSettings: View {
             }
         } detail: { item in
             switch item {
+            case .folders: FolderSettings(folder: folder)
             case .location: LocationSettings(folder: folder)
             case .ai: AIFolderSettings(folder: folder)
             case .shortcuts: ShortcutSettings(controller: shortcuts, preferences: preferences)
@@ -89,34 +109,5 @@ struct FinderSettings: View {
                            isBusy: folder.isCopying || tools.isWorking)
             }
         }
-        .background {
-            Button("Copy Files…", action: folder.chooseFiles)
-                .keyboardShortcut("o").disabled(folder.isCopying).hidden()
-        }
-    }
-}
-
-private struct OpenFolderRow: View {
-    @ObservedObject var folder: BoxController
-
-    var body: some View {
-        Button(action: folder.open) {
-            HStack(spacing: 8) {
-                Text("Open in Finder").layoutPriority(1)
-                Spacer(minLength: 0)
-                Image(nsImage: folder.icon ?? NSWorkspace.shared.icon(for: .folder))
-                    .resizable().interpolation(.high).frame(width: 30, height: 30).accessibilityHidden(true)
-                Group {
-                    if folder.isCopying { Text("Working…") }
-                    else if let note = folder.accessNote { Text(note.rawValue) }
-                    else if let count = folder.itemCount { Text("Inbox · \(count)").monospacedDigit() }
-                    else { Text("Inbox") }
-                }.font(SettingsStyle.note).foregroundStyle(.secondary)
-                Image(systemName: "arrow.up.right").font(SettingsStyle.statusSymbol).foregroundStyle(.secondary)
-            }
-            .lineLimit(1).padding(.horizontal, 13).frame(minHeight: 50)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(SettingsRowStyle()).help(folder.finderURL.path)
     }
 }

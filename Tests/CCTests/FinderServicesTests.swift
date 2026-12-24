@@ -40,7 +40,20 @@ struct FinderServicesTests {
         }
     }
 
-    @Test func holdOnlyCopiesTextInTheConfiguredSnippetsFolder() throws {
+    @Test func holdCopiesTextFromPinnedAndLeavesOtherFilesForInbox() throws {
+        try withFixture { box, services, clipboard in
+            let item = try box.addText("定型文", title: "Reply", to: .pinned)
+            let file = URL(fileURLWithPath: item.path)
+            let image = box.root.appendingPathComponent("Pinned/File.png")
+            #expect(try services.copySnippetIfSelected([file]))
+            #expect(clipboard.string(forType: .string) == "定型文")
+            #expect(try !services.copySnippetIfSelected([image]))
+            #expect(try !services.copySnippetIfSelected([file, image]))
+            #expect(!FileManager.default.fileExists(atPath: box.root.appendingPathComponent("Snippets").path))
+        }
+    }
+
+    @Test func holdStillCopiesTextInTheLegacySnippetsFolder() throws {
         try withFixture { box, services, clipboard in
             let text = "  First line\n返信の定型文\n"
             let item = try box.addText(text, title: "Reply", to: .snippets)
@@ -52,7 +65,7 @@ struct FinderServicesTests {
             #expect(try services.copySnippetIfSelected([file]))
             #expect(clipboard.string(forType: .string) == revision)
             let token = clipboard.changeCount
-            for name in ["Reply.txt", "Pinned/Reply.txt", "Snippets/Other/a.txt", "Snippets2/Reply.txt"] {
+            for name in ["Reply.txt", "Snippets/Other/a.txt", "Snippets2/Reply.txt"] {
                 #expect(try !services.copySnippetIfSelected([box.root.appendingPathComponent(name)]))
             }
             #expect(try !services.copySnippetIfSelected([]))
@@ -65,6 +78,7 @@ struct FinderServicesTests {
 
     @Test func invalidSelectionsNeverClearTheClipboard() throws {
         try withFixture { box, services, clipboard in
+            _ = try box.list(in: .snippets)
             let file = box.root.appendingPathComponent("Snippets/Test.txt")
             let other = box.root.appendingPathComponent("Snippets/Other.txt")
             let selection = NSPasteboard.withUniqueName()
