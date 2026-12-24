@@ -139,7 +139,7 @@ cc_write_info_plist() {
   <key>NSHighResolutionCapable</key>
   <true/>
   <key>NSAppleEventsUsageDescription</key>
-  <string>cc: uses Finder access to show and close its Inbox window and to copy selected files or text from Snippets.</string>
+  <string>cc: uses Finder access to show and close its Inbox window and to copy selected files or text from Pinned.</string>
   <key>NSDocumentsFolderUsageDescription</key>
   <string>cc: accesses your selected folder in Documents to copy files and count items in Inbox.</string>
   <key>NSServices</key>

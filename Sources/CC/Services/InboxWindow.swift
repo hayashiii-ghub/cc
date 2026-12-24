@@ -7,10 +7,10 @@ final class InboxWindow {
         private let storage: URL
         private let roots: [URL]
 
-        init(entry: URL, box: CCBox, ai: URL) {
+        init(entry: URL, box: CCBox, ai: URL, linked: [URL] = []) {
             storage = box.root
             let paths = [entry, ai, box.inbox] + CCBox.Folder.allCases.map { box.root.appendingPathComponent($0.rawValue) }
-            roots = paths.map { $0.standardizedFileURL }
+            roots = (paths + linked).map { $0.standardizedFileURL }
         }
 
         func contains(_ directory: URL, for box: CCBox) -> Bool {
@@ -133,7 +133,7 @@ final class InboxWindow {
         return true
     }
 
-    func open(entry: URL, box: CCBox, ai: URL) throws {
+    func open(entry: URL, box: CCBox, ai: URL, linked: [URL] = []) throws {
         let previous = NSWorkspace.shared.frontmostApplication
         let frame = bounds
         let base = "POSIX file \(quoted(entry.path + "/")) as alias"
@@ -148,7 +148,7 @@ final class InboxWindow {
         guard id > 0, let finder = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first else {
             throw CCBoxError(code: "finder", message: "Could not identify the new Finder window.")
         }
-        owned = Window(id: id, finder: finder, location: Location(entry: entry, box: box, ai: ai),
+        owned = Window(id: id, finder: finder, location: Location(entry: entry, box: box, ai: ai, linked: linked),
                        previous: previous == finder ? nil : previous)
         let check = """
         if not (exists Finder window id \(id)) then return false

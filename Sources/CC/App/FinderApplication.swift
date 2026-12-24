@@ -27,6 +27,7 @@ final class FinderApplication: NSObject, NSApplicationDelegate {
     private let tools = AgentToolsStatusController()
     private let updates = AppUpdateController()
     private let navigation = SettingsNavigation<FinderSettings.Page>()
+    private let panel = FinderPanelState()
     private let menuBar = MenuBarPreference()
     private lazy var shortcuts = ShortcutController(
         preferences: ShortcutPreferences(),
@@ -36,9 +37,10 @@ final class FinderApplication: NSObject, NSApplicationDelegate {
     private lazy var settings = PanelController(title: "cc:", onClose: { [weak self] in
         self?.navigation.setupStep = nil
         self?.navigation.page = nil
+        self?.panel.showsSettings = false
         self?.updates.clearResult()
     }) { [unowned self] close in
-        FinderSettings(folder: self.folder, tools: self.tools, updates: self.updates, navigation: self.navigation,
+        FinderSettings(panel: self.panel, folder: self.folder, tools: self.tools, updates: self.updates, navigation: self.navigation,
                        menuBar: self.menuBar, shortcuts: self.shortcuts, preferences: self.shortcuts.preferences, close: close)
     }
     private var menuBarObservation: AnyCancellable?
@@ -48,11 +50,11 @@ final class FinderApplication: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let menu = NSMenu()
-        menu.addItem(withTitle: "Open in Finder", action: #selector(openFolder), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Open cc in Finder", action: #selector(openFolder), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Copy Files…", action: #selector(chooseFiles), keyEquivalent: "o").target = self
         menu.addItem(.separator())
         statusMenu = StatusMenu(appName: "cc:", helpURL: CCApplication.helpURL, menu: menu) { [weak self] in
-            self?.settings.show()
+            self?.showSettings()
         }
         menuBarObservation = menuBar.$isVisible.removeDuplicates().sink { [weak self] visible in
             self?.setMenuBarVisible(visible)
@@ -75,6 +77,7 @@ final class FinderApplication: NSObject, NSApplicationDelegate {
             }
         tools.checkAfterVersionChange()
         updates.onNeedsAttention = { [weak self] in
+            self?.panel.showsSettings = true
             self?.navigation.page = .about
             self?.settings.showForUpdate()
         }
@@ -131,6 +134,11 @@ final class FinderApplication: NSObject, NSApplicationDelegate {
         }
     }
 
+    private func showSettings() {
+        panel.showsSettings = true
+        settings.show()
+    }
+
     @objc private func openFolder() {
         settings.closeMenu()
         folder.open()
@@ -140,8 +148,8 @@ final class FinderApplication: NSObject, NSApplicationDelegate {
         settings.closeMenu()
         do {
             guard try !inboxWindow.toggleExisting(for: folder.box) else { return }
-            folder.openEntry { [inboxWindow] entry, box, ai in
-                try inboxWindow.open(entry: entry, box: box, ai: ai)
+            folder.openEntry { [inboxWindow, linked = folder.layout.links.map(\.url)] entry, box, ai in
+                try inboxWindow.open(entry: entry, box: box, ai: ai, linked: linked)
             }
         } catch {
             NSApp.presentError(error)
@@ -169,7 +177,7 @@ final class FinderApplication: NSObject, NSApplicationDelegate {
     func application(_ application: NSApplication, open urls: [URL]) {
         for url in urls {
             switch CCDeepLink(url: url) {
-            case .settings: settings.show()
+            case .settings: showSettings()
             case .folder: openFolder()
             default: continue
             }
@@ -210,6 +218,9 @@ final class BoxController: ObservableObject {
     @Published private(set) var accessNote: AccessNote?
     @Published private(set) var categories: Set<AICategory>
     @Published private(set) var projects: [URL]
+    @Published private(set) var layout: FolderLayout
+    @Published private(set) var layoutError: String?
+    private static let layoutKey = "cc.folderLayout"
     // A successful read of the current folder cannot clear a failed switch to another folder.
     @Published private var actionFailure: (message: String, cloudSelection: Bool)?
     @Published private var accessError: String?
@@ -265,8 +276,16 @@ final class BoxController: ObservableObject {
         self.box = box
         self.library = library
         self.defaults = defaults
-        categories = Set((defaults.stringArray(forKey: Self.categoriesKey) ?? []).compactMap(AICategory.init(rawValue:)))
+        let initialCategories = Set((defaults.stringArray(forKey: Self.categoriesKey) ?? []).compactMap(AICategory.init(rawValue:)))
         projects = (defaults.stringArray(forKey: Self.projectsKey) ?? []).map { URL(fileURLWithPath: $0) }
+        categories = initialCategories
+        if let data = defaults.data(forKey: Self.layoutKey),
+           let saved = try? JSONDecoder().decode(FolderLayout.self, from: data),
+           (try? saved.validate()) != nil {
+            layout = saved
+        } else {
+            layout = FolderLayout(ai: !initialCategories.isEmpty)
+        }
         self.showInFinder = showInFinder
         self.loadIcon = loadIcon
         self.openMonitor = openMonitor
@@ -284,6 +303,17 @@ final class BoxController: ObservableObject {
         if state.contains(.visible) { observeExistingFolder() }
     }
 
+    // Keep Finder work off the main actor and pass cancellation through to the alias edit lock.
+    @concurrent private static func prepareEntry(
+        box: CCBox, library: FinderLibrary, layout: FolderLayout, createIfMissing: Bool,
+        openMonitor: (@Sendable (URL) throws -> FileHandle?)? = nil
+    ) async throws -> [FileHandle] {
+        try box.prepare(createIfMissing: createIfMissing)
+        try library.apply(layout, storage: box)
+        guard let openMonitor, let root = try openMonitor(box.root) else { return [] }
+        return [root, try openMonitor(box.inbox)].compactMap { $0 }
+    }
+
     func observeExistingFolder() {
         if !monitors.isEmpty {
             refreshCount()
@@ -295,21 +325,18 @@ final class BoxController: ObservableObject {
         }
         pendingObservation = false
         accessNote = .checking
-        preparation = Task { [weak self, box, openMonitor, library, categories] in
+        preparation = Task { [weak self, box, openMonitor, library, layout] in
             // Access to Documents or a remote folder can wait for macOS while Settings is opening.
-            let result = await Task.detached(priority: .utility) { () throws -> [FileHandle] in
-                try box.prepare(createIfMissing: false)
-                try library.prepareEntry(storage: box, showAI: !categories.isEmpty)
-                guard let root = try openMonitor(box.root) else { return [] }
-                return [root, try openMonitor(box.inbox)].compactMap { $0 }
-            }.result
-            guard !Task.isCancelled, let self else { return }
-            self.preparation = nil
-            switch result {
-            case .success(let handle):
+            do {
+                let handles = try await Self.prepareEntry(box: box, library: library, layout: layout,
+                                                         createIfMissing: false, openMonitor: openMonitor)
+                guard !Task.isCancelled, let self else { return }
+                self.preparation = nil
                 self.accessError = nil
-                self.observePreparedFolder(handle)
-            case .failure(let error):
+                self.observePreparedFolder(handles)
+            } catch {
+                guard !Task.isCancelled, let self else { return }
+                self.preparation = nil
                 self.reportAccessFailure(error)
                 if self.accessNote != .denied && self.pendingObservation { self.observeExistingFolder() }
             }
@@ -333,14 +360,11 @@ final class BoxController: ObservableObject {
 
     func openEntry(_ show: @escaping @MainActor (URL, CCBox, URL) async throws -> Void) {
         guard opening == nil, !isCopying else { return }
-        opening = Task { [weak self, box, library, categories] in
+        opening = Task { [weak self, box, library, layout] in
             defer { if !Task.isCancelled { self?.opening = nil } }
             do {
                 // Asking Finder to open the folder must not wait for a monitoring descriptor.
-                try await Task.detached(priority: .userInitiated) {
-                    try box.prepare()
-                    try library.prepareEntry(storage: box, showAI: !categories.isEmpty)
-                }.value
+                _ = try await Self.prepareEntry(box: box, library: library, layout: layout, createIfMissing: true)
                 guard !Task.isCancelled, let self else { return }
                 self.observeExistingFolder()
                 try await show(library.entry, box, library.ai)
@@ -377,12 +401,12 @@ final class BoxController: ObservableObject {
     private func refreshIcons() {
         iconTask?.cancel()
         // Finder can wait on extended attributes independently of the directory monitor and count.
-        iconTask = Task { [weak self, box, loadIcon, library, categories] in
+        iconTask = Task { [weak self, box, loadIcon, library, layout] in
             let entry = library.entry
             let icon = await Task.detached(priority: .utility) { loadIcon(entry) }.value
             guard !Task.isCancelled else { return }
             self?.icon = icon
-            for role in BoxFolderIcon.Role.allCases where role != .ai || !categories.isEmpty {
+            for role in layout.roles {
                 guard !Task.isCancelled else { return }
                 let path = role == .ai ? library.ai : box.root.appendingPathComponent(role.rawValue)
                 await Task.detached(priority: .utility) {
@@ -446,7 +470,7 @@ final class BoxController: ObservableObject {
         picker.canCreateDirectories = true
         picker.directoryURL = box.root.deletingLastPathComponent()
         picker.prompt = forSetup ? "Choose" : "Use Folder"
-        picker.message = "Connected AI tools can access files in Inbox, Pinned and Snippets. Existing files stay in place."
+        picker.message = "Connected AI tools can access Inbox and Pinned. Existing files stay in place."
         return picker.runModal() == .OK ? picker.url : nil
     }
 
@@ -459,22 +483,94 @@ final class BoxController: ObservableObject {
         isCopying = true
         actionFailure = nil
         let selected = CCBox(root: url)
-        Task { [box, library, categories, projects] in
+        cancelEntryWork()
+        Task { [box, library, categories, projects, layout] in
             defer { isCopying = false }
             do {
                 try await Task.detached(priority: .userInitiated) {
-                    try library.switchLocation(from: box, to: selected, categories: categories, projects: projects) {
+                    try library.switchLocation(from: box, to: selected, categories: categories, projects: projects, layout: layout) {
                         try selected.select()
                     }
                 }.value
-                opening?.cancel()
-                opening = nil
                 stopObserving()
                 accessError = nil
                 self.box = selected
                 observeExistingFolder()
                 completion?()
-            } catch { reportLocationFailure(error, selecting: selected) }
+            } catch {
+                reportLocationFailure(error, selecting: selected)
+                observeExistingFolder()
+            }
+        }
+    }
+
+    private func cancelEntryWork() {
+        preparation?.cancel()
+        preparation = nil
+        opening?.cancel()
+        opening = nil
+        iconTask?.cancel()
+    }
+
+    private func saveLayout(_ changed: FolderLayout) {
+        layout = changed
+        defaults.set(try? JSONEncoder().encode(changed), forKey: Self.layoutKey)
+        layoutError = nil
+    }
+
+    func changeLayout(_ change: (inout FolderLayout) -> Void) {
+        guard !isCopying else { return }
+        var changed = layout
+        change(&changed)
+        guard changed != layout else { return }
+        do { try changed.validate() } catch { layoutError = error.localizedDescription; return }
+        isCopying = true
+        layoutError = nil
+        cancelEntryWork()
+        Task { [box, library, layout, changed] in
+            defer { isCopying = false; observeExistingFolder() }
+            do {
+                try await Task.detached(priority: .userInitiated) {
+                    try box.prepare()
+                    try library.apply(changed, storage: box, replacing: layout)
+                }.value
+                saveLayout(changed)
+                if !monitors.isEmpty { refreshIcons() }
+            } catch { layoutError = error.localizedDescription }
+        }
+    }
+
+    func chooseLinkedFolder() {
+        let picker = NSOpenPanel()
+        picker.canChooseDirectories = true
+        picker.canChooseFiles = false
+        picker.prompt = "Add Folder"
+        picker.message = "Add a link on this Mac. Files stay in place."
+        guard picker.runModal() == .OK, let url = picker.url else { return }
+        changeLayout { $0.addLink(to: url) }
+    }
+
+    func openFolder(_ role: BoxFolderIcon.Role) {
+        openEntry { [showInFinder] _, box, ai in
+            try await showInFinder(role == .ai ? ai : box.root.appendingPathComponent(role.rawValue))
+        }
+    }
+
+    func openLink(_ link: FolderLayout.Link) {
+        Task {
+            do {
+                let target = library.entry.appendingPathComponent(link.name)
+                let url = try await Task.detached {
+                    let resolved = (try? URL(resolvingAliasFileAt: target, options: [.withoutUI, .withoutMounting])) ?? link.url
+                    var directory: ObjCBool = false
+                    guard resolved.standardizedFileURL.path == link.url.standardizedFileURL.path,
+                          FileManager.default.fileExists(atPath: resolved.path, isDirectory: &directory), directory.boolValue else {
+                        throw CCBoxError(code: "link_unavailable", message: "Check \(link.name) in Finder.")
+                    }
+                    return resolved
+                }.value
+                try await showInFinder(url)
+            } catch { NSApp.presentError(error) }
         }
     }
 
@@ -503,13 +599,18 @@ final class BoxController: ObservableObject {
         let targets = selection ?? projects
         actionFailure = nil
         isCopying = true
-        Task { [box, library, previous = projects] in
+        var changed = layout
+        if categories.isEmpty && !selected.isEmpty { changed.ai = true }
+        if selected.isEmpty { changed.ai = false }
+        cancelEntryWork()
+        Task { [box, library, previous = projects, changed] in
             defer { isCopying = false }
             do {
                 try await Task.detached(priority: .userInitiated) {
-                    try library.show(selected, in: box, projects: targets, previousProjects: previous)
+                    try library.show(selected, in: box, projects: targets, previousProjects: previous, layout: changed)
                 }.value
                 let addedAlias = categories.isEmpty && !selected.isEmpty
+                saveLayout(changed)
                 categories = selected
                 projects = targets
                 defaults.set(selected.map(\.rawValue), forKey: Self.categoriesKey)

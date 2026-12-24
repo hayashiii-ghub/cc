@@ -43,7 +43,6 @@ export function renderFinder(language: SiteLanguage, state: PreviewState = defau
         <div class="finderFolders" aria-hidden="true">
           <div class="finderRow current"><img src="/cc/cc-inbox.svg" alt="">Inbox</div>
           <div class="finderRow"><span class="folderBadge"><svg viewBox="0 0 16 16"><path d="M4 2h8l-1.5 6 2.5 2v1H8.6L8 16l-.6-5H3v-1l2.5-2Z"/></svg></span>Pinned</div>
-          <div class="finderRow"><span class="folderBadge"><svg viewBox="0 0 16 16"><path d="M2 12V8q0-4 5-5v2Q4 6 4 8h3v4Zm7 0V8q0-4 5-5v2q-3 1-3 3h3v4Z"/></svg></span>Snippets</div>
         </div>
         <ul class="finderList" role="list">${rows.join("")}</ul>
       </div>

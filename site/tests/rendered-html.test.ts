@@ -151,11 +151,8 @@ for (const language of ["en", "ja"] as const) {
         for (const material of [brief, note]) assert.ok(html.includes(escapeHtml(material.title)));
         assert.equal(html.includes(escapeHtml(result.title)), received);
         assert.ok(html.includes(escapeHtml(received ? copy.reply : copy.request)));
-        assert.match(
-          html,
-          /class="finderColumns"[\s\S]*current">.*Inbox[\s\S]*Pinned[\s\S]*Snippets/,
-        );
-        assert.doesNotMatch(html, /cc Inbox|Documents|書類/);
+        assert.match(html, /class="finderColumns"[\s\S]*current">.*Inbox[\s\S]*Pinned/);
+        assert.doesNotMatch(html, /cc Inbox|Documents|書類|Snippets/);
         assert.match(html, /class="folderIcon" src="\/cc\/cc-inbox\.svg"/);
         assert.match(html, /class="finderPath".*cc-favicon\.svg.*cc-inbox\.svg/);
         assert.match(html, /class="finderPath".*>cc .*?>Inbox<\/div>/);

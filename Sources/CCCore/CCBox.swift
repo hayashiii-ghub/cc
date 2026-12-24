@@ -126,7 +126,7 @@ public struct CCBox: Sendable {
 
     private func prepareFolders(createIfMissing: Bool) throws {
         try validateRoot(createIfMissing: createIfMissing)
-        for name in [Self.inboxName] + Folder.allCases.map(\.rawValue) {
+        for name in [Self.inboxName, Folder.pinned.rawValue] {
             let url = root.appendingPathComponent(name, isDirectory: true)
             // A name collision must leave the existing entry and the rest of the box usable.
             if mkdir(url.path, 0o700) != 0, errno != EEXIST {
@@ -213,6 +213,10 @@ public struct CCBox: Sendable {
     private func directory(_ folder: Folder?) throws -> URL {
         let name = folder?.rawValue ?? Self.inboxName
         let url = root.appendingPathComponent(name, isDirectory: true)
+        // Only explicit legacy requests may create the old text directory.
+        if folder == .snippets, mkdir(url.path, 0o700) != 0, errno != EEXIST {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
         var directory = stat()
         let result = lstat(url.path, &directory)
         if result != 0, errno == EPERM || errno == EACCES, location == .iCloud {

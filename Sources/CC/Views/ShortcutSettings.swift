@@ -6,11 +6,11 @@ struct ShortcutSettings: View {
     var body: some View {
         PreferenceGroup {
             let combined = preferences.values.addFinderSelection == nil
-            PreferenceRow("Open Inbox") {
-                recorder(.openFolder, "Open Inbox")
+            PreferenceRow("Open or close Inbox") {
+                recorder(.openFolder, "Open or close Inbox")
             }
             if !combined {
-                PreferenceRow("Add Finder selection", detail: "Copies text from Snippets.") {
+                PreferenceRow("Add Finder selection", detail: "Copies text from a text file in Pinned.") {
                     recorder(.addFinderSelection, "Add Finder selection")
                 }
             }
@@ -24,8 +24,9 @@ struct ShortcutSettings: View {
         }
         if preferences.values.addFinderSelection == nil {
             PreferenceGroup {
-                PreferenceRow("Hold in Finder") { Text("Copy selected files").foregroundStyle(.secondary) }
-                PreferenceRow("Hold in Snippets") { Text("Copy the text").foregroundStyle(.secondary) }
+                let hold = "Hold \(preferences.values.openFolder.displayString)"
+                PreferenceRow("Copy files to Inbox") { Text(hold).foregroundStyle(.secondary) }
+                PreferenceRow("Copy text from Pinned") { Text(hold).foregroundStyle(.secondary) }
             }
         }
     }

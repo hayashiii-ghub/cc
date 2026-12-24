@@ -29,22 +29,27 @@ final class FinderServices: NSObject {
     }
 
     func copySnippetIfSelected(_ urls: [URL]) throws -> Bool {
+        let pinned = folder.box.root.appendingPathComponent(CCBox.Folder.pinned.rawValue, isDirectory: true)
+        if urls.count == 1, let file = urls.first, file.isFileURL, ClipText.supports(file),
+           file.standardizedFileURL.deletingLastPathComponent().path == pinned.path {
+            try copyContents(urls, source: .pinned)
+            return true
+        }
         let snippets = folder.box.root.appendingPathComponent(CCBox.Folder.snippets.rawValue, isDirectory: true)
         guard urls.contains(where: { $0.isFileURL && $0.standardizedFileURL.deletingLastPathComponent().path == snippets.path })
         else { return false }
-        try copyContents(urls, snippet: true)
+        try copyContents(urls, source: .snippets)
         return true
     }
 
-    private func copyContents(_ urls: [URL], snippet: Bool = false) throws {
+    private func copyContents(_ urls: [URL], source: CCBox.Folder? = nil) throws {
         guard urls.count == 1, let url = urls.first, ClipText.supports(url),
               let info = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .isAliasFileKey]),
               info.isRegularFile == true, info.isSymbolicLink != true, info.isAliasFile != true else {
             throw CCBoxError(code: "invalid_selection", message: "Select one plain text file in Finder.")
         }
-        if snippet {
-            // Validate the configured folder and its Snippets directory before reading the selection.
-            _ = try folder.box.get(CCBox.Folder.snippets.rawValue + "/" + url.lastPathComponent)
+        if let source {
+            _ = try folder.box.get(source.rawValue + "/" + url.lastPathComponent)
         }
         let text: String
         do {

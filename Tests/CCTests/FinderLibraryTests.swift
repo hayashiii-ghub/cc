@@ -25,6 +25,75 @@ struct FinderLibraryTests {
         return folder
     }
 
+    @Test func linksStayLocalAcrossStorageChangesAndRemovingALinkKeepsItsFiles() throws {
+        try fixture { library, box in
+            let downloads = try project(library.home, "Downloads", ["sample.txt"])
+            let newBox = CCBox(root: library.home.appendingPathComponent("New"))
+            var layout = FolderLayout(pinned: false, ai: true)
+            layout.addLink(to: downloads)
+            try library.apply(layout, storage: box, replacing: FolderLayout())
+            let entry = library.entry
+            #expect(try resolve(entry.appendingPathComponent("Downloads")).path == downloads.resolvingSymlinksInPath().path)
+            #expect(try resolve(entry.appendingPathComponent("AI")).path == library.ai.resolvingSymlinksInPath().path)
+            #expect(!FileManager.default.fileExists(atPath: entry.appendingPathComponent("Pinned").path))
+            try library.switchLocation(from: box, to: newBox, categories: [], projects: [], layout: layout) {}
+            #expect(try resolve(entry.appendingPathComponent("Inbox")).path == newBox.inbox.resolvingSymlinksInPath().path)
+            #expect(try FileManager.default.contentsOfDirectory(atPath: newBox.root.path).sorted() == ["Inbox", "Pinned"])
+            var changed = layout
+            changed.links[0].name = "Recent"
+            try library.apply(changed, storage: newBox, replacing: layout)
+            #expect(try resolve(entry.appendingPathComponent("Recent")).path == downloads.resolvingSymlinksInPath().path)
+            try library.apply(FolderLayout(), storage: newBox, replacing: changed)
+            #expect(try FileManager.default.contentsOfDirectory(atPath: entry.path).sorted() == ["Inbox", "Pinned"])
+            #expect(try String(contentsOf: downloads.appendingPathComponent("sample.txt"), encoding: .utf8) == "sample.txt")
+        }
+    }
+
+    @Test func existingFilesArePreservedAndFailedLinkEditsRollBack() throws {
+        try fixture { library, box in
+            let first = try project(library.home, "One/Inbox", [])
+            let second = try project(library.home, "Two/Inbox", [])
+            var original = FolderLayout()
+            original.addLink(to: first)
+            original.addLink(to: second)
+            #expect(original.links.map(\.name) == ["Inbox 2", "Inbox 3"])
+            try library.apply(original, storage: box, replacing: FolderLayout())
+            let conflict = library.entry.appendingPathComponent("Mine")
+            try Data("original".utf8).write(to: conflict)
+            var next = original
+            next.links[0].name = "Mine"
+            next.pinned = false
+            #expect(throws: CCBoxError.self) { try library.apply(next, storage: box, replacing: original) }
+            #expect(try String(contentsOf: conflict, encoding: .utf8) == "original")
+            #expect(try resolve(library.entry.appendingPathComponent("Inbox 2")).path == first.resolvingSymlinksInPath().path)
+            #expect(FileManager.default.fileExists(atPath: library.entry.appendingPathComponent("Pinned").path))
+            for name in ["", ".", "../escape", "AI", "PINNED", "inbox 3", "Foo\nBar"] {
+                next.links[0].name = name
+                #expect(throws: CCBoxError.self) { try next.validate() }
+            }
+            next = original
+            next.addLink(to: first)
+            #expect(throws: CCBoxError.self) { try next.validate() }
+        }
+    }
+
+    @Test func oldTextAliasIsRetiredWithoutTouchingItsTarget() throws {
+        try fixture { library, box in
+            let item = try box.addText("kept", title: "Note", to: .snippets)
+            try library.prepareEntry(storage: box)
+            let alias = library.entry.appendingPathComponent("Snippets")
+            let target = box.root.appendingPathComponent("Snippets")
+            let bookmark = try target.bookmarkData(options: .suitableForBookmarkFile)
+            try URL.writeBookmarkData(bookmark, to: alias)
+            try library.prepareEntry(storage: box)
+            #expect(!FileManager.default.fileExists(atPath: alias.path))
+            #expect(try String(contentsOfFile: item.path, encoding: .utf8) == "kept")
+            try Data("personal".utf8).write(to: alias)
+            try library.prepareEntry(storage: box)
+            #expect(try String(contentsOf: alias, encoding: .utf8) == "personal")
+        }
+    }
+
     @Test func sameNameIsRejectedBeforePublishingEvenDisjointInstructions() throws {
         try fixture { library, box in
             let first = try project(library.home, "first/Demo", ["CLAUDE.md"])
@@ -112,7 +181,7 @@ struct FinderLibraryTests {
             try library.switchLocation(from: old, to: next, categories: [.instructions], projects: []) {}
             let newID = try library.entry.resourceValues(forKeys: [.fileResourceIdentifierKey]).fileResourceIdentifier
             #expect(id?.isEqual(newID) == true)
-            for folder in ["Inbox", "Pinned", "Snippets"] {
+            for folder in ["Inbox", "Pinned"] {
                 let destination = try resolve(library.entry.appendingPathComponent(folder))
                 #expect(destination.path == next.root.appendingPathComponent(folder).resolvingSymlinksInPath().path)
             }
@@ -175,11 +244,11 @@ struct FinderLibraryTests {
         }
     }
 
-    @Test func entryIsLocalAndLinksOnlyTheThreeStorageFolders() throws {
+    @Test func entryIsLocalAndLinksOnlyTheTwoStorageFolders() throws {
         try fixture { library, storage in
             try library.prepareEntry(storage: storage)
             try library.prepareEntry(storage: storage)
-            for name in ["Inbox", "Pinned", "Snippets"] {
+            for name in ["Inbox", "Pinned"] {
                 let link = library.entry.appendingPathComponent(name)
                 #expect(try resolve(link).path == storage.root.appendingPathComponent(name).resolvingSymlinksInPath().path)
                 let target = storage.root.appendingPathComponent(name)

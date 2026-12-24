@@ -7,6 +7,53 @@ enum AICategory: String, CaseIterable, Sendable {
     case skills = "Skills"
 }
 
+struct FolderLayout: Codable, Equatable, Sendable {
+    struct Link: Codable, Equatable, Identifiable, Sendable {
+        let url: URL
+        var name: String
+        var id: String { url.path }
+    }
+
+    var pinned = true
+    var ai = false
+    var links: [Link] = []
+
+    var roles: [BoxFolderIcon.Role] {
+        [.inbox] + (pinned ? [.pinned] : []) + (ai ? [.ai] : [])
+    }
+
+    private static let reserved = Set(["inbox", "pinned", "snippets", "ai", "cc inbox"])
+
+    mutating func addLink(to url: URL) {
+        let base = url.lastPathComponent
+        let taken = Self.reserved.union(links.map { $0.name.lowercased() })
+        var name = base
+        var suffix = 2
+        while taken.contains(name.lowercased()) {
+            name = "\(base) \(suffix)"
+            suffix += 1
+        }
+        links.append(Link(url: url.standardizedFileURL.resolvingSymlinksInPath(), name: name))
+    }
+
+    func validate() throws {
+        var names = Self.reserved
+        var paths = Set<String>()
+        for link in links {
+            let name = link.name
+            guard link.url.isFileURL, !name.isEmpty, !name.hasPrefix("."), !name.contains("/"),
+                  !name.contains(":"), name.rangeOfCharacter(from: .controlCharacters) == nil,
+                  name == name.trimmingCharacters(in: .whitespacesAndNewlines),
+                  names.insert(name.lowercased()).inserted else {
+                throw CCBoxError(code: "invalid_link", message: "Choose a different folder name.")
+            }
+            guard paths.insert(link.id).inserted else {
+                throw CCBoxError(code: "duplicate_link", message: "This folder is already linked.")
+            }
+        }
+    }
+}
+
 struct FinderLibrary: Sendable {
     let home: URL
     private var files: FileManager { .default }
@@ -32,13 +79,45 @@ struct FinderLibrary: Sendable {
     private var instructions: URL { base.appendingPathComponent("Sources/Instructions") }
 
     func prepareEntry(storage: CCBox, showAI: Bool = false) throws {
+        try apply(FolderLayout(ai: showAI), storage: storage)
+    }
+
+    func apply(_ layout: FolderLayout, storage: CCBox, replacing previous: FolderLayout? = nil) throws {
+        try layout.validate()
+        try previous?.validate()
         try edit { edits in
-            try prepareEntry(storage: storage, edits: edits)
-            try setAIVisible(showAI, edits: edits)
+            try prepareEntry(storage: storage, pinned: layout.pinned, edits: edits)
+            try setAIVisible(layout.ai, edits: edits)
+            try updateLinks(layout, previous: previous, edits: edits)
         }
     }
 
-    private func prepareEntry(storage: CCBox, replacing old: CCBox? = nil, edits: Edits) throws {
+    private func updateLinks(_ layout: FolderLayout, previous: FolderLayout?, edits: Edits) throws {
+        for link in previous?.links ?? [] where !layout.links.contains(link) {
+            try withdraw(entry.appendingPathComponent(link.name), target: link.url, allowMissingTarget: true, edits: edits)
+        }
+        for link in layout.links {
+            let destination = entry.appendingPathComponent(link.name)
+            let adding = previous.map { !$0.links.contains(link) } ?? false
+            if !adding {
+                // An offline or renamed destination must not prevent access to Inbox.
+                var info = stat()
+                if lstat(destination.path, &info) == 0 || !files.fileExists(atPath: link.url.path) { continue }
+            }
+            let target = link.url.resolvingSymlinksInPath()
+            let root = entry.resolvingSymlinksInPath().path
+            var directory: ObjCBool = false
+            guard target.path != root, !target.path.hasPrefix(root + "/"),
+                  files.fileExists(atPath: target.path, isDirectory: &directory), directory.boolValue else {
+                if adding { throw CCBoxError(code: "invalid_folder", message: "Choose an existing folder outside cc.") }
+                continue
+            }
+            if adding, try verifyAliasIfPresent(destination, target: target) { throw conflict(destination) }
+            try alias(target, at: destination, edits: edits)
+        }
+    }
+
+    private func prepareEntry(storage: CCBox, replacing old: CCBox? = nil, pinned: Bool, edits: Edits) throws {
         try localDirectory(entry)
         // Before the shared Finder entry, local storage could link directly to the same changing AI folder.
         if let old, old.root.path != storage.root.path {
@@ -49,7 +128,16 @@ struct FinderLibrary: Sendable {
         let legacyTarget = CCBox.iCloudURL.appendingPathComponent("cc Inbox")
         let hadCloudEntry = (try? verifyAliasIfPresent(legacy, target: legacyTarget, allowMissingTarget: true)) == true
         if hadCloudEntry { try withdraw(legacy, target: legacyTarget, allowMissingTarget: true, edits: edits) }
-        for name in [CCBox.inboxName] + CCBox.Folder.allCases.map(\.rawValue) {
+        for role in CCBox.Folder.allCases where role == .snippets || !pinned {
+            let link = entry.appendingPathComponent(role.rawValue)
+            for root in [storage.root, old?.root].compactMap({ $0 }) {
+                let target = root.appendingPathComponent(role.rawValue)
+                if (try? verifyAliasIfPresent(link, target: target, allowMissingTarget: true)) == true {
+                    try withdraw(link, target: target, allowMissingTarget: true, edits: edits)
+                }
+            }
+        }
+        for name in [CCBox.inboxName] + (pinned ? [CCBox.Folder.pinned.rawValue] : []) {
             let target = storage.root.appendingPathComponent(name)
             guard try files.attributesOfItem(atPath: target.path)[.type] as? FileAttributeType == .typeDirectory else {
                 throw conflict(target)
@@ -76,16 +164,19 @@ struct FinderLibrary: Sendable {
     }
 
     func switchLocation(from old: CCBox, to new: CCBox, categories: Set<AICategory>, projects: [URL],
-                        save: () throws -> Void) throws {
+                        layout: FolderLayout? = nil, save: () throws -> Void) throws {
+        try layout?.validate()
         try new.prepare()
         try edit { edits in
-            try prepareEntry(storage: new, replacing: old, edits: edits)
-            try configure(categories, projects: projects, edits: edits)
+            try prepareEntry(storage: new, replacing: old, pinned: layout?.pinned ?? true, edits: edits)
+            try configure(categories, projects: projects, layout: layout, edits: edits)
             try save()
         }
     }
 
-    func show(_ categories: Set<AICategory>, in box: CCBox, projects: [URL], previousProjects: [URL] = []) throws {
+    func show(_ categories: Set<AICategory>, in box: CCBox, projects: [URL], previousProjects: [URL] = [],
+              layout: FolderLayout? = nil) throws {
+        try layout?.validate()
         var names = Set<String>()
         for project in projects {
             let name = project.lastPathComponent
@@ -101,7 +192,7 @@ struct FinderLibrary: Sendable {
         }
         try box.prepare()
         try edit { edits in
-            try prepareEntry(storage: box, edits: edits)
+            try prepareEntry(storage: box, pinned: layout?.pinned ?? true, edits: edits)
             for project in previousProjects where !projects.contains(where: { $0.path == project.path }) {
                 let folder = instructions.appendingPathComponent("Projects").appendingPathComponent(project.lastPathComponent)
                 try localDirectory(folder)
@@ -111,11 +202,11 @@ struct FinderLibrary: Sendable {
                 }
                 edits.emptyFolders.append(folder)
             }
-            try configure(categories, projects: projects, edits: edits)
+            try configure(categories, projects: projects, layout: layout, edits: edits)
         }
     }
 
-    private func configure(_ categories: Set<AICategory>, projects: [URL], edits: Edits) throws {
+    private func configure(_ categories: Set<AICategory>, projects: [URL], layout: FolderLayout?, edits: Edits) throws {
         try localDirectory(ai)
         for category in AICategory.allCases {
             let folder = base.appendingPathComponent("Sources").appendingPathComponent(category.rawValue)
@@ -128,7 +219,8 @@ struct FinderLibrary: Sendable {
                 try withdraw(link, target: folder, edits: edits)
             }
         }
-        try setAIVisible(!categories.isEmpty, edits: edits)
+        try setAIVisible(layout?.ai ?? !categories.isEmpty, edits: edits)
+        if let layout { try updateLinks(layout, previous: nil, edits: edits) }
     }
 
     private func setAIVisible(_ visible: Bool, edits: Edits) throws {

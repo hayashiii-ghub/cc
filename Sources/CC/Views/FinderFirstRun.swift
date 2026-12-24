@@ -48,7 +48,7 @@ struct FinderFirstRun: View {
         if let error = folder.locationError {
             SettingsNote(error, isWarning: true)
         } else if CCBox(root: selection).location == .iCloud {
-            Text("Files and deletions sync across devices.\nAI stays on this Mac.")
+            Text("Files and deletions sync across devices.\nAI and folder links stay on this Mac.")
                 .font(SettingsStyle.note).foregroundStyle(.secondary).multilineTextAlignment(.center)
         }
     }
@@ -56,9 +56,9 @@ struct FinderFirstRun: View {
     @ViewBuilder private var shortcuts: some View {
         let copy = copyShortcut.map { "Press \($0)" } ?? "Hold \(shortcut)"
         FirstRunTitle(title: showingFavorites ? "Add cc to Favorites" : "Open Inbox with \(shortcut)")
-        FinderExample(favorites: showingFavorites, showsAI: !folder.categories.isEmpty)
+        FinderExample(favorites: showingFavorites, showsAI: folder.layout.ai, showsPinned: folder.layout.pinned)
         Text(showingFavorites ? "Drag the cc folder to Favorites\nin the Finder sidebar."
-             : "\(copy) to copy files to Inbox.\nIn Snippets, this copies the text.")
+             : "\(copy) to copy files to Inbox.")
             .font(SettingsStyle.body).foregroundStyle(.secondary).multilineTextAlignment(.center)
         Button(showingFavorites ? "Back to shortcuts" : "Show cc in Finder ↗") {
             showingFavorites.toggle()
@@ -96,6 +96,7 @@ struct FinderFirstRun: View {
 private struct FinderExample: View {
     let favorites: Bool
     let showsAI: Bool
+    let showsPinned: Bool
 
     var body: some View {
         VStack(spacing: 0) {
@@ -119,8 +120,7 @@ private struct FinderExample: View {
                     } else {
                         if showsAI { row("AI") }
                         row("Inbox", selected: true)
-                        row("Pinned")
-                        row("Snippets")
+                        if showsPinned { row("Pinned") }
                     }
                 }.padding(6).frame(width: 122)
                 Divider()

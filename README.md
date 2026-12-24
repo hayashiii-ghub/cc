@@ -15,10 +15,12 @@ Appleの公証は受けていません。[初回起動がブロックされた�
 
 ## 使い方
 
-「Open in Finder」で共通の入口 `cc` を開きます。`Inbox` が普段の受け渡し場所です。右の数字はInbox内の件数です。初回の「Show cc in Finder」で選択される親フォルダ `cc` をFinderの「よく使う項目」に追加すると、保存先を変えても同じ入口を使えます。素材は `Pinned`、定型文は `Snippets` に保存できます。旧 `cc Inbox` や保存先の直下にあるファイルは移動しません。引き続きAIと受け渡すものだけ `Inbox` に入れてください。
+メニューバーの「cc:」をクリックし、開きたいフォルダを選びます。普段の受け渡しには `Inbox`、繰り返し使う素材や定型文には `Pinned` を使います。Inboxの右の数字は中の項目数です。
+
+右クリックの「Open cc in Finder」で親フォルダ `cc` を開けます。初回の「Show cc in Finder」で選択される `cc` をFinderの「よく使う項目」に追加すると、保存先を変えても同じ入口を使えます。旧 `cc Inbox` や `Snippets` の中身は元の場所に残ります。
 
 - cc: の起動中に **Option + C** を短く押すと、専用のFinderウインドウで `Inbox` を開きます。背面にあるときは前面に戻し、もう一度押すと閉じます。⌥Cで閉じたときの位置とサイズを次回も使います。Finderでファイルを選んで0.35秒以上長押しすると、選択したファイルを `Inbox` にコピーします。初回はFinderの操作許可が必要です。
-- `Snippets` 直下のテキストファイルを1つ選んで **Option + C** を長押しすると、本文をコピーします。貼り付け先で **⌘V** を押してください。ほかの場所でも、Finderでテキストファイルを右クリックして「サービス → Copy Text」を選べます。2 MiBまでのUTF-8またはBOM付きUTF-16に対応しています。
+- `Pinned` 直下のテキストファイルを1つ選んで **Option + C** を長押しすると、本文をコピーします。貼り付け先で **⌘V** を押してください。ほかの場所でも、Finderでテキストファイルを右クリックして「サービス → Copy Text」を選べます。2 MiBまでのUTF-8またはBOM付きUTF-16に対応しています。
 - メニューバーのフォルダを右クリックして「Copy Files…」を選ぶか、Finderの「サービス → Copy to cc:」でも原本を残してコピーできます。Finderで普通にドラッグするとファイルが移動する場合があります。
 - コピーに成功するとメニューバーのフォルダに紙が入り、1件でも失敗すると横に揺れます。メニューバーのアイコンを非表示にすると、コピー結果は表示されません。
 - AIに「ccに入れた画像を使って」「結果をccに入れて」と伝えます。Finderで名前を変えたら新しいファイル名で指定してください。
@@ -32,25 +34,25 @@ cc-box list
 cc-box get "example.png" --output "/new/path/example.png"
 cc-box open "example.png"
 cc-box add "/path/to/Logo.png" --to Pinned
-cc-box add --text "Thank you." --title Reply --to Snippets
+cc-box add --text "Thank you." --title Reply --to Pinned
 cc-box list Pinned
-cc-box list Snippets
-cc-box get "Snippets/Reply.txt" --text
+cc-box get "Pinned/Reply.txt" --text
 ```
 
-`cc-box list` はInbox内の項目だけを表示します。`Pinned` と `Snippets` はそれぞれ指定して中身を確認できます。どちらも直下の項目を扱えます。
+`cc-box list` はInbox直下、`cc-box list Pinned` はPinned直下の項目を表示します。AIフォルダや追加したリンクは対象外です。
 
-名前が重なると追加は止まります。明示的に差し替えるには `cc-box replace "example.png" "/path/to/revision.png"`、取り除くには `cc-box remove "example.png"` を使います。いずれも対象の旧ファイルはMacのゴミ箱に入ります。フォルダを指定すると中身も対象です。`Pinned` と `Snippets` 自体はCLIから差し替えたり削除したりできません。
+名前が重なると追加は止まります。明示的に差し替えるには `cc-box replace "example.png" "/path/to/revision.png"`、取り除くには `cc-box remove "example.png"` を使います。いずれも対象の旧ファイルはMacのゴミ箱に入ります。フォルダを指定すると中身も対象です。組み込みのフォルダ自体はCLIから差し替えたり削除したりできません。
 
 ## 設定と更新
 
-メニューバーの「cc:」入りフォルダをクリックすると設定が開きます。「Show in menu bar」は初期設定でオンです。オフにしてもショートカットは使えます。設定に戻るには「アプリケーション」から `cc.app` をもう一度開きます。
+フォルダ一覧の歯車をクリックすると設定が開きます。左上の矢印で一覧に戻ります。Escで詳細、設定、一覧の順に閉じます。
 
-- 「Location」で保存先を選びます。「On This Mac」は初期の `~/cc` です。枠の下の「Choose Folder…」で任意のフォルダを選ぶと、名前とパスが一覧に加わります。「iCloud Drive」では `Inbox`・`Pinned`・`Snippets` を同期します。削除も同期されます。iPhone側では「ファイル → iCloud Drive → cc」を開きます。保存先を変更しても以前のファイルは元の場所に残ります。
+- 「Folders」でPinnedとAIの表示を切り替えます。「Add Folder…」でダウンロードなどへのリンクをこのMacに追加できます。上下の矢印で一覧の並び順を変え、鉛筆でリンクの名前を変えたりリンクを外したりできます。元のフォルダやファイルはそのままです。
+- 「Storage」でInboxとPinnedの保存先を選びます。「On This Mac」は初期の `~/cc` です。「Choose Folder…」で任意のフォルダも選べます。「iCloud Drive」では削除も同期されます。iPhone側では「ファイル → iCloud Drive → cc」を開きます。保存先を変えても以前のファイルは元の場所に残ります。
 - 「AI Folder」で指示・メモリ・スキルへのFinderエイリアスを個別に表示できます。「Add Project…」でプロジェクトの指示書を追加できます。同じ名前のプロジェクトは同時に登録できません。「Remove…」でそのプロジェクトのエイリアスだけを外せます。開いて編集すると原本が変わります。AIの原本は同期・受け渡しの対象外です。
 
 - 「Shortcuts」でキーの表示をクリックし、新しい組み合わせを押します。Escか再クリックで入力を取り消せます。「Reset to ⌥C」で初期設定に戻せます。
-- 「General」にメニューバー表示、ログイン時の起動、ヘルプ、ライセンス、終了があります。
+- 「General」にメニューバー表示、ログイン時の起動、ヘルプ、ライセンス、終了があります。「Show in menu bar」をオフにしてもショートカットは使えます。一覧に戻るには「アプリケーション」から `cc.app` を開きます。
 
 - 「Open at login」でログイン時の起動を切り替えます。更新後に「Operation not permitted」と出た場合は、システム設定の「一般 → ログイン項目と機能拡張 → ログイン時に開く」に以前の「cc」が残っていれば、その項目だけを「−」で外し、cc: でオンにし直してください。
 - 本体の更新は「Version」で確認します。「Install」でダウンロードし、「Relaunch」で再起動します。「Learn More」と表示される版はリンク先の手順で更新してください。

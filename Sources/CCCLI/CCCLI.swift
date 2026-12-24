@@ -83,16 +83,16 @@ struct CCCLI {
             cc-box — share ordinary files through the Finder folder selected in cc:
 
               cc-box path
-              cc-box list [Pinned|Snippets]
-              cc-box add PATH [--to Pinned|Snippets]
-              cc-box add --text TEXT|--stdin [--title NAME] [--to Pinned|Snippets]
+              cc-box list [Pinned]
+              cc-box add PATH [--to Pinned]
+              cc-box add --text TEXT|--stdin [--title NAME] [--to Pinned]
               cc-box get ID [--text | --output NEW_PATH]
               cc-box replace ID SOURCE_PATH
               cc-box remove ID
               cc-box open [ID]
 
-            List and add use Inbox by default. Use Pinned for reusable files
-            and Snippets for text. Use the exact item ID from list, e.g. Snippets/Reply.txt.
+            List and add use Inbox by default. Use Pinned for reusable files and text.
+            Use the exact item ID from list, e.g. Pinned/Reply.txt.
             Add always copies. Built-in folders cannot be replaced or removed.
             Duplicate names fail. Replace and remove send the previous item to the Trash.
             Open reveals the item in Finder. JSON on stdout or errors on stderr.
@@ -109,7 +109,7 @@ struct CCCLI {
 
     private static func folder(_ name: String) throws -> CCBox.Folder {
         guard let folder = CCBox.Folder(rawValue: name) else {
-            throw CCBoxError(code: "invalid_folder", message: "Choose Pinned or Snippets.")
+            throw CCBoxError(code: "invalid_folder", message: "Use Pinned or omit the folder for Inbox.")
         }
         return folder
     }

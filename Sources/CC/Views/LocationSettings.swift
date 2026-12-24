@@ -46,14 +46,14 @@ struct LocationSettings: View {
             else { folder.select(url) }
         })
             .disabled(folder.isCopying)
-            .confirmationDialog("Change file location?", isPresented: Binding(
+            .confirmationDialog("Change storage?", isPresented: Binding(
                 get: { pending != nil }, set: { if !$0 { pending = nil } }
             ), presenting: pending) { url in
                 Button("Use Folder") { folder.select(url) }
                 Button("Cancel", role: .cancel) {}
             } message: { url in
                 if CCBox(root: url).location == .iCloud {
-                    Text("Use iCloud Drive → cc. Deletions sync across devices. Existing files stay in place.")
+                    Text("Inbox and Pinned sync across devices, including deletions. Existing files stay in place.")
                 } else {
                     Text("Use \((url.path as NSString).abbreviatingWithTildeInPath). Existing files stay in place.")
                 }
@@ -85,7 +85,7 @@ struct AIFolderSettings: View {
     @State private var removing: URL?
 
     var body: some View {
-        Text("Finder aliases open the originals for editing.")
+        Text("Edits change the original files.")
             .font(SettingsStyle.note).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 12)
         PreferenceGroup {
@@ -125,6 +125,5 @@ struct AIFolderSettings: View {
         SettingsAddButton(title: "Add Project…", action: folder.chooseProject)
             .disabled(folder.isCopying)
         if let error = folder.locationError { SettingsNote(error, isWarning: true) }
-        else { SettingsNote("AI files aren’t shared through cc-box.") }
     }
 }
