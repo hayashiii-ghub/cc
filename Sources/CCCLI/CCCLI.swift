@@ -69,7 +69,9 @@ struct CCCLI {
                 NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: item.path)])
             } else {
                 try box.prepare()
-                guard NSWorkspace.shared.open(box.root) else {
+                let target = ProcessInfo.processInfo.environment["CC_BOX_DIR"] == nil
+                    ? URL(string: "cc://shelf")! : box.root
+                guard NSWorkspace.shared.open(target) else {
                     throw CCBoxError(code: "open_failed", message: "Finder could not open the folder.")
                 }
             }
@@ -95,7 +97,8 @@ struct CCCLI {
             Use the exact item ID from list, e.g. Pinned/Reply.txt.
             Add always copies. Built-in folders cannot be replaced or removed.
             Duplicate names fail. Replace and remove send the previous item to the Trash.
-            Open reveals the item in Finder. JSON on stdout or errors on stderr.
+            Path reports the storage root. Open shows ~/cc or reveals an item in Finder.
+            JSON on stdout or errors on stderr.
             """)
         default:
             throw CCBoxError(code: "unknown_command", message: "Unknown command. Use cc-box --help.")

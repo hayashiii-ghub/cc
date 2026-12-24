@@ -15,9 +15,29 @@ public struct CCBox: Sendable {
         public let modifiedAt: Date?
     }
 
+    public static func finderURL(in home: URL = FileManager.default.homeDirectoryForCurrentUser) -> URL {
+        home.appendingPathComponent("cc", isDirectory: true)
+    }
+
     public static var defaultURL: URL {
-        FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("cc", isDirectory: true)
+        finderURL().appendingPathComponent(".local", isDirectory: true)
+    }
+
+    // Both the CLI (before creating .local) and the app (before writing links)
+    // must reject an entry redirected to another folder.
+    public static func checkFinderFolder(in home: URL = FileManager.default.homeDirectoryForCurrentUser,
+                                         createIfMissing: Bool) throws {
+        let entry = finderURL(in: home)
+        if createIfMissing, mkdir(entry.path, 0o700) != 0, errno != EEXIST {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
+        var info = stat()
+        guard lstat(entry.path, &info) == 0 else {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
+        guard info.st_mode & S_IFMT == S_IFDIR else {
+            throw CCBoxError(code: "invalid_box", message: "Check ~/cc. It must be a folder, not a link or file.")
+        }
     }
 
     public static let inboxName = "Inbox"
@@ -84,6 +104,7 @@ public struct CCBox: Sendable {
     private func validateRoot(createIfMissing: Bool) throws {
         // A saved folder or an override must not expose the old app's private database to agent tools.
         let home = files.homeDirectoryForCurrentUser
+        try validateLocation(in: home, createIfMissing: createIfMissing)
         let support = files.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? home.appendingPathComponent("Library/Application Support")
         let path = root.resolvingSymlinksInPath().path
@@ -104,7 +125,7 @@ public struct CCBox: Sendable {
             try Self.checkCloudDrive(at: root.deletingLastPathComponent(), hasIdentity: files.ubiquityIdentityToken != nil)
         }
         if createIfMissing, !files.fileExists(atPath: root.path) {
-            try files.createDirectory(at: root, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            try files.createDirectory(at: root, withIntermediateDirectories: location != .local, attributes: [.posixPermissions: 0o700])
         }
         // Checking the directory type must not fetch extended attributes or follow a final symlink.
         var entry = stat()
@@ -113,6 +134,22 @@ public struct CCBox: Sendable {
         }
         guard (entry.st_mode & S_IFMT) == S_IFDIR else {
             throw CCBoxError(code: "invalid_box", message: "Choose a folder, not a file or symbolic link.")
+        }
+    }
+
+    func validateLocation(in home: URL, createIfMissing: Bool) throws {
+        let entry = Self.finderURL(in: home)
+        if root.path == entry.appendingPathComponent(".local").path {
+            try Self.checkFinderFolder(in: home, createIfMissing: createIfMissing)
+            return
+        }
+        // Selecting the entry or one of its links as storage would form a loop.
+        for (candidate, parent) in [(root, entry), (root.resolvingSymlinksInPath(), entry.resolvingSymlinksInPath())] {
+            let path = candidate.path.lowercased()
+            let base = parent.path.lowercased()
+            guard path != base, !path.hasPrefix(base + "/") else {
+                throw CCBoxError(code: "invalid_box", message: "Choose On This Mac or a folder outside ~/cc.")
+            }
         }
     }
 
@@ -210,13 +247,10 @@ public struct CCBox: Sendable {
         folder.map { $0.rawValue + "/" + name } ?? name
     }
 
-    private func directory(_ folder: Folder?) throws -> URL {
+    public func directory(_ folder: Folder?) throws -> URL {
         let name = folder?.rawValue ?? Self.inboxName
         let url = root.appendingPathComponent(name, isDirectory: true)
-        // Only explicit legacy requests may create the old text directory.
-        if folder == .snippets, mkdir(url.path, 0o700) != 0, errno != EEXIST {
-            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
-        }
+        // Older tools can still access an existing Snippets folder, but never recreate it.
         var directory = stat()
         let result = lstat(url.path, &directory)
         if result != 0, errno == EPERM || errno == EACCES, location == .iCloud {

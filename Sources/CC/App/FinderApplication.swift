@@ -358,16 +358,26 @@ final class BoxController: ObservableObject {
         openEntry { entry, _, _ in NSWorkspace.shared.activateFileViewerSelecting([entry]) }
     }
 
-    func openEntry(_ show: @escaping @MainActor (URL, CCBox, URL) async throws -> Void) {
+    func openEntry(storageRole: BoxFolderIcon.Role? = nil, _ show: @escaping @MainActor (URL, CCBox, URL) async throws -> Void) {
         guard opening == nil, !isCopying else { return }
         opening = Task { [weak self, box, library, layout] in
             defer { if !Task.isCancelled { self?.opening = nil } }
             do {
                 // Asking Finder to open the folder must not wait for a monitoring descriptor.
-                _ = try await Self.prepareEntry(box: box, library: library, layout: layout, createIfMissing: true)
+                let target: URL
+                if let role = storageRole {
+                    // An unrelated alias conflict must not prevent direct access to storage.
+                    target = try await Task.detached(priority: .userInitiated) {
+                        try box.prepare()
+                        return try box.directory(CCBox.Folder(rawValue: role.rawValue))
+                    }.value
+                } else {
+                    _ = try await Self.prepareEntry(box: box, library: library, layout: layout, createIfMissing: true)
+                    target = library.entry
+                }
                 guard !Task.isCancelled, let self else { return }
                 self.observeExistingFolder()
-                try await show(library.entry, box, library.ai)
+                try await show(target, box, library.ai)
             } catch {
                 if !Task.isCancelled { NSApp.presentError(error) }
             }
@@ -468,7 +478,7 @@ final class BoxController: ObservableObject {
         picker.canChooseDirectories = true
         picker.canChooseFiles = false
         picker.canCreateDirectories = true
-        picker.directoryURL = box.root.deletingLastPathComponent()
+        picker.directoryURL = box.location == .local ? library.home : box.root.deletingLastPathComponent()
         picker.prompt = forSetup ? "Choose" : "Use Folder"
         picker.message = "Connected AI tools can access Inbox and Pinned. Existing files stay in place."
         return picker.runModal() == .OK ? picker.url : nil
@@ -551,8 +561,8 @@ final class BoxController: ObservableObject {
     }
 
     func openFolder(_ role: BoxFolderIcon.Role) {
-        openEntry { [showInFinder] _, box, ai in
-            try await showInFinder(role == .ai ? ai : box.root.appendingPathComponent(role.rawValue))
+        openEntry(storageRole: role == .ai ? nil : role) { [showInFinder] url, _, ai in
+            try await showInFinder(role == .ai ? ai : url)
         }
     }
 

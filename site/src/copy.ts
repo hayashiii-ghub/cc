@@ -21,7 +21,7 @@ export const siteCopy = {
     setup: "Setup",
     installTitle: "Install cc:",
     installNote:
-      "Drag cc.app to Applications. The default folder is ~/cc. You can also choose iCloud Drive or another folder. Not notarized by Apple. macOS may ask for approval on first launch.",
+      "Drag cc.app to Applications. Finder always opens ~/cc. Store files on this Mac, in iCloud Drive, or in another folder. Not notarized by Apple. macOS may ask for approval on first launch.",
     agentTitle: "Connect your AI",
     agentNote:
       "In Integrations, click Connect for Codex, Claude Code, Grok Build, or Antigravity. Start a new chat and ask your AI to save the results in cc.",
@@ -60,7 +60,7 @@ export const siteCopy = {
     setup: "セットアップ",
     installTitle: "cc: を入れる",
     installNote:
-      "cc.appを「アプリケーション」に移します。初期の保存先は ~/cc です。iCloud Driveやほかのフォルダも選べます。Apple未公証のため、初回起動時に確認が出る場合があります。",
+      "cc.appを「アプリケーション」に移します。Finderの入口はいつも ~/cc です。保存先はこのMac、iCloud Drive、任意のフォルダから選べます。Apple未公証のため、初回起動時に確認が出る場合があります。",
     agentTitle: "AIとつなぐ",
     agentNote:
       "「Integrations」でCodex、Claude Code、Grok Build、Antigravityのうち使いたいAIの「Connect」を押します。新しい会話で「結果をccに入れて」と頼むと、Inboxで受け取れます。",

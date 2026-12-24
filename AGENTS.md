@@ -20,7 +20,7 @@ For Finder transfers, follow [cc-box](skills/cc-box/SKILL.md). Setup does not st
 
 ## App
 
-- `FinderApplication` opens the shared settings panel. `CCBox` uses regular files in the selected folder (default `~/cc`). Keep the app and CLI on the same folder, copy originals, reject collisions and trash replaced or removed copies. Test with `CC_BOX_DIR` pointing to a temporary directory.
+- `FinderApplication` opens the shared settings panel. `CCBox` uses regular files in the selected folder (default `~/cc/.local`). Keep `~/cc` as the fixed Finder entry with symlinks for Inbox and visible Pinned. AI and extra folders use local Finder aliases. Keep the app and CLI on the same folder, copy originals, reject collisions and trash replaced or removed copies. Test with `CC_BOX_DIR` pointing to a temporary directory.
 - Keep Finder transfers independent of old shelf storage. Do not read or migrate the old database or pins. Preserve existing shortcut bindings and the `cc://shelf` link that opens the Finder folder.
 - `Sources/CC`, `CCCore`, `CCCLI`: app, storage, CLI; matching tests are in `Tests/`. Source builds require Xcode and macOS 26+.
 - `Sources/CC/Shared` (settings panel, controls, footer, Sparkle user driver) is mirrored by hand in ato?'s `Sources/UsageRings/Shared`. Keep both copies identical to nee.'s `Sources/Nee/Shared`; `make check` compares them when both checkouts sit side by side. Do not add a dependency between the repositories. Update progress renders inside the settings panel, not in Sparkle's standard windows.
