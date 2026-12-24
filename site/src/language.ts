@@ -34,7 +34,7 @@ function updateMetadata() {
   }
 }
 
-export function bindLanguage(render: (language: SiteLanguage) => string) {
+export function bindLanguage(render: (language: SiteLanguage) => string, onRender: () => void) {
   function updateLanguage() {
     const next = preferredLanguage();
     if (next === language) return;
@@ -47,6 +47,7 @@ export function bindLanguage(render: (language: SiteLanguage) => string) {
     language = next;
     page.outerHTML = render(language);
     updateMetadata();
+    onRender();
     if (index >= 0)
       document.querySelectorAll<HTMLElement>(controls)[index]?.focus({ preventScroll: true });
   }
@@ -66,5 +67,6 @@ export function bindLanguage(render: (language: SiteLanguage) => string) {
   window.addEventListener("storage", (event) => {
     if (event.key === null || event.key === siteLanguageStorageKey) updateLanguage();
   });
-  updateLanguage();
+  if (preferredLanguage() === language) onRender();
+  else updateLanguage();
 }
