@@ -58,13 +58,13 @@ struct FolderLauncher: View {
             .keyboardShortcut(",", modifiers: .command)
             .accessibilityLabel("Settings").help("Settings (⌘,)")
         } basics: {
-            PreferenceGroup {
+            PreferenceGroup(grouped: false) {
                 ForEach(folder.layout.roles, id: \.self) { role in
                     row(role.rawValue, role: role) { folder.openFolder(role) }
                 }
             }
             if !folder.layout.links.isEmpty {
-                PreferenceGroup {
+                PreferenceGroup(grouped: false) {
                     ForEach(folder.layout.links) { link in
                         row(link.name, role: nil) { folder.openLink(link) }.help(link.url.path)
                     }
