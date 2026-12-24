@@ -103,7 +103,10 @@ for (const language of ["en", "ja"] as const) {
     const footer = html.slice(html.indexOf("<footer"));
     assert.doesNotMatch(footer, /以前の棚|From the shelf|棚からの移行/);
     for (const line of copy.heroLead) assert.ok(html.includes(escapeHtml(line)));
-    assert.match(html, /~\/cc/);
+    assert.match(
+      html,
+      language === "ja" ? /Finderの入口はいつも ~\/cc/ : /Finder always opens ~\/cc/,
+    );
     assert.match(html, /iCloud Drive/);
     assert.doesNotMatch(html, /cc Inbox|Documents|書類/);
     assert.match(html, language === "ja" ? /⌥CでFinderのInboxを開閉.*長押し/ : /Tap ⌥C.*Hold ⌥C/);

@@ -15,7 +15,7 @@ Proceed with clear requests. Ask only when the target or action is unclear.
 - **Use the latest image** — Filter for images, then compare `modifiedAt` for the most recent edit. The list is alphabetical. If dates are missing or tied, clarify which image to use.
 - **Read** — Pass the exact current ID as one argument, including any folder and extension. Use the path from `cc-box get "ID"` or read UTF-8 with `cc-box get "Pinned/Reply.txt" --text`. Finder moves change IDs.
 - **Edit** — Work on a copy from `cc-box get "ID" --output "/new/workspace/path"`. Add the result separately.
-- **Locate** — `cc-box path` reports the configured folder. Only on request, use `cc-box open` or `cc-box open "ID"` to ask Finder to reveal it.
+- **Locate** — `cc-box path` reports the active storage root. Finder shows `~/cc`. Its Inbox and Pinned links can change targets. Use current paths from `list` or `get`, never a cached path or the old Finder aliases. Only on request, use `cc-box open` for the Finder entry or `cc-box open "ID"` to reveal an item.
 
 ## Share and manage
 

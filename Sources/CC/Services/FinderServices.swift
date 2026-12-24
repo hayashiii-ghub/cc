@@ -31,8 +31,11 @@ final class FinderServices: NSObject {
     func copySnippetIfSelected(_ urls: [URL]) throws -> Bool {
         let pinned = folder.box.root.appendingPathComponent(CCBox.Folder.pinned.rawValue, isDirectory: true)
         if urls.count == 1, let file = urls.first, file.isFileURL, ClipText.supports(file),
-           file.standardizedFileURL.deletingLastPathComponent().path == pinned.path {
-            try copyContents(urls, source: .pinned)
+           file.deletingLastPathComponent().resolvingSymlinksInPath().path == pinned.resolvingSymlinksInPath().path {
+            // Finder can report ~/cc/Pinned/... or the storage URL. Read the validated
+            // storage item so switching the entry cannot redirect a copy in progress.
+            let item = try folder.box.get(CCBox.Folder.pinned.rawValue + "/" + file.lastPathComponent)
+            try copyContents([URL(fileURLWithPath: item.path)])
             return true
         }
         let snippets = folder.box.root.appendingPathComponent(CCBox.Folder.snippets.rawValue, isDirectory: true)

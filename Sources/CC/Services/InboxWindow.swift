@@ -5,18 +5,24 @@ import CCCore
 final class InboxWindow {
     struct Location {
         private let storage: URL
+        private let entry: URL
         private let roots: [URL]
 
         init(entry: URL, box: CCBox, ai: URL, linked: [URL] = []) {
             storage = box.root
-            let paths = [entry, ai, box.inbox] + CCBox.Folder.allCases.map { box.root.appendingPathComponent($0.rawValue) }
+            self.entry = entry.standardizedFileURL
+            // Finder can report the path through a link or its target. A different
+            // folder under ~/cc (including inactive .local storage) is not ours.
+            let paths = [ai, box.inbox, entry.appendingPathComponent(CCBox.inboxName),
+                         entry.appendingPathComponent(CCBox.Folder.pinned.rawValue)]
+                + CCBox.Folder.allCases.map { box.root.appendingPathComponent($0.rawValue) }
             roots = (paths + linked).map { $0.standardizedFileURL }
         }
 
         func contains(_ directory: URL, for box: CCBox) -> Bool {
             guard box.root.path == storage.path else { return false }
             let path = directory.standardizedFileURL.path
-            return roots.contains { path == $0.path || path.hasPrefix($0.path + "/") }
+            return path == entry.path || roots.contains { path == $0.path || path.hasPrefix($0.path + "/") }
         }
     }
 

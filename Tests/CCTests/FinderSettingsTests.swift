@@ -200,7 +200,7 @@ final class FinderSettingsTests {
         let suite = "cc.links.\(UUID())"
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
-        let box = CCBox(root: library.home.appendingPathComponent("cc"))
+        let box = CCBox(root: library.home.appendingPathComponent("cc/.local"))
         var opened: [String] = []
         let folder = BoxController(box: box, defaults: defaults, library: library,
                                    showInFinder: { opened.append($0.resolvingSymlinksInPath().path) })
@@ -228,6 +228,19 @@ final class FinderSettingsTests {
             .map { $0.resolvingSymlinksInPath().path })
     }
 
+    @Test func inboxRowStillOpensTheRealFolderWhenPinnedLinkConflicts() async throws {
+        let box = CCBox(root: library.entry.appendingPathComponent(".local"))
+        try box.prepare()
+        let conflict = library.entry.appendingPathComponent("Pinned")
+        try Data("keep".utf8).write(to: conflict)
+        var opened: [URL] = []
+        let folder = BoxController(box: box, library: library, showInFinder: { opened.append($0) })
+        folder.openFolder(.inbox)
+        for _ in 0..<100 where opened.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(opened == [box.inbox])
+        #expect(try Data(contentsOf: conflict) == Data("keep".utf8))
+    }
+
     @Test func inboxWindowCentersAndRemembersOnlyReachableBounds() {
         let screen = CGRect(x: 0, y: 24, width: 1512, height: 944)
         let centered = CGRect(x: 372, y: 256, width: 768, height: 480)
@@ -239,11 +252,15 @@ final class FinderSettingsTests {
     }
 
     @Test func inboxWindowDoesNotFollowTheOldLocationAfterSwitchingStorage() {
-        let box = CCBox(root: library.home.appendingPathComponent("cc"))
+        let box = CCBox(root: library.home.appendingPathComponent("cc/.local"))
         let other = CCBox(root: library.home.appendingPathComponent("other"))
         let location = InboxWindow.Location(entry: library.entry, box: box, ai: library.ai)
         #expect(location.contains(box.inbox.appendingPathComponent("Subfolder"), for: box))
         #expect(location.contains(library.entry, for: box))
+        #expect(location.contains(library.entry.appendingPathComponent("Inbox/Subfolder"), for: box))
+        #expect(!location.contains(library.entry.appendingPathComponent("Personal"), for: box))
+        let switched = InboxWindow.Location(entry: library.entry, box: other, ai: library.ai)
+        #expect(!switched.contains(box.inbox, for: other))
         #expect(!location.contains(box.root.appendingPathComponent("Inbox 2"), for: box))
         #expect(!location.contains(other.inbox, for: box))
         #expect(!location.contains(box.inbox, for: other))
@@ -251,7 +268,7 @@ final class FinderSettingsTests {
     }
 
     @Test func copyingPreservesOriginalsAndReportsOneResultPerBatch() async throws {
-        let box = CCBox(root: library.home.appendingPathComponent("cc"))
+        let box = CCBox(root: library.home.appendingPathComponent("cc/.local"))
         let folder = BoxController(box: box, library: library)
         var results: [CopyFeedback.Result] = []
         folder.onCopyResult = { results.append($0) }

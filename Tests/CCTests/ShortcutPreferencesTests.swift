@@ -82,7 +82,7 @@ struct ShortcutPreferencesTests {
         }
     }
 
-    @Test func aFinderHoldCopiesSnippetTextWhileATapOnlyOpensTheFolder() throws {
+    @Test func aFinderHoldCopiesPinnedTextWhileATapOnlyOpensTheFolder() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let clipboard = NSPasteboard.withUniqueName()
         defer {
@@ -90,7 +90,7 @@ struct ShortcutPreferencesTests {
             try? FileManager.default.removeItem(at: root)
         }
         let box = CCBox(root: root)
-        let file = try box.addText("Hello\n", title: "Greeting", to: .snippets)
+        let file = try box.addText("Hello\n", title: "Greeting", to: .pinned)
         let services = FinderServices(folder: BoxController(box: box), clipboard: { clipboard })
         var opens = 0
         try withFixture(onAdd: {

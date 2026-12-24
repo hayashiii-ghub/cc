@@ -5,7 +5,8 @@ import Testing
 struct CCBoxTests {
     @Test func homeFolderIsTheLocalPresetAndSavedFoldersStayInPlace() {
         let home = FileManager.default.homeDirectoryForCurrentUser
-        let local = home.appendingPathComponent("cc", isDirectory: true)
+        let local = home.appendingPathComponent("cc/.local", isDirectory: true)
+        #expect(CCBox.finderURL().path == home.appendingPathComponent("cc").path)
         #expect(CCBox.defaultURL.path == local.path)
         #expect(CCBox(root: local).location == .local)
         #expect(CCBox(root: CCBox.iCloudURL).location == .iCloud)
@@ -22,6 +23,21 @@ struct CCBoxTests {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
         try body(dir, CCBox(root: dir.appendingPathComponent("cc", isDirectory: true)))
+    }
+
+    @Test func rejectsStorageOverlappingTheEntryAndRedirectedLocalParents() throws {
+        try withFixture { home, _ in
+            let entry = CCBox.finderURL(in: home)
+            let local = CCBox(root: entry.appendingPathComponent(".local"))
+            for url in [entry, entry.appendingPathComponent("Inbox"), entry.appendingPathComponent(".local/Inbox")] {
+                #expect(throws: CCBoxError.self) { try CCBox(root: url).validateLocation(in: home, createIfMissing: true) }
+            }
+            let outside = home.appendingPathComponent("other")
+            try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: false)
+            try FileManager.default.createSymbolicLink(at: entry, withDestinationURL: outside)
+            #expect(throws: CCBoxError.self) { try local.validateLocation(in: home, createIfMissing: true) }
+            #expect(try FileManager.default.contentsOfDirectory(atPath: outside.path).isEmpty)
+        }
     }
 
     @Test func cloudDriveCheckDoesNotAssumeThatSyncIsOff() throws {
@@ -84,6 +100,7 @@ struct CCBoxTests {
             let transfer = try box.add(original)
             let pin = box.root.appendingPathComponent("Pinned/Logo.png")
             try files.moveItem(atPath: transfer.path, toPath: pin.path)
+            try files.createDirectory(at: box.root.appendingPathComponent("Snippets"), withIntermediateDirectories: false)
             let note = try box.addText("Hello\n", title: "Reply", to: .snippets)
             #expect(note.id == "Snippets/Reply.txt")
             #expect(try box.list().isEmpty)
@@ -116,7 +133,8 @@ struct CCBoxTests {
             }
             #expect(try box.list(in: .pinned).map(\.id) == ["Pinned/keep.txt"])
             #expect(try String(contentsOf: saved, encoding: .utf8) == "keep")
-            #expect(try box.list(in: .snippets).isEmpty)
+            #expect(throws: CCBoxError.self) { try box.list(in: .snippets) }
+            #expect(!files.fileExists(atPath: box.root.appendingPathComponent("Snippets").path))
         }
     }
 
@@ -145,7 +163,7 @@ struct CCBoxTests {
                 try Data("metadata".utf8).write(to: box.inbox.appendingPathComponent(name))
             }
             _ = try box.addText("keep", title: "Logo", to: .pinned)
-            _ = try box.addText("prompt", title: "Note", to: .snippets)
+            #expect(throws: CCBoxError.self) { try box.addText("prompt", title: "Note", to: .snippets) }
             #expect(try box.transferCount() == 0)
             #expect(try box.list().isEmpty)
             #expect(throws: CCBoxError.self) { try box.get("Icon\r") }

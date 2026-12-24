@@ -60,7 +60,7 @@ struct FinderLibrary: Sendable {
     private var base: URL { home.appendingPathComponent("Library/Application Support/cc-finder") }
     var ai: URL { base.appendingPathComponent("AI", isDirectory: true) }
     // Finder favorites track this directory. Keep its identity when switching storage.
-    var entry: URL { base.appendingPathComponent("Cloud/cc", isDirectory: true) }
+    var entry: URL { CCBox.finderURL(in: home) }
 
     init(home: URL = FileManager.default.homeDirectoryForCurrentUser) {
         self.home = home
@@ -118,49 +118,41 @@ struct FinderLibrary: Sendable {
     }
 
     private func prepareEntry(storage: CCBox, replacing old: CCBox? = nil, pinned: Bool, edits: Edits) throws {
-        try localDirectory(entry)
-        // Before the shared Finder entry, local storage could link directly to the same changing AI folder.
-        if let old, old.root.path != storage.root.path {
-            try withdrawStorageAliases(in: old, edits: edits)
-        }
-        try withdrawStorageAliases(in: storage, edits: edits)
-        let legacy = entry.appendingPathComponent("cc Inbox")
-        let legacyTarget = CCBox.iCloudURL.appendingPathComponent("cc Inbox")
-        let hadCloudEntry = (try? verifyAliasIfPresent(legacy, target: legacyTarget, allowMissingTarget: true)) == true
-        if hadCloudEntry { try withdraw(legacy, target: legacyTarget, allowMissingTarget: true, edits: edits) }
-        for role in CCBox.Folder.allCases where role == .snippets || !pinned {
-            let link = entry.appendingPathComponent(role.rawValue)
-            for root in [storage.root, old?.root].compactMap({ $0 }) {
-                let target = root.appendingPathComponent(role.rawValue)
-                if (try? verifyAliasIfPresent(link, target: target, allowMissingTarget: true)) == true {
-                    try withdraw(link, target: target, allowMissingTarget: true, edits: edits)
+        try CCBox.checkFinderFolder(in: home, createIfMissing: true)
+        for name in [CCBox.inboxName, CCBox.Folder.pinned.rawValue] {
+            let visible = name == CCBox.inboxName || pinned
+            let link = entry.appendingPathComponent(name, isDirectory: false)
+            let target = storage.root.appendingPathComponent(name, isDirectory: true)
+            let previous = old?.root.appendingPathComponent(name, isDirectory: true)
+            if visible {
+                var info = stat()
+                guard lstat(target.path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR else {
+                    throw conflict(target)
                 }
             }
-        }
-        for name in [CCBox.inboxName] + (pinned ? [CCBox.Folder.pinned.rawValue] : []) {
-            let target = storage.root.appendingPathComponent(name)
-            guard try files.attributesOfItem(atPath: target.path)[.type] as? FileAttributeType == .typeDirectory else {
-                throw conflict(target)
+
+            // Match the recorded path even when the old disk is offline. Never follow
+            // or remove a file, a real folder or a link pointing somewhere else.
+            if let current = try destination(of: link) {
+                if current == target.path, visible { continue }
+                guard current == (previous ?? target).path else { throw conflict(link) }
+                try stageRemoval(link, edits: edits)
             }
-            let link = entry.appendingPathComponent(name)
-            if (try? verifyAliasIfPresent(link, target: target)) == true { continue }
-            if let previous = hadCloudEntry ? CCBox.iCloudURL : old?.root {
-                try withdraw(link, target: previous.appendingPathComponent(name), allowMissingTarget: true, edits: edits)
+            if visible {
+                try files.createSymbolicLink(atPath: link.path, withDestinationPath: target.path)
+                edits.createdLinks.append((link, target))
             }
-            try alias(target, at: link, edits: edits)
         }
     }
 
-    private func withdrawStorageAliases(in box: CCBox, edits: Edits) throws {
-        guard box.location != .iCloud,
-              (try? files.attributesOfItem(atPath: box.root.path)[.type] as? FileAttributeType) == .typeDirectory
-        else { return }
-        for name in ["AI", ".cc-AI"] {
-            let link = box.root.appendingPathComponent(name)
-            if (try? verifyAliasIfPresent(link, target: ai, allowMissingTarget: true)) == true {
-                try withdraw(link, target: ai, allowMissingTarget: true, edits: edits)
-            }
+    private func destination(of link: URL) throws -> String? {
+        var info = stat()
+        guard lstat(link.path, &info) == 0 else {
+            if errno == ENOENT { return nil }
+            throw conflict(link)
         }
+        guard info.st_mode & S_IFMT == S_IFLNK else { throw conflict(link) }
+        return try files.destinationOfSymbolicLink(atPath: link.path)
     }
 
     func switchLocation(from old: CCBox, to new: CCBox, categories: Set<AICategory>, projects: [URL],
@@ -337,6 +329,7 @@ struct FinderLibrary: Sendable {
     // Folder switches and multi-file projects must either publish all their aliases or restore the previous set.
     private final class Edits {
         var created: [(link: URL, target: URL)] = []
+        var createdLinks: [(link: URL, target: URL)] = []
         var withdrawn: [(link: URL, staged: URL)] = []
         var emptyFolders: [URL] = []
     }
@@ -351,6 +344,9 @@ struct FinderLibrary: Sendable {
         do {
             try operation(edits)
         } catch {
+            for item in edits.createdLinks.reversed() where (try? destination(of: item.link)) == item.target.path {
+                unlink(item.link.path)
+            }
             for item in edits.created.reversed() where (try? verifyAliasIfPresent(item.link, target: item.target)) == true {
                 unlink(item.link.path)
             }
@@ -375,6 +371,10 @@ struct FinderLibrary: Sendable {
 
     private func withdraw(_ link: URL, target: URL, allowMissingTarget: Bool = false, edits: Edits) throws {
         guard try verifyAliasIfPresent(link, target: target, allowMissingTarget: allowMissingTarget) else { return }
+        try stageRemoval(link, edits: edits)
+    }
+
+    private func stageRemoval(_ link: URL, edits: Edits) throws {
         let staged = link.deletingLastPathComponent().appendingPathComponent(".cc-" + UUID().uuidString)
         try files.moveItem(at: link, to: staged)
         edits.withdrawn.append((link, staged))

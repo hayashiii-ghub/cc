@@ -12,7 +12,7 @@ struct FinderServicesTests {
             board.releaseGlobally()
             try? FileManager.default.removeItem(at: root)
         }
-        let box = CCBox(root: root.appendingPathComponent("cc"))
+        let box = CCBox(root: root.appendingPathComponent("cc/.local"))
         try box.prepare()
         let services = FinderServices(folder: BoxController(box: box), clipboard: { board })
         try body(box, services, board)
@@ -47,6 +47,11 @@ struct FinderServicesTests {
             let image = box.root.appendingPathComponent("Pinned/File.png")
             #expect(try services.copySnippetIfSelected([file]))
             #expect(clipboard.string(forType: .string) == "定型文")
+            let library = FinderLibrary(home: box.root.deletingLastPathComponent().deletingLastPathComponent())
+            try library.prepareEntry(storage: box)
+            clipboard.clearContents()
+            #expect(try services.copySnippetIfSelected([library.entry.appendingPathComponent("Pinned/Reply.txt")]))
+            #expect(clipboard.string(forType: .string) == "定型文")
             #expect(try !services.copySnippetIfSelected([image]))
             #expect(try !services.copySnippetIfSelected([file, image]))
             #expect(!FileManager.default.fileExists(atPath: box.root.appendingPathComponent("Snippets").path))
@@ -56,6 +61,7 @@ struct FinderServicesTests {
     @Test func holdStillCopiesTextInTheLegacySnippetsFolder() throws {
         try withFixture { box, services, clipboard in
             let text = "  First line\n返信の定型文\n"
+            try FileManager.default.createDirectory(at: box.root.appendingPathComponent("Snippets"), withIntermediateDirectories: false)
             let item = try box.addText(text, title: "Reply", to: .snippets)
             let file = URL(fileURLWithPath: item.path)
             #expect(try services.copySnippetIfSelected([file]))
@@ -78,7 +84,7 @@ struct FinderServicesTests {
 
     @Test func invalidSelectionsNeverClearTheClipboard() throws {
         try withFixture { box, services, clipboard in
-            _ = try box.list(in: .snippets)
+            try FileManager.default.createDirectory(at: box.root.appendingPathComponent("Snippets"), withIntermediateDirectories: false)
             let file = box.root.appendingPathComponent("Snippets/Test.txt")
             let other = box.root.appendingPathComponent("Snippets/Other.txt")
             let selection = NSPasteboard.withUniqueName()
