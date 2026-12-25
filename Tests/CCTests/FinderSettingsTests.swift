@@ -5,6 +5,8 @@ import SwiftUI
 import Testing
 @testable import CC
 
+// Rendering folder artwork on the main actor can delay the count updates that release the icon loader.
+@Suite(.serialized)
 @MainActor
 final class FinderSettingsTests {
     private let library = FinderLibrary(home: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
