@@ -95,7 +95,7 @@ struct AgentConnections: View {
                         Text(notice).font(SettingsStyle.note)
                             .foregroundStyle(report.cli == .outdated ? Color.secondary : .orange)
                     }
-                    .padding(.horizontal, 12).frame(minHeight: 46)
+                    .padding(.horizontal, PanelLayout.horizontalInset).frame(minHeight: 46)
                     .accessibilityElement(children: .combine)
                     .help("The shared command that copies files for connected AI tools.")
                 }

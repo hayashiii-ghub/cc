@@ -101,6 +101,7 @@ struct FolderLauncher: View {
 
 struct FolderSettings: View {
     @ObservedObject var folder: BoxController
+    private let iconSize: CGFloat = 29
     @State private var editor: FolderLayout.Link?
     @State private var name = ""
     @State private var removing: FolderLayout.Link?
@@ -110,7 +111,7 @@ struct FolderSettings: View {
     var body: some View {
         PreferenceGroup {
             HStack {
-                FolderMark(role: .inbox, size: 29)
+                FolderMark(role: .inbox, size: iconSize)
                 Text("Inbox")
                 Spacer()
                 Text("Always shown").font(SettingsStyle.note).foregroundStyle(.secondary)
@@ -167,7 +168,7 @@ struct FolderSettings: View {
 
     private func visibility(_ role: BoxFolderIcon.Role, _ key: WritableKeyPath<FolderLayout, Bool>) -> some View {
         HStack {
-            FolderMark(role: role, size: 29)
+            FolderMark(role: role, size: iconSize)
             Text(role.rawValue)
             Spacer()
             Toggle(role.rawValue, isOn: Binding(get: { folder.layout[keyPath: key] }, set: { enabled in
@@ -183,7 +184,7 @@ struct FolderSettings: View {
                 editor = link
             } label: {
                 HStack {
-                    FolderMark(role: nil, size: 28)
+                    FolderMark(role: nil, size: iconSize)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(link.name)
                         Text((link.url.path as NSString).abbreviatingWithTildeInPath)

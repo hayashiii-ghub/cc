@@ -91,7 +91,7 @@ struct AIFolderSettings: View {
     var body: some View {
         Text("Edits change the original files.")
             .font(SettingsStyle.note).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, 12)
+            .padding(.horizontal, PanelLayout.horizontalInset)
         PreferenceGroup {
             ForEach(AICategory.allCases, id: \.self) { category in
                 PreferenceSwitch(category.rawValue, isOn: Binding(
