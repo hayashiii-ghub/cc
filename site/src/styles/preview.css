@@ -1,276 +1,633 @@
-.demo {
-  grid-column: 2;
-  grid-row: 1 / 3;
+.showcase {
+  position: relative;
+  isolation: isolate;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  margin: 0 clamp(12px, 2.15vw, 34px);
+  padding: clamp(22px, 2.4vw, 44px) 18px 12px;
+  gap: clamp(32px, 3.3vw, 56px);
+}
+.showcase:not(.scene) {
+  color-scheme: light;
+}
+.showcase.night {
+  color-scheme: dark;
+}
+.stage,
+.showcase .reopen {
+  width: min(90%, clamp(640px, 56vw, 900px));
+  aspect-ratio: 2.48;
+  container-type: inline-size;
+}
+.stage {
+  --ink: light-dark(#18191b, #f5f6fa);
+  --line: light-dark(#17192920, #ffffff29);
+  --chrome: light-dark(#f4f4f6, #292a2e);
+  --surface: light-dark(#fff, #202124);
+  --rim: light-dark(#181a2229, #ffffff42);
+  --tool: light-dark(#fff, #ffffff24);
+  color: var(--ink);
+  pointer-events: none;
+  user-select: none;
+}
+.finder {
+  width: 100%;
+  height: 100%;
+  border: 1px solid var(--rim);
+  border-radius: 2.9cqw;
+  box-shadow:
+    0 2.7cqw 5.8cqw -1.4cqw #15182526,
+    0 0.7cqw 1.7cqw -0.35cqw #15182512,
+    0 0.16cqw 0.36cqw #1518250a;
+  background: var(--surface);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  font:
+    500 1.94cqw/1.2 -apple-system,
+    BlinkMacSystemFont,
+    "Geist",
+    "Hiragino Sans",
+    sans-serif;
+  letter-spacing: -0.017em;
+}
+.finderBar {
+  background: linear-gradient(180deg, light-dark(#fbfbfc, #323337), var(--chrome));
+  border-bottom: 1px solid var(--line);
+  height: 7.15cqw;
+  display: flex;
+  align-items: center;
+  gap: 2.4cqw;
+  padding: 0 2.65cqw;
+}
+.finderBar svg {
+  font-size: 2.55cqw;
+  opacity: 0.85;
+}
+.finderBar b {
+  flex: 1;
+  font-size: 2.3cqw;
+  margin-left: 0.2cqw;
+  font-weight: 650;
+}
+.finderBar > svg:is(:nth-last-child(1), :nth-last-child(4)) {
+  margin-left: 2cqw;
+}
+.viewIcon {
+  display: grid;
+  place-items: center;
+  width: 4.7cqw;
+  height: 4.1cqw;
+  background: var(--tool);
+  border-radius: 0.9cqw;
+  box-shadow:
+    0 1px 4px #19365233,
+    inset 0 1px #ffffff80;
+  margin-right: -0.7cqw;
+}
+.lights {
+  width: 1.85cqw;
+  height: 1.85cqw;
+  border-radius: 50%;
+  background: #ff6058;
+  box-shadow:
+    3cqw 0 #ffbf2e,
+    6cqw 0 #28c840;
+  margin-right: 7.8cqw;
+}
+.finderColumns {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 29% 35% 36%;
+  background: var(--surface);
+}
+.finderFolders {
+  background: light-dark(#f8f8fa, #26272b);
+  min-height: 0;
+}
+.finderColumns > div:first-child,
+.finderColumns .finderList {
+  padding: 1.45cqw 1.15cqw;
   min-width: 0;
-  min-height: clamp(350px, 31vw, 490px);
+  border-right: 1px solid var(--line);
+}
+.finderRow {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  min-height: 4.7cqw;
+  gap: 1.3cqw;
+  padding: 0 1.4cqw;
+  white-space: nowrap;
+  margin-bottom: 0.45cqw;
+  border-radius: 0.98cqw;
+}
+.finderRow.current {
+  background: #0767ed;
+  color: white;
+}
+.finderRow > svg {
+  margin-left: auto;
+  width: 1.65cqw;
+  opacity: 0.74;
+  stroke-width: 2.5;
+}
+.finderFolders .finderRow:not(.current) > svg {
+  opacity: 0.45;
+}
+.folderIcon,
+.folderBadge {
+  width: 3.3cqw;
+  height: 3.3cqw;
+}
+.current .folderIcon {
+  filter: brightness(1.34);
+}
+.folderBadge {
+  display: grid;
+  place-items: center;
+  background: url("/cc/cc-inbox.svg") center/contain;
+}
+.folderBadge svg {
+  background: linear-gradient(#57a2ff, #368afa);
+  color: #1859b1;
+  stroke-width: 2.4;
+  width: 1.7cqw;
+  height: 1.6cqw;
+  margin-top: 0.46cqw;
+}
+.fileIcon,
+.paper {
+  position: relative;
+  background: linear-gradient(120deg, #fff 50%, #f0f4fa);
+  box-shadow:
+    0 0.45cqw 1cqw #31588730,
+    0 0 0 0.08cqw #31486b24;
+  border-radius: 0.25cqw;
+}
+.fileIcon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 2.65cqw;
+  height: 3.2cqw;
+  color: #1165ce;
+  font: bold 1.1cqw/1 Arial;
+  padding-top: 0.55cqw;
+}
+.fileIcon.pdf {
+  color: #cc2a22;
+  font-size: 0.91cqw;
+}
+.fileIcon.txt::before {
+  content: "";
+  width: 65%;
+  height: 1.65cqw;
+  background: repeating-linear-gradient(#697687 0 0.15cqw, transparent 0.15cqw 0.49cqw);
+}
+.fileIcon::after,
+.paper::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  border-bottom-left-radius: 0.25cqw;
+  background: linear-gradient(45deg, #e1eafa, #fff 49%, #c9d9e8 51%, #e5edf8);
+  width: 30%;
+  aspect-ratio: 1;
+  box-shadow: -0.08cqw 0.09cqw 0.12cqw #22335422;
+}
+.filePreview {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 2.65cqw;
+  min-width: 0;
+}
+.paper {
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  width: 20.5cqw;
+  height: 22cqw;
+  padding: 2.15cqw 2.3cqw;
+  color: #354157;
+  border-radius: 0.8cqw;
+  box-shadow:
+    0 0.6cqw 2cqw #2445732e,
+    1cqw 1cqw 0 #f6f8fc,
+    1.1cqw 1.2cqw 1.8cqw #16386b26;
+}
+.paper::after {
+  width: 19%;
+  border-radius: 0 0.8cqw 0 0.45cqw;
+  box-shadow: -0.2cqw 0.3cqw 0.8cqw #21396221;
+}
+.paper strong {
+  display: block;
+  color: #114ee2;
+  font-size: 2.1cqw;
+  line-height: 1.1;
+  margin-bottom: 1.7cqw;
+}
+.paper p,
+.paper span {
+  font-size: 1.45cqw;
+  line-height: 1.76;
+  letter-spacing: 0;
+  font-weight: 450;
+}
+.paper i {
+  background: #e2e8f3;
+  height: 0.31cqw;
+  border-radius: 1cqw;
+  margin-top: 1.5cqw;
+}
+.paper i + i {
+  width: 71%;
+  margin-top: 0.88cqw;
+}
+.filePreview b {
+  font-weight: 550;
+}
+.stage[data-scene="receive"] .paper {
+  box-shadow: 0 0.7cqw 1.5cqw #143f7830;
+}
+.stage[data-scene="receive"] .paper p {
+  font-size: 1.49cqw;
+  line-height: 1.52;
+}
+.stage[data-scene="give"] strong {
+  color: #c94038;
+  font-size: 1.83cqw;
+}
+.stage[data-scene="give"] .paper i {
+  height: 4cqw;
+  background: linear-gradient(140deg, #91c6ff 40%, #75aafd 41% 60%, #457de9 61%);
+  margin: 0 0 2cqw;
+  border-radius: 0.45cqw;
+}
+.stage[data-scene="give"] .paper i + i {
+  height: 2.3cqw;
+  background: repeating-linear-gradient(#d5dfec 0 0.3cqw, transparent 0.3cqw 1cqw);
+  margin: 0;
+}
+@keyframes reveal {
+  from {
+    opacity: 0.18;
+    transform: translateY(5px);
+  }
+}
+[data-preview-variant] .filePreview,
+[data-preview-variant] .finderList .current {
+  animation: reveal 0.22s ease-out;
+}
+.demo[data-copied] [data-scene="give"] .finderList li + li {
+  animation-delay: 0.08s;
+  animation-fill-mode: backwards;
+}
+.demo[data-copied] [data-scene="pinned"] .paper :is(strong, span) {
+  background: #b4d4ff;
+  color: #132349;
 }
 .previewControls,
 .segmented {
   display: flex;
-  justify-content: center;
   align-items: center;
-  gap: 8px;
+  justify-content: center;
 }
 .previewControls {
-  margin-top: 24px;
-  font-size: var(--note-size);
+  padding: 4px;
+  max-width: 100%;
+  border-radius: 60px;
+  background: light-dark(#f1f1f3, #2c2d31);
+  color: light-dark(#52545c, #dbdce1);
+  border: 1px solid light-dark(#0001, #fff2);
+  box-shadow: 0 2px 4px #11152108;
+  font-size: 15px;
+  font-weight: 550;
 }
 .segmented {
   gap: 2px;
-  padding: 3px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
 }
-.previewControls button,
-.tool {
-  display: inline-grid;
-  place-items: center;
-  font: inherit;
-  color: var(--muted);
-  background: none;
-  border-radius: 999px;
-  border: 0;
-  min-height: 34px;
-  padding: 0 13px;
-  cursor: pointer;
-  transition: background 180ms ease;
-}
-.previewControls .tool {
-  border: 1px solid var(--line);
-  width: 42px;
-  height: 42px;
-  padding: 0;
-}
-.tool svg {
-  width: 18px;
-  height: 18px;
-  stroke: currentColor;
-  stroke-width: 1.6;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  fill: none;
-}
-.segmented [aria-pressed="true"] {
-  color: var(--fg);
-  background: var(--segment-selected);
-}
-.previewControls :is(button, .tool):hover {
-  color: var(--fg);
-  background-color: var(--hover);
-}
-.demoNote {
-  text-align: center;
-  font-size: var(--note-size);
-  line-height: 1.5;
-  color: var(--note-color);
-  margin: 14px 0 0;
-  text-wrap: balance;
-}
-@media (max-width: 760px) {
-  .demo {
-    width: 100%;
-    margin: 40px 0 34px;
-    min-height: 0;
-  }
-  .previewControls {
-    margin-top: 20px;
-  }
-}
-@media (max-width: 400px), (min-width: 761px) and (max-width: 850px) {
-  .previewControls {
-    gap: 6px;
-  }
-  .segmented button {
-    padding-inline: 9px;
-  }
-}
-
-.stage {
-  container-type: inline-size;
-  width: min(100%, clamp(360px, 34vw, 454px));
-  user-select: none;
-  pointer-events: none;
-  --panel: linear-gradient(145deg, #32363d, #222429 70%);
-  --ink: #f5f6f8;
-  --secondary: #b9bec8;
-  --stroke: #ffffff1c;
-}
-.stage.light {
-  --panel: linear-gradient(145deg, #fbfcff, #f3f5f8);
-  --ink: #1a1d23;
-  --secondary: #5a616b;
-  --stroke: #0000001a;
-}
-.finder {
-  font:
-    500 3.65cqw/1.2 -apple-system,
-    BlinkMacSystemFont,
-    "Geist",
-    sans-serif;
-  color: var(--ink);
-  border-radius: 5cqw;
-  background: var(--panel);
-  overflow: hidden;
-  box-shadow:
-    inset 0 1px 1px #ffffff44,
-    inset 0 0 0 1px #ffffff13;
-}
-.stage.light .finder {
-  box-shadow: inset 0 0 0 1px #16223526;
-}
-.finderBar,
-.finderPath,
-.finderRow {
+.previewControls button {
   display: flex;
   align-items: center;
+  justify-content: center;
+  gap: 9px;
+  border-radius: 40px;
+  padding: 0 20px;
+  min-height: 40px;
+  white-space: nowrap;
+  transition:
+    background 0.15s,
+    transform 0.15s;
 }
-.finderBar {
-  padding: 0 5cqw;
-  gap: 2cqw;
-  height: 14cqw;
-  background: linear-gradient(#ffffff0d, transparent);
-  border-bottom: 1px solid var(--stroke);
-  font-size: 4.1cqw;
+.previewControls svg {
+  width: 20px;
+  height: 20px;
+}
+.previewControls .tool {
+  padding: 0 13px;
+}
+.previewControls .tool svg {
+  width: 23px;
+  height: 23px;
+}
+.previewControls .tool::before {
+  content: "";
+  height: 22px;
+  width: 1px;
+  background: light-dark(#15172924, #ffffff38);
+  margin-left: -10px;
+  margin-right: 5px;
+}
+.previewControls button:hover {
+  background: light-dark(#00000008, #ffffff16);
+}
+.previewControls button:active {
+  transform: scale(0.96);
+}
+.previewControls [aria-pressed="true"]:not(.tool) {
+  background: light-dark(#fff, #48494f);
+  box-shadow:
+    0 1px 4px #161a2621,
+    0 0 0 0.5px #0000000c;
+  color: light-dark(#111318, #fff);
+}
+.showcase :focus-visible {
+  outline: 2px solid light-dark(#0649ef, #83b5ff);
+  outline-offset: 1px;
+}
+.showcase .reopen {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 5px;
+  font-weight: 650;
+  color: var(--fg);
+}
+.reopen img {
+  width: clamp(54px, 9vw, 94px);
+  filter: drop-shadow(0 8px 10px #143e763d);
+}
+.shortcutLine {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
+  margin-inline: var(--pad);
+  min-height: 70px;
+  font-size: 14px;
+  color: var(--muted);
+}
+.shortcutLine button {
+  position: relative;
+  isolation: isolate;
+  flex: none;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-touch-callout: none;
+  font-size: 15px;
+  min-width: 62px;
+  min-height: 42px;
+  color: var(--accent);
+  background: var(--paper);
+  border: 1.5px solid var(--accent);
+  border-radius: 10px;
+  box-shadow: 0 3px 0 var(--accent);
+  letter-spacing: 0.06em;
   font-weight: 650;
 }
-.lights {
-  width: 3cqw;
-  height: 3cqw;
-  border-radius: 50%;
-  background: #ff6159;
-  box-shadow:
-    4.6cqw 0 #ffbf2f,
-    9.2cqw 0 #28c840;
-  margin-right: 14cqw;
+.shortcutLine button:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--accent) 8%, var(--paper));
 }
-.finderBar svg {
-  width: 5cqw;
-  height: 5cqw;
-  stroke: var(--secondary);
-  stroke-linecap: round;
-  stroke-width: 2;
-  fill: none;
-  margin-left: 2cqw;
+.shortcutLine button[data-pressing] {
+  box-shadow: none;
+  transform: translateY(3px);
+  color: var(--paper);
+  background: var(--accent);
 }
-.finderBar svg:first-of-type {
-  margin-left: auto;
-}
-.finderColumns {
-  display: grid;
-  grid-template-columns: 36% 1fr;
-  min-height: 39.5cqw;
-  font-size: 3.45cqw;
-}
-.finderFolders {
-  border-right: 1px solid var(--stroke);
-}
-.finderList,
-.finderFolders {
-  list-style: none;
-  margin: 0;
-  padding: 2.4cqw 1.5cqw;
-}
-.finderRow {
-  gap: 1.8cqw;
-  height: 8.1cqw;
-  padding-inline: 1.6cqw;
-  border-radius: 1.7cqw;
-  white-space: nowrap;
-}
-.finderFolders img,
-.folderBadge {
-  width: 5.8cqw;
-  height: 5.8cqw;
-  flex: none;
-}
-.folderBadge {
-  display: grid;
-  place-items: center;
-  background: linear-gradient(#78afff 24%, #2681ed 25%, #72a7ff 32%, #2f83ef 80%, #246bc9);
-  clip-path: polygon(4% 14%, 34% 14%, 42% 21%, 96% 21%, 96% 86%, 4% 86%);
-  border-radius: 1.4cqw;
-}
-.folderBadge svg {
-  width: 2.9cqw;
-  fill: #165dbb;
-  margin-top: 0.7cqw;
-}
-.finderRow.current {
-  background: color-mix(in srgb, var(--ink) 14%, transparent);
-}
-.finderFolders .finderRow::after {
-  content: "";
-  width: 1.05cqw;
-  height: 1.05cqw;
-  border: solid var(--secondary);
-  border-width: 0.4cqw 0.4cqw 0 0;
-  transform: rotate(45deg);
-  margin-left: auto;
-}
-.finder:not(:has(.result)) .current,
-.finderRow.result {
-  background: #1163cd;
-  color: white;
-}
-.finder:not(:has(.result)) .current::after {
-  border-color: white;
-}
-.finderPath {
-  gap: 2.5cqw;
-  padding: 0 5.4cqw;
-  height: 9cqw;
-  border-top: 1px solid var(--stroke);
-  font-size: 3.2cqw;
-  color: var(--secondary);
-}
-.folderIcon,
-.finderPath img {
-  width: 7.4cqw;
-  height: auto;
-  filter: drop-shadow(0 1px 1px #0003);
-}
-.finderPath img {
-  width: 4.5cqw;
-  margin-right: -1.4cqw;
-}
-.fileIcon {
-  position: relative;
-  width: 4.1cqw;
-  height: 5.2cqw;
-  margin-inline: 0.65cqw;
-  flex: none;
-  border-radius: 0.5cqw;
-  background: linear-gradient(135deg, #fff, #e8edf6);
-  box-shadow:
-    0 0 0 0.15cqw #14141429,
-    0 1px 2px #0002;
-  color: #677485;
-}
-.fileIcon::before {
+.shortcutLine button[data-pressing]::before {
   content: "";
   position: absolute;
-  inset: 1.3cqw 0.75cqw auto;
-  height: 0.5cqw;
+  inset: auto 6px 3px;
+  height: 3px;
+  border-radius: 2px;
   background: currentColor;
-  box-shadow:
-    0 1.25cqw currentColor,
-    0 2.5cqw currentColor;
+  transform-origin: left;
+  animation: holdKey var(--hold-duration) linear;
 }
-.fileIcon.pdf {
-  color: #d64d48;
+@keyframes holdKey {
+  from {
+    transform: scaleX(0);
+  }
 }
-.fileIcon.md {
-  color: #2864a5;
+.demo[data-copied] .shortcutLine button {
+  color: var(--paper);
+  background: var(--accent);
 }
-.demoNote span {
-  font-weight: 500;
-  color: var(--accent);
+.demoNote {
+  line-height: 1.6;
 }
-.tool[aria-pressed="true"] .sun,
-.tool[aria-pressed="false"] .moon {
-  display: none;
+@media (max-width: 760px) {
+  .showcase {
+    padding: 32px 14px 25px;
+    gap: 26px;
+  }
+  .stage,
+  .showcase .reopen {
+    width: 100%;
+  }
+  .previewControls {
+    font-size: 13px;
+  }
+  .previewControls button {
+    padding-inline: 12px;
+    gap: 6px;
+  }
+  .shortcutLine {
+    font-size: 13px;
+    min-height: 80px;
+  }
+  .previewControls svg {
+    width: 17px;
+  }
+}
+@media (max-width: 580px) {
+  .showcase {
+    padding: 16px 10px 8px;
+    gap: 26px;
+  }
+  .stage,
+  .showcase .reopen {
+    aspect-ratio: auto;
+    height: 298px;
+  }
+  .finder {
+    border-radius: 16px;
+    font-size: clamp(12px, 3.25vw, 14px);
+  }
+  .finderBar {
+    height: 43px;
+    padding: 0 13px;
+    gap: 11px;
+  }
+  .finderBar svg {
+    font-size: 17px;
+  }
+  .finderBar b {
+    font-size: 15px;
+  }
+  .finderBar
+    > svg:is(:nth-last-child(4), :nth-last-child(3), :nth-last-child(5), :nth-last-child(6)) {
+    display: none;
+  }
+  .viewIcon {
+    width: 27px;
+    height: 24px;
+    border-radius: 6px;
+  }
+  .lights {
+    width: 10px;
+    height: 10px;
+    box-shadow:
+      15px 0 #ffbf2e,
+      30px 0 #28c840;
+    margin-right: 35px;
+  }
+  .finderColumns {
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: 52px 1fr;
+  }
+  .finderColumns > div:first-child {
+    display: flex;
+    align-items: center;
+    grid-column: 1/-1;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+    justify-content: space-evenly;
+  }
+  .finderFolders .finderRow {
+    padding-inline: 6px;
+    gap: 5px;
+  }
+  .folderBadge,
+  .folderIcon {
+    width: 21px;
+    height: 21px;
+  }
+  .folderBadge svg {
+    width: 11px;
+    height: 11px;
+    margin-top: 3px;
+  }
+  .finderRow {
+    min-height: 32px;
+    border-radius: 7px;
+    gap: 7px;
+    margin-bottom: 2px;
+  }
+  .finderRow > svg {
+    display: none;
+  }
+  .finderColumns .finderList {
+    padding-top: 10px;
+  }
+  .fileIcon {
+    width: 16px;
+    height: 20px;
+    border-radius: 2px;
+    font-size: 8px;
+  }
+  .fileIcon.pdf {
+    font-size: 6px;
+  }
+  .fileIcon.txt::before {
+    height: 11px;
+    background: repeating-linear-gradient(#738095 0 1px, transparent 1px 3px);
+  }
+  .paper {
+    width: min(38cqw, 140px);
+    height: 142px;
+    padding: 12px;
+    border-radius: 5px;
+  }
+  .paper::after {
+    border-radius: 0 5px 0 4px;
+  }
+  .paper strong,
+  .stage[data-scene="give"] strong {
+    font-size: 14px;
+    margin-bottom: 10px;
+  }
+  .paper p,
+  .paper span,
+  .stage[data-scene="receive"] .paper p {
+    font-size: 11px;
+    line-height: 1.55;
+  }
+  .paper i {
+    height: 2px;
+    margin-top: 10px;
+  }
+  .filePreview {
+    gap: 14px;
+  }
+  .previewControls {
+    font-size: 13px;
+    padding: 3px;
+  }
+  .previewControls button {
+    padding-inline: 9px;
+    min-height: 42px;
+  }
+  .previewControls .segmented svg {
+    display: none;
+  }
+  .previewControls .tool {
+    padding-inline: 10px;
+  }
+  .previewControls .tool svg {
+    width: 19px;
+  }
+  .previewControls .tool::before {
+    margin-left: -6px;
+    margin-right: 0;
+  }
+  .shortcutLine {
+    min-height: 92px;
+    margin-inline: 24px;
+  }
+  .demoNote {
+    text-wrap: pretty;
+  }
+}
+@media (max-width: 385px) {
+  .previewControls {
+    font-size: 12px;
+  }
+  .previewControls button {
+    padding-inline: 6px;
+  }
+  .finder {
+    font-size: 11px;
+  }
+  .finderList .finderRow span:last-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .paper {
+    padding: 9px;
+  }
+  .paper span {
+    font-size: 10px;
+  }
+  .finderBar > svg:nth-child(3),
+  .finderBar > svg:nth-child(2) {
+    display: none;
+  }
 }

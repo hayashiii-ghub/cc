@@ -1,58 +1,55 @@
 html {
   color-scheme: light dark;
   scroll-behavior: smooth;
+  --header-height: 66px;
+  scroll-padding-top: var(--header-height);
 }
-
+@media (max-width: 640px) {
+  html {
+    --header-height: 58px;
+  }
+}
 body {
   margin: 0;
-  overflow-x: clip;
 }
-
+html:has(dialog[open]) {
+  overflow: hidden;
+}
 body,
 .page {
-  --fg: #f2f0eb;
-  --muted: #a3a29e;
-  --note-color: #aaa5a3;
-  --lead: #c7c2be;
-  --description: #b5aeac;
-  --line: rgba(242, 240, 235, 0.11);
-  --hover: rgba(255, 255, 255, 0.05);
-  --selected: rgba(255, 255, 255, 0.065);
-  --segment-selected: #ffffff14;
-  --on-fg: #090909;
-  --emphasis: #fff;
-  background: #090809;
+  --fg: #121827;
+  --lead: #30333a;
+  --muted: #60636b;
+  --line: #dedfe4;
+  --accent: #063bed;
+  --paper: #fff;
+  background: var(--paper);
+  color: var(--fg);
 }
 
-/* The social image template shares .page but keeps its dark palette. */
-@media (prefers-color-scheme: light) {
+@media (prefers-color-scheme: dark) {
   body,
   [data-page] {
-    --fg: #1c1a19;
-    --muted: #63605d;
-    --note-color: #635f5b;
-    --lead: #47433f;
-    --description: #514d49;
-    --line: rgba(28, 26, 25, 0.16);
-    --hover: rgba(28, 26, 25, 0.055);
-    --selected: rgba(28, 26, 25, 0.1);
-    --segment-selected: var(--selected);
-    --on-fg: #fff;
-    --emphasis: #090809;
-    background: #faf9f6;
-  }
-  [data-page] .brand img {
-    filter: invert(1) hue-rotate(180deg);
+    --paper: #111216;
+    --fg: #fafafa;
+    --lead: #e2e6ec;
+    --muted: #acb3be;
+    --line: #363941;
+    --accent: #83b5ff;
   }
 }
-
 a,
 button {
   -webkit-tap-highlight-color: transparent;
 }
-
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
+  }
+  .page *,
+  .page *::before,
+  .page *::after {
+    transition: none !important;
+    animation: none !important;
   }
 }

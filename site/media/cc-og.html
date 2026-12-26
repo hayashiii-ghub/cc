@@ -6,49 +6,35 @@
     <title>cc: social image</title>
     <link rel="stylesheet" href="../src/styles/global.css" />
     <link rel="stylesheet" href="../src/styles/cc.css" />
-    <link rel="stylesheet" href="../src/styles/preview.css" />
     <link rel="icon" href="/cc/cc-favicon.svg" type="image/svg+xml" />
     <script type="module" src="./render-og.ts"></script>
     <style>
-      .page {
-        box-sizing: border-box;
+      .page,
+      .page .cover {
         width: 1200px;
         height: 630px;
-        padding: 52px 68px;
-        position: relative;
+        min-height: 0;
       }
-      .page .brand {
-        font-size: 60px;
+      .page .cover picture img {
+        object-position: center 82%;
       }
-      .page h1,
-      .demo {
-        position: absolute;
-        top: 50%;
-        transform: translateY(-50%);
+      .cover h1 {
+        inset: 32px 0 auto;
+        animation: none;
+        font-size: 6.6vw;
       }
-      .page h1 {
-        font-size: 104px;
-        line-height: 0.99;
-        letter-spacing: -0.023em;
-        margin: 0;
-        width: 530px;
-        text-wrap: balance;
-      }
-      .demo {
-        right: 30px;
-        width: 536px;
-        min-height: 438px;
-      }
-      .stage {
-        width: 445px;
+      .cover h1 em {
+        display: block;
+        font-size: 1.2em;
       }
     </style>
   </head>
   <body>
     <main class="page">
-      <span class="brand"><img src="/cc/cc-mark.svg" alt="cc:" /></span>
-      <h1></h1>
-      <div class="demo"></div>
+      <section class="cover">
+        <picture><img src="/cc/folder.webp" width="1586" height="992" alt="" /></picture>
+        <h1></h1>
+      </section>
     </main>
   </body>
 </html>

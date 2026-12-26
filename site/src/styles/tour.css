@@ -1,0 +1,953 @@
+.page [hidden] {
+  display: none !important;
+}
+.storyStage,
+.cloud,
+.library {
+  position: relative;
+  color: var(--ink);
+  background: #fff9e6 url("/cc/paper.webp") center/cover;
+  background-blend-mode: multiply;
+}
+.cover .speech:not(:focus-visible) {
+  opacity: clamp(0, 1 - var(--entry, 0) * 5, 1);
+}
+.cover.passed .speech,
+.scrollStory.entering .theater {
+  pointer-events: none;
+}
+.roundtrip {
+  --entry: 1;
+  position: relative;
+  overflow-x: clip;
+  background: #fff9e6;
+}
+.storyStage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  align-content: center;
+  min-height: calc(100svh - var(--header-height));
+  padding: 36px 4vw;
+}
+.scrollStory .storyStage {
+  position: sticky;
+  min-height: calc(100dvh - var(--header-height));
+  top: var(--header-height);
+  padding-block: 0;
+}
+.scrollStory::after {
+  content: "";
+  display: block;
+  height: clamp(2450px, 420svh, 4750px);
+}
+.roundtrip h2,
+.cloud h2,
+.library h2 {
+  font-size: clamp(44px, 5.3vw, 96px);
+  color: var(--blue);
+  line-height: 1.06;
+  text-align: center;
+  text-wrap: balance;
+}
+:is(.roundtrip, .cloud, .library):lang(ja) h2 {
+  font-size: clamp(30px, 3.65vw, 65px);
+  line-height: 1.4;
+  letter-spacing: 0.01em;
+  text-autospace: normal;
+  -webkit-text-stroke: 0.012em;
+}
+.roundtrip h2 span,
+.cloud h2 span,
+.library h2 span {
+  display: inline-block;
+}
+.roundtrip h2,
+.roundtrip .cue,
+.roundtrip .switchMode,
+.roundtrip .thread {
+  opacity: clamp(0, var(--entry) * 4 - 3, 1);
+}
+.theater {
+  width: min(94%, 880px, 105svh);
+  min-width: 0;
+  position: relative;
+  display: grid;
+  justify-items: center;
+}
+.film,
+#handsOn {
+  width: 100%;
+  min-width: 0;
+}
+.film {
+  position: relative;
+  opacity: clamp(0, var(--entry) * 3, 1);
+  isolation: isolate;
+}
+.frame {
+  --buffer: clamp(76px, 7.1vw, 112px);
+  position: relative;
+  display: grid;
+  place-items: center;
+  padding-block: var(--buffer) 76px;
+  color-scheme: light;
+}
+.frame .stage {
+  width: 100%;
+  aspect-ratio: 2.24;
+}
+.frame .finder {
+  box-shadow:
+    0 1.8cqw 4cqw -1.6cqw #412c0d42,
+    0 0.5cqw 1cqw -0.1cqw #412c0d16;
+}
+.frame[data-step="slack"] .stage {
+  opacity: calc(1 - clamp(0, var(--entry) * 4 - 3, 1) * 0.68);
+  transform: translateY(-3%);
+}
+.frame:is([data-step="paste"], [data-step="sent"])::before {
+  content: "";
+  display: block;
+  width: 100%;
+  aspect-ratio: 2.24;
+}
+.thread {
+  position: absolute;
+  width: min(80%, 630px);
+  top: 49%;
+  left: 50%;
+  translate: -50% -50%;
+  background: white;
+  color: #221d23;
+  box-shadow:
+    0 25px 50px -17px #53380040,
+    0 4px 10px #43300018;
+  overflow: hidden;
+  border-radius: 20px;
+  border: 1px solid #31133526;
+  font-size: clamp(15px, 1.25vw, 19px);
+  line-height: 1.6;
+}
+.threadBar,
+.catalogBar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 13px 20px;
+  font-size: 0.95em;
+  font-weight: 700;
+}
+.threadBar {
+  background: #401449;
+  color: #fff;
+}
+.threadBar span:last-child {
+  font-size: 0.89em;
+  color: #f8deff;
+}
+.threadBar .lights,
+.catalogBar .lights {
+  width: 11px;
+  height: 11px;
+  box-shadow:
+    18px 0 #ffbf2e,
+    36px 0 #28c840;
+  margin-right: 48px;
+  flex: none;
+}
+.messages {
+  padding: clamp(18px, 2.1vw, 36px);
+  display: grid;
+  gap: 1.32em;
+}
+.chatLine {
+  display: flex;
+  gap: 0.85em;
+}
+.avatar {
+  background: #ffbe91;
+  border-radius: 0.52em;
+  width: 2.45em;
+  height: 2.45em;
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: #7b3009;
+  font-weight: 800;
+}
+.myReply .avatar {
+  background: #cde4ff;
+  color: #033fed;
+}
+.attachment,
+.threadInput {
+  display: flex;
+  align-items: center;
+  gap: 0.85em;
+  padding: 0.7em 1em;
+  border: 1px solid #ddd9dd;
+  border-radius: 12px;
+}
+.attachment {
+  margin-top: 0.8em;
+  background: #fafafa;
+  width: max-content;
+  padding: 0.45em 0.72em;
+  font-size: 0.9em;
+  font-weight: 600;
+}
+.attachment b {
+  font-size: 0.68em;
+  border-radius: 4px;
+  color: white;
+  background: #e62e27;
+  padding: 0.52em 0.38em;
+}
+.attachment > svg {
+  color: #06674c;
+  width: 1.25em;
+  height: 1.25em;
+  margin: 0.5em;
+}
+.attachment button,
+.threadInput button {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  background: white;
+  border-radius: 8px;
+  border: 1px solid #dcdada;
+  flex: none;
+  color: #20232b;
+}
+.attachment button:hover,
+.threadInput button:hover {
+  filter: brightness(0.91);
+}
+.thread button svg {
+  width: 20px;
+  height: 20px;
+  stroke-width: 2;
+}
+.threadInput {
+  font-size: 0.94em;
+  min-height: 4.45em;
+  color: #7e757d;
+  justify-content: space-between;
+}
+.threadInput span {
+  color: #201c20;
+}
+.threadInput button {
+  background: #007a5a;
+  color: white;
+  border: 0;
+}
+.utterance,
+.cue {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.7em;
+  font-size: clamp(14px, 1.06vw, 18px);
+  font-weight: 600;
+  line-height: 1.5;
+}
+.utterance {
+  bottom: calc(100% - var(--buffer) + 14px);
+  background: var(--blue);
+  color: white;
+  padding: 0.78em 1.32em;
+  border-radius: 19px 19px 19px 4px;
+  box-shadow: 0 6px 17px #60430717;
+}
+.utterance svg,
+.cue svg {
+  flex: none;
+  width: 1.3em;
+  height: 1.3em;
+  stroke-width: 2;
+}
+[data-step="draft"] .utterance {
+  border-radius: 19px 19px 4px;
+  background: white;
+  color: var(--blue);
+}
+.cue {
+  bottom: 17px;
+  min-height: 40px;
+  font-size: 15px;
+}
+.cue svg {
+  color: var(--blue);
+}
+.cue kbd {
+  display: grid;
+  place-items: center;
+  min-width: 42px;
+  border-radius: 9px;
+  box-shadow:
+    0 3px #bec1c8,
+    0 4px 5px #31251525;
+  font:
+    600 19px/38px Geist,
+    sans-serif;
+  background: white;
+}
+.cue kbd + kbd {
+  margin-left: -5px;
+}
+.delivery {
+  position: absolute;
+  z-index: 2;
+  left: 43%;
+  width: 19%;
+  height: auto;
+  top: 34%;
+  opacity: 0;
+  pointer-events: none;
+  filter: drop-shadow(0 14px 8px #10234527);
+}
+@keyframes collect {
+  0% {
+    opacity: 0;
+    translate: 42% 92%;
+    rotate: -12deg;
+    scale: -0.35 0.35;
+  }
+  14%,
+  52% {
+    opacity: 1;
+  }
+  35% {
+    translate: -50% -12%;
+    rotate: 12deg;
+    scale: -1 1;
+  }
+  68%,
+  100% {
+    opacity: 0;
+    translate: -155% 12%;
+    rotate: -20deg;
+    scale: -0.3 0.3;
+  }
+}
+@keyframes liftOff {
+  0%,
+  18% {
+    opacity: 0;
+    translate: -125% 76%;
+    rotate: -16deg;
+    scale: 0.42;
+  }
+  34%,
+  75% {
+    opacity: 1;
+  }
+  56% {
+    translate: 0 -28%;
+    rotate: -9deg;
+  }
+  92%,
+  100% {
+    translate: 156% -110%;
+    rotate: 18deg;
+    scale: 0.74;
+    opacity: 0;
+  }
+}
+@keyframes land {
+  0% {
+    opacity: 0;
+    translate: 145% -100%;
+    rotate: -8deg;
+    scale: -0.7 0.7;
+  }
+  10%,
+  32% {
+    opacity: 1;
+  }
+  24% {
+    translate: 28% -7%;
+    rotate: -18deg;
+    scale: -1 1;
+  }
+  51%,
+  100% {
+    translate: -32% 46%;
+    rotate: -28deg;
+    opacity: 0;
+    scale: -0.4 0.4;
+  }
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.97);
+  }
+}
+@keyframes pressKey {
+  25%,
+  80% {
+    transform: translateY(3px);
+    box-shadow: none;
+    background: #dce8ff;
+  }
+}
+@keyframes pressButton {
+  50% {
+    transform: scale(0.86);
+    box-shadow: 0 0 0 8px #82cdba80;
+  }
+}
+@keyframes minimize {
+  to {
+    opacity: 0;
+    transform: translateY(10%) scale(0.82);
+  }
+}
+
+/* A paused second represents one scene. Only the scroll position changes its time. */
+.scrollStory .frame {
+  & .chatLine.myReply,
+  & .utterance,
+  & .threadInput span,
+  & [data-scene="give"] .finderList,
+  & .cue,
+  & .delivery,
+  & .thread,
+  & .thread button,
+  & kbd,
+  & .filePreview,
+  & .finderList .current {
+    animation-duration: var(--duration, 1s);
+    animation-delay: calc(var(--at, 0s) - var(--phase) * 1s);
+    animation-timing-function: ease-in-out;
+    animation-fill-mode: both;
+    animation-play-state: paused;
+  }
+  & .chatLine.myReply,
+  & .utterance,
+  & .threadInput span,
+  & .cue {
+    animation-name: arrive;
+    --duration: 0.2s;
+  }
+  & .thread button {
+    animation-name: pressButton;
+    --at: 0.63s;
+    --duration: 0.23s;
+  }
+  & kbd {
+    animation-name: pressKey;
+    --at: 0.39s;
+    --duration: 0.52s;
+  }
+  &[data-step="slack"] .stage {
+    opacity: calc(
+      1 - clamp(0, var(--entry) * 4 - 3, 1) * 0.68 * clamp(0, (1 - var(--phase)) * 5, 1)
+    );
+    transform: translateY(calc(-3% * clamp(0, (1 - var(--phase)) * 5, 1)));
+  }
+  &[data-step="slack"] .thread {
+    animation-name: minimize;
+    --at: 0.8s;
+    --duration: 0.2s;
+  }
+  &[data-step="slack"] .cue {
+    animation-name: none;
+  }
+  &[data-step="inbox"] .delivery {
+    animation-name: collect;
+  }
+  &[data-step="inbox"] :is(.finderList, .filePreview) {
+    animation-name: arrive;
+    --at: 0.4s;
+    --duration: 0.22s;
+  }
+  &[data-step="pinned"] .delivery {
+    animation-name: liftOff;
+  }
+  &[data-step="draft"] .delivery {
+    animation-name: land;
+  }
+  &[data-step="draft"] :is(.finderList .current, .filePreview) {
+    animation-name: arrive;
+    --at: 0.36s;
+    --duration: 0.2s;
+  }
+  &[data-step="draft"] .cue {
+    --at: 0.63s;
+  }
+  &[data-step="paste"] kbd {
+    --at: 0s;
+    --duration: 0.36s;
+  }
+  & .threadInput span {
+    --at: 0.2s;
+  }
+}
+.storyActions {
+  display: flex;
+  align-items: center;
+  gap: clamp(20px, 3vw, 44px);
+  margin-top: 16px;
+}
+.scrollHint {
+  display: none;
+  color: var(--ink);
+  font-size: 13px;
+  gap: 7px;
+  align-items: center;
+}
+.scrollStory .scrollHint {
+  display: flex;
+  opacity: clamp(0, var(--entry) * 4 - 3, 1);
+}
+.scrollHint svg {
+  color: var(--blue);
+  stroke-width: 2.25;
+}
+.switchMode {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.switchMode:hover {
+  background: #073fea10;
+}
+.page .switchMode {
+  gap: 9px;
+  border-bottom: 1px solid;
+  color: var(--blue);
+  font-weight: 650;
+  font-size: 15px;
+  min-height: 34px;
+}
+.switchMode[aria-expanded="true"] span:first-child,
+.switchMode[aria-expanded="false"] span + span {
+  display: none;
+}
+.switchMode[aria-expanded="true"] svg {
+  rotate: 180deg;
+}
+#handsOn {
+  padding-top: 24px;
+  color-scheme: light;
+  --fg: var(--ink);
+  --lead: var(--ink);
+  --paper: white;
+  --accent: var(--blue);
+}
+.demo .previewControls button {
+  padding-inline: 13px;
+}
+.cloud {
+  overflow-x: clip;
+  isolation: isolate;
+  text-align: center;
+  padding-top: clamp(64px, 7vw, 144px);
+  background-color: #b7e7fe;
+}
+.cloud p,
+.library p {
+  font-size: clamp(16px, 1.3vw, 23px);
+  line-height: 1.85;
+  text-wrap: pretty;
+  margin-top: 24px;
+}
+.cloud p {
+  width: min(85%, 39em);
+  margin-inline: auto;
+  text-wrap: balance;
+}
+.sky {
+  position: relative;
+  margin: 0 auto;
+  max-width: 1720px;
+}
+.sky > img:first-child {
+  width: 100%;
+  height: auto;
+  display: block;
+  mask-image: linear-gradient(transparent, #000 5%);
+}
+.sky svg {
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  inset: 0;
+  stroke-dasharray: 4 10;
+  stroke: var(--blue);
+  stroke-width: 2.4;
+}
+.airmail {
+  position: absolute;
+  width: 15%;
+  height: auto;
+  top: 0;
+  left: 0;
+  transform: translate(280%, 85%) rotate(21deg);
+  filter: drop-shadow(-6px 15px 10px #194a9336);
+  pointer-events: none;
+}
+.library {
+  display: grid;
+  grid-template-columns: 0.92fr 1.25fr;
+  align-items: center;
+  gap: 7vw;
+  padding: clamp(104px, 13vw, 220px) max(7vw, 50% - 760px);
+  background-color: #e6dfff;
+}
+.library h2 {
+  text-align: left;
+}
+.library h2 span {
+  display: block;
+}
+.library p + p {
+  font-size: clamp(14px, 1.1vw, 18px);
+  margin-top: 14px;
+}
+.catalog {
+  position: relative;
+  container-type: inline-size;
+  background: white;
+  border-radius: 20px;
+  box-shadow:
+    0 32px 52px -20px #32237845,
+    0 2px 6px #32237815;
+  font-size: clamp(13px, 1.27vw, 23px);
+  font-weight: 550;
+}
+.catalogBar {
+  background: #f7f7fa;
+  border-radius: inherit;
+  border-bottom-right-radius: 0;
+  border-bottom-left-radius: 0;
+  border-bottom: 1px solid #18192022;
+  padding-block: 1.2em;
+}
+.catalogBar svg {
+  font-size: 1.28em;
+}
+.catalogBar svg:nth-last-child(2) {
+  margin-left: auto;
+}
+.shelves {
+  display: grid;
+  grid-template-columns: 45% 55%;
+  min-height: 14em;
+}
+.categories,
+.aliases {
+  padding: 0.82em 0.6em;
+}
+.categories {
+  background: #f8f8fc;
+  border-radius: 0 0 0 20px;
+  border-right: 1px solid #18192022;
+}
+.categories button,
+.aliases div {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: 0.65em;
+  padding: 0.65em 0.72em;
+  border-radius: 0.55em;
+}
+.categories button:hover {
+  background: #18192013;
+}
+.categories [aria-pressed="true"],
+.categories [aria-pressed="true"]:hover {
+  background: #0767ed;
+  color: white;
+}
+.categories button > svg {
+  margin-left: auto;
+}
+.shelves .folderBadge {
+  width: 1.52em;
+  height: 1.52em;
+  flex: none;
+}
+.shelves .folderBadge svg {
+  width: 0.86em;
+  height: 0.8em;
+}
+.aliases b {
+  padding: 0.4em 0.72em;
+  display: block;
+  color: #52545c;
+  font-size: 0.91em;
+}
+.aliases .fileIcon {
+  width: 1.23em;
+  height: 1.55em;
+}
+.aliases div {
+  animation: arrive 0.25s both;
+}
+.paperPin {
+  position: absolute;
+  top: -16%;
+  right: -5%;
+  width: 21%;
+  aspect-ratio: 1;
+  rotate: 10deg;
+  border-radius: 10%;
+  background: url("/cc/stationery.webp") 100% 50%/300% 100%;
+  box-shadow: 0 10px 18px #2713611c;
+  pointer-events: none;
+}
+@media (min-width: 1721px) {
+  .sky > img:first-child {
+    mask-image:
+      linear-gradient(transparent, #000 5%),
+      linear-gradient(90deg, transparent, #000 9% 91%, transparent);
+    mask-composite: intersect;
+  }
+}
+@media (max-width: 960px) {
+  .library {
+    grid-template-columns: 1fr;
+    gap: 70px;
+    padding: 80px max(7vw, 50% - 325px) 130px;
+  }
+  .library h2,
+  .library p {
+    text-align: center;
+  }
+  .library h2 span {
+    display: inline-block;
+  }
+  .catalog {
+    font-size: clamp(13px, 2.7vw, 19px);
+  }
+  .theater {
+    width: 100%;
+  }
+  .roundtrip h2 span {
+    display: block;
+  }
+  .utterance {
+    font-size: 14px;
+  }
+}
+@media (max-width: 660px) {
+  .roundtrip:lang(ja) h2,
+  .cloud:lang(ja) h2,
+  .library:lang(ja) h2 {
+    font-size: clamp(25px, 7.35vw, 40px);
+  }
+  .cloud h2 span,
+  .library h2 span {
+    display: block;
+  }
+  .roundtrip h2 {
+    font-size: clamp(31px, 8vw, 42px);
+  }
+  .frame {
+    --buffer: 110px;
+    padding-bottom: 64px;
+  }
+  .thread {
+    width: 98%;
+    font-size: clamp(13px, 3.75vw, 17px);
+    border-radius: 15px;
+  }
+  .threadBar {
+    padding: 11px 14px;
+  }
+  .messages {
+    padding: 15px;
+    gap: 16px;
+  }
+  .cue {
+    bottom: 8px;
+    font-size: 13px;
+  }
+  .utterance {
+    font-size: clamp(13px, 3.45vw, 15px);
+    padding: 0.75em 1em;
+    bottom: calc(100% - var(--buffer) + 12px);
+  }
+  .delivery {
+    width: 28%;
+    left: 36%;
+  }
+  .demo .previewControls button {
+    padding-inline: 8px;
+  }
+  .demo .shortcutLine {
+    font-size: 13px;
+  }
+  .cloud p,
+  .library p {
+    font-size: 15px;
+    line-height: 1.8;
+  }
+  .cloud p {
+    margin-bottom: 20px;
+  }
+  .library {
+    gap: 56px;
+    padding: 65px 6vw 105px;
+  }
+  .categories,
+  .aliases {
+    padding: 9px 5px;
+  }
+  .shelves {
+    grid-template-columns: 47% 53%;
+    min-height: 185px;
+  }
+  .categories button,
+  .aliases div {
+    gap: 5px;
+    padding: 10px 5px;
+  }
+  .catalogBar {
+    padding-inline: 12px;
+    gap: 9px;
+  }
+  .catalogBar svg:last-child {
+    margin-right: 20%;
+  }
+  .paperPin {
+    top: -12%;
+    width: 23%;
+  }
+}
+@media (max-width: 580px) {
+  .frame :is(.stage),
+  .frame:is([data-step="paste"], [data-step="sent"])::before {
+    aspect-ratio: auto;
+    height: clamp(282px, 100svh - 328px, 298px);
+  }
+  .demo .previewControls button {
+    padding-inline: 6px;
+  }
+}
+@media (max-width: 380px) {
+  .catalog {
+    font-size: 11.5px;
+  }
+  .demo .previewControls button {
+    padding-inline: 4px;
+    font-size: 11px;
+  }
+  .demo .paper strong,
+  .frame .paper strong {
+    font-size: 12px;
+  }
+}
+@media (max-height: 590px) and (min-width: 660px) {
+  .theater {
+    width: min(100%, 700px);
+  }
+  .film {
+    width: min(100%, 560px);
+  }
+  .roundtrip h2 {
+    font-size: 32px;
+  }
+  .roundtrip:lang(ja) h2 {
+    font-size: 24px;
+  }
+  .roundtrip h2 span {
+    display: inline;
+  }
+  .thread {
+    font-size: 13px;
+  }
+  .frame {
+    --buffer: 72px;
+    padding-bottom: 60px;
+  }
+  .messages {
+    padding: 14px;
+    gap: 10px;
+  }
+  .utterance {
+    font-size: 12px;
+  }
+}
+
+@media (min-height: 610px) {
+  .scrollStory .theater {
+    width: min(100%, 880px, 105svh);
+  }
+  .scrollStory .frame {
+    --buffer: clamp(76px, 11svh, 112px);
+  }
+  .scrollStory h2 {
+    font-size: min(5.3vw, 8svh, 96px);
+  }
+  .scrollStory:lang(ja) h2 {
+    font-size: min(3.65vw, 6svh, 65px);
+  }
+}
+@media (max-width: 960px) {
+  .scrollStory h2 {
+    font-size: clamp(31px, 6vw, 5.9svh);
+  }
+  .scrollStory:lang(ja) h2 {
+    font-size: clamp(25px, 6.8vw, 4.8svh);
+  }
+}
+@media (max-width: 660px) {
+  .scrollStory .frame {
+    --buffer: 100px;
+  }
+  .scrollStory h2 {
+    font-size: clamp(30px, 8vw, 42px);
+  }
+  .scrollStory:lang(ja) h2 {
+    font-size: clamp(25px, 7.35vw, 40px);
+  }
+}
+@media (min-height: 610px) and (max-height: 740px) {
+  .scrollStory .theater {
+    width: min(100%, 91svh);
+  }
+  .scrollStory .frame {
+    --buffer: 74px;
+    padding-bottom: 60px;
+  }
+  .scrollStory .utterance {
+    font-size: 13px;
+    padding: 0.55em 0.95em;
+    bottom: calc(100% - var(--buffer) + 8px);
+  }
+  .scrollStory .storyActions {
+    margin-top: 5px;
+  }
+  .scrollStory .thread {
+    font-size: 14px;
+  }
+  .scrollStory .messages {
+    padding: 15px;
+    gap: 12px;
+  }
+  .scrollStory .cue {
+    bottom: 7px;
+  }
+  .scrollStory h2 {
+    font-size: min(7vw, 5.7svh);
+  }
+  .scrollStory:lang(ja) h2 {
+    font-size: min(6.8vw, 4.45svh);
+  }
+}
+@media (max-width: 380px) and (max-height: 740px) {
+  .scrollStory .frame {
+    --buffer: 90px;
+    padding-bottom: 56px;
+  }
+}
