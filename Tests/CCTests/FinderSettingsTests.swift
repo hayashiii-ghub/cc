@@ -609,7 +609,7 @@ final class FinderSettingsTests {
         try await click(275, 30)
         try #require(panel.showsSettings)
         try await render("settings-dark")
-        try await click(29, 30)
+        try await click(275, 30)
         try #require(!panel.showsSettings)
         folder.changeLayout { $0.addLink(to: links[2]) }
         try await waitForLayout(in: folder)
