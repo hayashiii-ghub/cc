@@ -6,6 +6,15 @@ FinderからAIにファイルを渡すMacアプリです。ファイルを選ん
 
 macOS 26以降 · Apple Silicon / Intel
 
+<a href="https://cc.shigoto.dev/?lang=ja">
+  <picture>
+    <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="./.github/readme/compact-dark.png">
+    <source media="(max-width: 600px)" srcset="./.github/readme/compact-light.png">
+    <source media="(prefers-color-scheme: dark)" srcset="./.github/readme/wide-dark.png">
+    <img src="./.github/readme/wide-light.png" width="640" alt="cc: のデモを見る。猫の元写真と、AIが背景を消した画像がFinderに並ぶ様子">
+  </picture>
+</a>
+
 ## セットアップ
 
 1. DMGを開き、`cc.app` で「Install & Open」を選びます。
