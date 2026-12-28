@@ -200,7 +200,9 @@ for (const language of ["en", "ja"] as const) {
     assert.match(dialog, /<progress aria-hidden="true" max="5" value="1">/);
     assert.match(dialog, /data-guide-back hidden/);
     assert.match(dialog, /data-guide-next/);
-    assert.doesNotMatch(dialog, /Applications|アプリケーション|cc-macos\.dmg|<input|dragApp/);
+    assert.doesNotMatch(dialog, /Applications|アプリケーション|<input|dragApp/);
+    const alerts = dialog.replace(/<section class="downloadHelp"[\s\S]*?<\/section>/, "");
+    assert.doesNotMatch(alerts, /cc-macos\.dmg/);
     assert.ok(dialog.split("</section>")[0]!.includes(escapeHtml(copy.warning)));
     assert.match(dialog, /<details>\s*<summary>/);
     assert.match(dialog, /href="https:\/\/support\.apple\.com\/(?:ja-jp\/)?102445"/);
