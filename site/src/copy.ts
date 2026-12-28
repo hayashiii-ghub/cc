@@ -4,10 +4,10 @@ export const repositoryUrl = "https://github.com/hayashiii-ghub/cc";
 
 // Refresh the pin after publishing a release. A mismatch must stop the AI before installation.
 export const installRelease = {
-  tag: "v1.0.0",
+  tag: "v1.0.1",
   asset: "cc-macos.dmg",
-  hash: "88843e5da7216284b1d3e548d282dd45c0b0896f69fc877717da44c64b2d1ff3",
-  commit: "ba8b75645b5f8f872e0220194683ddbc9d5348bc",
+  hash: "f853a6d13f72a5954a3cad61e0d84fd28d86b820c59c9535096e7f62abc6f2e7",
+  commit: "1452d5adf49e6da6640a4ab356838605946bdab7",
 } as const;
 
 const releaseLinks = [
