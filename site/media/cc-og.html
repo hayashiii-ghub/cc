@@ -20,43 +20,42 @@
         display: grid;
         place-items: center;
         align-content: center;
-        grid-template-rows: 110px 178px;
-        gap: 70px;
+        grid-template-rows: 114px 185px;
+        gap: 73px;
         width: 100vw;
         height: 100vh;
         overflow: hidden;
         color: #1d1d1f;
       }
       .product {
-        width: 194px;
-        height: 194px;
+        width: 202px;
+        height: 202px;
       }
       .page h1 {
-        font-size: 84px;
+        font-size: 87px;
         letter-spacing: -0.033em;
         font-weight: 600;
         line-height: 1.18;
         white-space: nowrap;
       }
       .page h1:lang(ja) {
-        font-size: 71px;
+        font-size: 74px;
         letter-spacing: -0.012em;
         font-feature-settings: "palt";
       }
       .example {
         display: flex;
         align-items: center;
-        gap: 36px;
+        gap: 37px;
       }
       .page .transfer {
-        width: 224px;
-        height: 160px;
-        color: #71747c;
-        stroke-width: 8;
+        width: 233px;
+        height: 166px;
+        stroke-width: 7.7;
       }
       .example i {
-        width: 134px;
-        height: 134px;
+        width: 139px;
+        height: 139px;
         background: #1d1d1f;
         mask: center/contain no-repeat url("/cc/agent-codex.svg");
       }
@@ -72,15 +71,45 @@
       <div class="example">
         <img class="product" src="/cc/cc-favicon.svg" alt="" />
         <svg class="transfer" viewBox="0 0 280 200" aria-hidden="true">
-          <path d="M10 58 Q140 -28 270 58 M258 19 L270 58 L229 61" />
-          <path d="M270 142 Q140 228 10 142 M22 181 L10 142 L51 139" />
-          <g stroke="#2979e8" stroke-width="6">
+          <defs>
+            <linearGradient id="flow">
+              <stop stop-color="#aeb7c5" />
+              <stop offset="1" stop-color="#606b7a" />
+            </linearGradient>
+            <linearGradient id="paper" x2="0.25" y2="1">
+              <stop stop-color="#fff" />
+              <stop offset="1" stop-color="#e2edfc" />
+            </linearGradient>
+            <linearGradient id="fold" x2="1" y2="0">
+              <stop stop-color="#bacbe1" />
+              <stop offset="1" stop-color="#f8fbff" />
+            </linearGradient>
             <path
-              fill="#fff"
-              d="M114 54 H150 L177 81 V136 Q177 146 167 146 H114 Q104 146 104 136 V64 Q104 54 114 54Z"
+              id="arrow"
+              stroke="url(#flow)"
+              d="M10 62 C76 1 204 1 270 62 M264 24 L270 62 L232 60"
             />
-            <path fill="#c6defd" d="M150 54 V73 Q150 81 158 81 H177Z" />
-            <path d="M122 103 H159 M122 122 H148" />
+          </defs>
+          <use href="#arrow" />
+          <use href="#arrow" transform="rotate(180 140 100)" />
+          <g transform="rotate(8 140 100)" stroke="none">
+            <path
+              style="filter: drop-shadow(0 3px 4px #102e5833)"
+              fill="url(#paper)"
+              stroke="#869bb8"
+              stroke-width="1.75"
+              d="M112 52 H147 Q151 52 154 55 L175 76 Q178 79 178 83 V138 Q178 148 168 148 H112 Q102 148 102 138 V62 Q102 52 112 52Z"
+            />
+            <path
+              fill="url(#fold)"
+              d="M150 53 V72 Q150 80 158 80 H177Z"
+              style="filter: drop-shadow(-1px 2px 2px #102e5833)"
+            />
+            <path
+              stroke="#4180d6"
+              stroke-width="5.75"
+              d="M119 81 H135 M119 100 H161 M119 119 H150"
+            />
           </g>
         </svg>
         <i class="codex"></i><i class="claude"></i>
