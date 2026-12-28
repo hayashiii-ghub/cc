@@ -72,8 +72,9 @@ export const siteCopy = {
       title: "cc:",
       description:
         "Hold Option + C on a file in Finder to hand a copy to Claude Code, Codex, Grok Build or Antigravity. What your AI makes comes back to the same folder.",
+      cardTitle: ["Send files to AI", "from Finder."],
       imageAlt:
-        "The cc: app icon, a blue folder marked cc:, above the headline “Cc your AI from Finder.”",
+        "cc: — Send files to AI from Finder. The original cat photo and the AI cutout sit side by side in Inbox.",
     },
     skip: "Skip to content",
     home: "cc: home",
@@ -201,8 +202,8 @@ export const siteCopy = {
       title: "cc:",
       description:
         "Finderで選んだファイルを、⌥Cの長押しでClaude CodeやCodexに渡せます。AIが作ったファイルも同じフォルダに届きます。Grok BuildとAntigravityでも使えます。",
-      imageAlt:
-        "青いフォルダに cc: と書かれたアプリのアイコンと、英語の見出し「Cc your AI from Finder.」。",
+      cardTitle: ["Finderから", "AIに渡す。"],
+      imageAlt: "cc:「FinderからAIに渡す。」Inboxに並ぶ猫の元写真と、AIが背景を消した画像。",
     },
     skip: "本文へ移動",
     home: "cc: ホーム",
