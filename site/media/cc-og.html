@@ -20,25 +20,25 @@
         display: grid;
         place-items: center;
         align-content: center;
-        gap: 67px;
+        gap: 77px;
         width: 100vw;
         height: 100vh;
         overflow: hidden;
         color: #1d1d1f;
       }
       .product {
-        width: 166px;
-        height: 166px;
+        width: 240px;
+        height: 240px;
       }
       .page h1 {
-        font-size: 84px;
-        letter-spacing: -0.04em;
+        font-size: 93px;
+        letter-spacing: -0.033em;
         font-weight: 700;
         line-height: 1.18;
         white-space: nowrap;
       }
       .page h1:lang(ja) {
-        font-size: 82px;
+        font-size: 78px;
         letter-spacing: -0.012em;
         font-weight: 700;
         font-feature-settings: "palt";
@@ -46,27 +46,23 @@
       .example {
         display: flex;
         align-items: center;
-        gap: 36px;
+        gap: 40px;
       }
-      .page .example svg {
-        width: 118px;
-        height: 66px;
-        color: #73747c;
-        stroke-width: 5;
-        margin: 0 8px;
+      .page .transfer {
+        width: 280px;
+        height: 200px;
+        color: #71747c;
+        stroke-width: 8;
       }
       .example i {
-        width: 118px;
-        height: 118px;
+        width: 162px;
+        height: 162px;
         background: #1d1d1f;
         mask: center/contain no-repeat url("/cc/agent-codex.svg");
       }
       .example .claude {
         background: #cf6948;
         mask-image: url("/cc/agent-claude.svg");
-      }
-      .page h1:lang(ja) {
-        font-size: 68px;
       }
     </style>
   </head>
@@ -75,7 +71,18 @@
       <h1></h1>
       <div class="example">
         <img class="product" src="/cc/cc-favicon.svg" alt="" />
-        <svg viewBox="0 0 118 66"><path d="M6 43 Q57 0 111 40 M100 12 L111 40 L81 42" /></svg>
+        <svg class="transfer" viewBox="0 0 280 200" aria-hidden="true">
+          <path d="M10 58 Q140 -28 270 58 M258 19 L270 58 L229 61" />
+          <path d="M270 142 Q140 228 10 142 M22 181 L10 142 L51 139" />
+          <g stroke="#2979e8" stroke-width="6">
+            <path
+              fill="#fff"
+              d="M114 54 H150 L177 81 V136 Q177 146 167 146 H114 Q104 146 104 136 V64 Q104 54 114 54Z"
+            />
+            <path fill="#c6defd" d="M150 54 V73 Q150 81 158 81 H177Z" />
+            <path d="M122 103 H159 M122 122 H148" />
+          </g>
+        </svg>
         <i class="codex"></i><i class="claude"></i>
       </div>
     </main>
