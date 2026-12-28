@@ -1,0 +1,554 @@
+import { installRelease, repositoryUrl, siteCopy, type SiteLanguage } from "./copy";
+
+const downloadUrl = `${repositoryUrl}/releases/latest/download/cc-macos.dmg`;
+// What you pass on, and what comes back.
+const given = "cat.png";
+const made = "cutout.png";
+// In the order of the app's Integrations page, each led by the file name of the app's own mark.
+export const agents: [string, string][] = [
+  ["codex", "Codex"],
+  ["claude", "Claude Code"],
+  ["grok", "Grok Build"],
+  ["antigravity", "Antigravity"],
+];
+const htmlEntities: Record<string, string> = {
+  "&": "&amp;",
+  "<": "&lt;",
+  ">": "&gt;",
+  '"': "&quot;",
+  "'": "&#x27;",
+};
+
+// Text and quoted HTML attributes share the same escaping boundary.
+export function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, (character) => htmlEntities[character]!);
+}
+
+// A bar in the copy is a place where a narrow screen may break the line, and the shortcut reads as
+// a key. The tests take both tags out again.
+const prose = (text: string) =>
+  escapeHtml(text).replaceAll("|", "<wbr>").replaceAll("⌥C", "<kbd>⌥C</kbd>");
+
+const icons = {
+  inspect: "M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6",
+  document: "M6 2h8l5 5v15H6Z M14 2v6h5M9 12h7M9 16h5",
+  duplicate: "M8 8h12v13H8ZM4 16V3h12",
+  back: "M15 5l-7 7 7 7",
+  forward: "M9 5l7 7-7 7",
+  search: "M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0M16 16l6 6",
+  desktop: "M4.5 5h15Q21 5 21 6.5v10q0 1.5-1.5 1.5h-15Q3 18 3 16.5v-10Q3 5 4.5 5ZM3 8.8h18",
+  downloads: "M21.5 12a9.5 9.5 0 1 1-19 0 9.5 9.5 0 0 1 19 0ZM12 7.4v8.8m-3.8-3.7 3.8 3.8 3.8-3.8",
+  pictures:
+    "M4.5 5h15Q21 5 21 6.5v11q0 1.5-1.5 1.5h-15Q3 19 3 17.5v-11Q3 5 4.5 5ZM3.4 16.8l5.1-4.6 4 3.6 3-2.6 5.2 4.4M15.8 9.2h.1",
+  download: "M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5",
+  wifi: "M2.5 9.5a14 14 0 0 1 19 0M5.9 13a9 9 0 0 1 12.2 0M9.3 16.5a4 4 0 0 1 5.4 0M12 20h.01",
+  close: "M5 5l14 14M19 5 5 19",
+  controls:
+    "M3 7h5m4 0h9M3 17h11m4 0h3M12 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0M18 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0",
+  person: "M14 5a2 2 0 1 1-4 0 2 2 0 1 1 4 0M4 9l8 1 8-1m-8 1v4m-4 7 4-7 4 7",
+  shield: "M12 2 4 5v6c0 5 3 8 8 11 5-3 8-6 8-11V5L12 2Zm-3 10 2 2 4-5",
+  external: "M5 19 19 5M6 5h13v13",
+  refresh: "M20 12a8 8 0 1 1-2.3-5.6M18 2.4v4.4h-4.4",
+};
+type Icon = keyof typeof icons;
+function icon(name: Icon) {
+  return `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${icons[name]}"/></svg>`;
+}
+// Filled, the way System Settings and the app draw the symbols on their tiles and folders.
+const symbols = {
+  help: "M12 2.5a9.5 9.5 0 1 1 0 19 9.5 9.5 0 0 1 0-19ZM8.45 9.1h2c.1-.93.66-1.53 1.6-1.53.96 0 1.54.56 1.54 1.4 0 .7-.4 1.12-1.27 1.72-1.14.8-1.42 1.53-1.36 2.95v.45h1.95v-.36c0-.9.23-1.28 1.24-1.99 1.1-.77 1.64-1.57 1.64-2.86 0-1.88-1.43-3.1-3.68-3.1-2.13 0-3.55 1.3-3.66 3.32ZM12 15.5a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6Z",
+  copy: "M5 2h8a2 2 0 0 1 2 2v1.5h-5a3.5 3.5 0 0 0-3.5 3.5v7H5a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2ZM10 7h8a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Z",
+  block: "M12 2.5a9.5 9.5 0 1 1 0 19 9.5 9.5 0 0 1 0-19ZM7.5 11a1 1 0 0 0 0 2h9a1 1 0 0 0 0-2Z",
+  trash:
+    "M9.5 2.5h5A1.5 1.5 0 0 1 16 4v1h4a1 1 0 0 1 0 2H4a1 1 0 0 1 0-2h4V4a1.5 1.5 0 0 1 1.5-1.5ZM5.6 8.5h12.8l-1 11.7a2 2 0 0 1-2 1.8H8.6a2 2 0 0 1-2-1.8ZM9.6 11.5v7H11v-7ZM13 11.5v7h1.4v-7Z",
+  pinned:
+    "M7.6 2.5h8.8a1 1 0 0 1 .7 1.7L15.4 6v4.4c2 .8 3.2 2.2 3.4 4a.9.9 0 0 1-.9 1h-5v4.7L12 22l-.9-1.9v-4.7h-5a.9.9 0 0 1-.9-1c.2-1.8 1.4-3.2 3.4-4V6L6.9 4.2a1 1 0 0 1 .7-1.7Z",
+  ai: "M14.6 7.6q.86 6.34 7.2 7.2-6.34.86-7.2 7.2-.86-6.34-7.2-7.2 6.34-.86 7.2-7.2ZM6.4 5q.43 3.17 3.6 3.6-3.17.43-3.6 3.6-.43-3.17-3.6-3.6Q5.97 8.17 6.4 5ZM11.6 1.4q.3 2.2 2.5 2.5-2.2.3-2.5 2.5-.3-2.2-2.5-2.5 2.2-.3 2.5-2.5Z",
+};
+function symbol(name: keyof typeof symbols) {
+  return `<svg class="solid" viewBox="0 0 24 24" aria-hidden="true"><path d="${symbols[name]}"/></svg>`;
+}
+
+// The app's folder icons (BoxFolderIcon.swift): Inbox with its tray, the others engraved with a
+// symbol.
+function folder(role: "inbox" | "pinned" | "ai" | "plain") {
+  const file = role === "inbox" ? "cc-inbox" : "cc-folder";
+  const engraved = role === "pinned" || role === "ai" ? symbol(role) : "";
+  return `<span class="folder"><img src="/cc/${file}.svg" alt="">${engraved}</span>`;
+}
+const mark = (id: string) => `<i class="agentMark ${id}"></i>`;
+// Both thumbnails use the same cutout so whiskers and fur line up at every size.
+const screen = (file: string) =>
+  `<span class="shot ${file === given ? "original" : "cutout"}"></span>`;
+// Finder shows a picture as itself, and text as a page.
+const doc = (file: string) =>
+  file.endsWith(".png")
+    ? `<span class="doc png">${screen(file)}</span>`
+    : '<span class="doc"></span>';
+const row = (file: string, kind = "") =>
+  `<li${kind && ` class="${kind}"`}>${doc(file)}<span>${escapeHtml(file)}</span></li>`;
+const list = (kind: string, rows: string[]) => `<ul class="${kind}">${rows.join("")}</ul>`;
+const lights = '<span class="lights"></span>';
+const tools = (names: Icon[]) => `<span class="tools">${names.map(icon).join("")}</span>`;
+
+// Finder's toolbar as macOS 26 draws it, with its buttons in capsules.
+const toolbar = (title: string) =>
+  `<div class="toolbar">${lights}${tools(["back", "forward"])}<b>${escapeHtml(title)}</b>${tools(["search"])}</div>`;
+// Finder's icon view: a file as its first page, a folder as its icon.
+const thumbs = (items: [name: string, art: string, kind?: string][]) =>
+  list(
+    "icons",
+    items.map(
+      ([name, art, kind = ""]) =>
+        `<li${kind && ` class="${kind}"`}><span class="thumb">${art}</span><b>${escapeHtml(name)}</b></li>`,
+    ),
+  );
+// A plain window with a centered title.
+function mini(kind: string, title: string, body: string) {
+  return `<div class="window ${kind}"><div class="titleBar">${lights}${title}</div>${body}</div>`;
+}
+// The first page of a text file: how it begins, then lines.
+const page = (begins: string) => `<div class="paper"><p>${begins}</p>${"<i></i>".repeat(4)}</div>`;
+const preview = (kind: string, file: string, about: string) =>
+  `<div class="preview ${kind}">${screen(file)}<b>${file}</b><small>${escapeHtml(about)}</small></div>`;
+
+// The menu bar, where cc: lives. The path is the paper that drops into its icon after a copy
+// (CopyFeedback.swift).
+function menuBar(language: SiteLanguage, front = "") {
+  const [day, time] = siteCopy[language].mac.clock;
+  return `<div class="menuBar">${front}<span class="ccItem"><svg viewBox="0 0 22 22"><path d="M7 1h8v7H7zM8.5 2.5h5v1h-5z"/></svg></span>${icon("wifi")}<span class="battery"></span><span class="clock"><span>${day}</span>${time}</span></div>`;
+}
+
+function renderDesktop(language: SiteLanguage) {
+  const { favorites, places } = siteCopy[language].mac;
+  const sidebar = (["desktop", "downloads", "pictures"] as const)
+    .map((name, i) => `<p${i ? "" : ' class="current"'}>${icon(name)}${escapeHtml(places[i]!)}</p>`)
+    .join("");
+  return `<div class="window finder desktop">
+    <div class="sidebar">${lights}<small>${escapeHtml(favorites)}</small>${sidebar}</div>
+    ${toolbar(places[0])}
+    ${thumbs([
+      ["memo.txt", page("Photo notes")],
+      [given, screen(given), "chosen"],
+      ["notes.md", page("# Notes")],
+    ])}
+  </div>`;
+}
+
+// The window ⌥C opens (InboxWindow.swift): ~/cc in column view with Inbox selected, or as icons
+// where the window is narrow. It holds both files; the styles show the ones of the current step.
+function renderInbox(language: SiteLanguage) {
+  const about = siteCopy[language].mac.image;
+  const places = (["ai", "inbox", "pinned"] as const).map(
+    (role) =>
+      `<li${role === "inbox" ? ' class="current"' : ""}>${folder(role)}<span>${{ ai: "AI", inbox: "Inbox", pinned: "Pinned" }[role]}</span>${icon("forward")}</li>`,
+  );
+  return `<div class="window finder inbox">
+    ${toolbar("Inbox")}
+    <div class="columns">
+      ${list("places", places)}
+      ${list("files", [row(given, "given"), row(made, "made")])}
+      ${preview("given", given, about)}
+      ${preview("made", made, about)}
+    </div>
+    ${thumbs([
+      [given, screen(given)],
+      [made, screen(made), "made chosen"],
+    ])}
+  </div>`;
+}
+
+// The names of the AIs the stage takes turns with (client.ts); the first shows until it plays.
+const named = (who: typeof agents) =>
+  who.map(([id, name], i) => `<b data-agent${i ? " hidden" : ""}>${mark(id)}${name}</b>`).join("");
+
+function renderSession(language: SiteLanguage, compact = false) {
+  const { usage, mac } = siteCopy[language];
+  const attachment = `<span class="attachment">${screen(made)}${made}</span>`;
+  return mini(
+    "chat",
+    named(compact ? agents.slice(1, 2) : agents),
+    `<div class="conversation">
+      ${compact ? "" : `<p class="asked">${escapeHtml(usage.prompt)}</p>`}
+      <span class="typing"><i></i><i></i><i></i></span>
+      <div class="answer">${compact ? "" : `<p>${escapeHtml(usage.done)}</p>`}${attachment}</div>
+    </div>
+    ${compact ? "" : `<div class="field">${escapeHtml(mac.field)}</div>`}`,
+  );
+}
+
+const keys =
+  '<div class="keys"><kbd class="option"><span>⌥</span><small>option</small></kbd><kbd><span>C</span></kbd></div>';
+
+// One task the stage plays by itself; client.ts moves it from step to step.
+function renderTour(language: SiteLanguage) {
+  const { usage, mac } = siteCopy[language];
+  const told = usage.steps.map((step) => `<li>${escapeHtml(step)}</li>`).join("");
+  const menus = mac.menus.map((name) => `<span>${escapeHtml(name)}</span>`).join("");
+  return `<section class="tour" aria-labelledby="usage-title">
+    <h2 class="sr" id="usage-title">${escapeHtml(usage.title)}</h2>
+    <ol class="sr" role="list">${told}</ol>
+    <div class="desk" aria-hidden="true">
+      ${menuBar(language, `<div class="front"><b>Finder</b><b class="frontAgent">${agents[0]![1]}</b>${menus}</div>`)}
+      <div class="windows">
+        ${renderDesktop(language)}
+        ${renderInbox(language)}
+        ${renderSession(language)}
+        ${keys}
+      </div>
+      <div class="fileMotion outgoing">${screen(given)}<i>+</i></div>
+      <div class="fileMotion incoming">${screen(made)}<i><svg viewBox="0 0 16 16"><path d="m3 8 3.4 3.4L13 5"/></svg></i></div>
+    </div>
+  </section>`;
+}
+
+// The space between English parts stays outside them, where the line can break.
+const parts = (title: readonly string[]) =>
+  title.map((part) => escapeHtml(part).replace(/^(.+?)( ?)$/, "<span>$1</span>$2")).join("");
+
+// The app's panel (AgentSettings.swift), measured in its own points.
+function panel(title: string, names: Icon[], body: string) {
+  return `<div class="panel"><div class="panelBar">${title}${tools(names)}</div>${body}</div>`;
+}
+// The third AI connects while the picture plays, so at rest it shows as connected.
+const connect = '<span class="state">Connect</span>';
+const connected = '<span class="state on">Connected</span>';
+const states = [
+  connected,
+  connected,
+  `<span class="switch">${connect}<span class="spin"></span>${connected}</span>`,
+  connect,
+];
+const integrations = panel(
+  "<b>Integrations</b>",
+  ["refresh", "close"],
+  list(
+    "links",
+    agents.map(([id, name], i) => `<li>${mark(id)}<b>${name}</b>${states[i]!}</li>`),
+  ),
+);
+
+const shell = mini(
+  "terminal",
+  "<b>~/app</b>",
+  `<p class="typed"><span>cc-box add crash.log</span><i class="caret"></i></p>`,
+);
+const delivered = mini(
+  "delivery",
+  `<b>${folder("inbox")}Inbox</b>`,
+  list("files", [row("crash.log", "chosen")]),
+);
+
+function renderFeatures(language: SiteLanguage) {
+  const { features } = siteCopy[language];
+  const prompts = ["commit.md", "review.md", "release.md"].map((name, i) =>
+    row(name, i === 1 ? "chosen" : ""),
+  );
+  const pinned = mini("prompts", `<b>${folder("pinned")}Pinned</b>`, list("files", prompts));
+  const session = mini(
+    "chat",
+    named(agents.slice(1, 2)),
+    `<p class="asked"><span>${prose(features.paste)}<i class="caret"></i></span></p>`,
+  );
+  const tiles: [string, string, string][] = [
+    ["keysArt", keys, features.keys],
+    ["shellArt", shell + delivered, features.shell],
+    ["connectArt", integrations, features.connect],
+    ["pinnedArt", pinned + session, features.pinned],
+  ];
+  const items = tiles
+    .map(
+      ([demo, art, title]) =>
+        `<li class="tile"><div class="art ${demo}" aria-hidden="true" data-demo="${demo}">${art}</div><h3>${prose(title)}</h3></li>`,
+    )
+    .join("");
+  return `<section class="part" aria-labelledby="features-title">
+    <h2 class="sr" id="features-title">${escapeHtml(features.title)}</h2>
+    <ul class="tiles" role="list">${items}</ul>
+  </section>`;
+}
+
+const syncCloud = `<svg class="cloud" viewBox="0 0 112 80" aria-hidden="true">
+  <defs>
+    <radialGradient id="cloud-depth" cx="38%" cy="8%" r="95%">
+      <stop stop-color="color-mix(in srgb, var(--blue) 64%, white)"/>
+      <stop offset=".68" stop-color="var(--blue)"/>
+      <stop offset="1" stop-color="color-mix(in srgb, var(--blue) 80%, #1c539c)"/>
+    </radialGradient>
+  </defs>
+  <path fill="url(#cloud-depth)" d="M25 71a21.5 21.5 0 0 1-4-42.6A15 15 0 0 1 40.2 18 28 28 0 0 1 91 27.5 22 22 0 0 1 86.5 71Z"/>
+</svg>`;
+
+function renderCloud(language: SiteLanguage) {
+  const { cloud } = siteCopy[language];
+  const [away, home] = cloud.places;
+  const files = list("files", [row(given), row(made, "chosen")]);
+  const inbox = mini("arrivals", `<b>${folder("inbox")}Inbox</b>`, files);
+  const phone = `<span class="status">9:41${icon("wifi")}<span class="battery"></span></span>${icon("back")}<b>Inbox</b>${list("files", [row(given), row(made, "late")])}`;
+  const device = (name: string, width: number, height: number, shown: string, beside = "") =>
+    `<div class="device ${name}"><div class="wall">${shown}</div><img src="/cc/${name}.webp" alt="" width="${width}" height="${height}">${beside}</div>`;
+  const macMini = '<img class="mini" src="/cc/mini.webp" alt="" width="330" height="126">';
+  return `<section class="part" aria-labelledby="cloud-title">
+    <div class="wide">
+      <h2 id="cloud-title">${parts(cloud.title)}</h2>
+      <p>${prose(cloud.body)}</p>
+      <div class="macs" aria-hidden="true" data-demo="sync">
+        <figure class="mac away">${device("laptop", 1000, 597, inbox)}${device("phone", 420, 867, phone)}<figcaption>${escapeHtml(away)}</figcaption></figure>
+        <div class="sync">
+          ${syncCloud}
+          <span class="transfer">${screen(given)}</span>
+          <span class="transfer returning">${screen(made)}<svg class="check" viewBox="0 0 16 16"><path d="m4 8 3 3 5-6"/></svg></span>
+        </div>
+        <figure class="mac home">${device("display", 900, 648, renderSession(language, true), macMini)}<figcaption>${escapeHtml(home)}</figcaption></figure>
+      </div>
+    </div>
+  </section>`;
+}
+
+function renderLibrary(language: SiteLanguage) {
+  const { library } = siteCopy[language];
+  const folders = (names: string[]) =>
+    list(
+      "places",
+      names.map(
+        (name, i) =>
+          `<li${i === 0 ? ' class="current"' : ""}>${folder("plain")}<span>${name}</span>${icon("forward")}</li>`,
+      ),
+    );
+  const files = ["AGENTS.md", "CLAUDE.md", "GEMINI.md"].map((file) =>
+    row(file, file === "CLAUDE.md" ? "chosen" : ""),
+  );
+  return `<section class="part library" aria-labelledby="library-title">
+    <div>
+      <h2 id="library-title">${parts(library.title)}</h2>
+      <p>${prose(library.body)}</p>
+    </div>
+    <div class="art libraryArt" aria-hidden="true" data-demo="library">
+      <div class="window finder">
+        ${toolbar("AI")}
+        <div class="columns">
+          ${folders(["Instructions", "Memories", "Skills"])}
+          ${folders(["Global", "Projects"])}
+          ${list("files", files)}
+        </div>
+      </div>
+      ${mini("instruction", `<b>${doc("CLAUDE.md")}CLAUDE.md</b>`, `<p>${escapeHtml(library.example)}</p>`)}
+    </div>
+  </section>`;
+}
+
+const safetySymbols = ["copy", "block", "trash"] as const;
+function renderSafety(language: SiteLanguage) {
+  const { safety, unblock, finePrint } = siteCopy[language];
+  const points = safety.points
+    .map((point, i) => `<li>${symbol(safetySymbols[i]!)}<span>${prose(point)}</span></li>`)
+    .join("");
+  return `<section class="part safety" aria-labelledby="safety-title">
+    <h2 id="safety-title">${parts(safety.title)}</h2>
+    <ul class="group" role="list">
+      ${points}
+      <li class="help">
+        <a href="${appleHelp(language)}" data-launch="guide" aria-haspopup="dialog">
+          ${symbol("help")}
+          <span>${escapeHtml(unblock)}<small>${prose(finePrint)}</small></span>
+          ${icon("forward")}
+        </a>
+      </li>
+    </ul>
+  </section>`;
+}
+
+export const renderTitle = (language: SiteLanguage) => parts(siteCopy[language].heroTitle);
+
+const appleHelp = (language: SiteLanguage) =>
+  language === "ja" ? "https://support.apple.com/ja-jp/102445" : "https://support.apple.com/102445";
+
+function renderLaunchGuide(language: SiteLanguage) {
+  const { launch } = siteCopy[language];
+  const alert = (confirm: boolean) => `<div class="macAlert">
+      <div class="alertIcon"><img src="/cc/cc-icon.webp" alt="">${confirm ? "" : "<i>!</i>"}</div>
+      <b>${escapeHtml(confirm ? launch.confirm : launch.unverified)}</b>
+      ${confirm ? "" : `<small>${escapeHtml(launch.reason)}</small>`}
+      <div><span>${escapeHtml(confirm ? launch.cancel : launch.trash)}</span>
+        <strong>${escapeHtml(confirm ? launch.open : launch.done)}</strong></div>
+    </div>`;
+  const art = [
+    alert(false),
+    `<div class="appleStrip"><b></b> Finder</div>
+      <div class="appleMenu"><span>${escapeHtml(launch.about)}</span><strong>${escapeHtml(launch.settings)}</strong><span>App Store…</span></div>`,
+    `<div class="settingsList">
+      ${lights}
+      <span>${icon("controls")}${escapeHtml(launch.general)}</span>
+      <span>${icon("person")}${escapeHtml(launch.access)}</span>
+      <strong>${icon("shield")}${escapeHtml(launch.privacy)}</strong>
+    </div>`,
+    `<div class="securityPane">
+      <b>${icon("shield")}${escapeHtml(launch.security)}</b>
+      <div><span>${escapeHtml(launch.denied)}</span><strong>${escapeHtml(launch.anyway)}</strong></div>
+    </div>`,
+    alert(true),
+  ];
+  const steps = launch.steps
+    .map(
+      (
+        [title, description],
+        i,
+      ) => `<section class="launchStep"${i ? " hidden" : ""} data-panel="${i}">
+    <div class="launchArt" aria-hidden="true"><small>${escapeHtml(launch.example)}</small>${art[i]}</div>
+    ${i === 0 ? `<div data-step-label="match"><h3>${escapeHtml(launch.match)}</h3><p class="launchWarning">${escapeHtml(launch.warning)}</p></div>` : ""}
+    <div data-step-label="${i}">
+      <h3>${escapeHtml(title)}</h3>
+      <p>${prose(description)}</p>
+      ${i === 3 ? `<details><summary>${escapeHtml(launch.blocked)}${icon("forward")}</summary><p>${escapeHtml(launch.hint)}</p></details>` : ""}
+    </div>
+  </section>`,
+    )
+    .join("");
+  return `<dialog class="launch" id="launch" aria-labelledby="launch-title">
+    <div class="launchSheet">
+      <div class="launchHeading">
+        <span data-step-label="download match stop" class="wordmark" aria-hidden="true"></span>
+        <button type="button" data-guide-back hidden aria-label="${escapeHtml(launch.back)}">${icon("back")}</button>
+        <h2 id="launch-title">${escapeHtml(launch.title)}</h2>
+        <progress aria-hidden="true" max="5" value="1"></progress>
+        <form method="dialog"><button type="submit" aria-label="${escapeHtml(launch.close)}">${icon("close")}</button></form>
+      </div>
+      <div aria-live="polite">
+        ${steps}
+        <section class="downloadHelp" data-panel="download" hidden>
+          <img width="78" height="78" alt="" src="/cc/cc-icon.webp">
+          <h3 id="download-title">${escapeHtml(launch.downloadTitle)}</h3><p>${prose(launch.downloadBody)}</p>
+        </section>
+        <section class="decision" data-panel="trust" hidden>
+          ${icon("shield")}<h3>${escapeHtml(launch.trust)}</h3>
+          <p>${prose(launch.trustBody)}</p>
+        </section>
+        <section class="decision" data-panel="stop" hidden>
+          ${icon("shield")}<h3>${escapeHtml(launch.stop)}</h3><p>${prose(launch.stopBody)}</p>
+          <a href="${appleHelp(language)}" target="_blank" rel="noopener noreferrer">${escapeHtml(launch.apple)}${icon("external")}</a>
+        </section>
+      </div>
+      <div class="guideActions">
+        <button type="button" data-guide-stop><span data-step-label="download">${escapeHtml(launch.blockedAction)}</span><span data-step-label="match">${escapeHtml(launch.unsure)}</span><span data-step-label="trust">${escapeHtml(launch.no)}</span></button>
+        <button type="button" data-guide-next><span data-step-label="download">${escapeHtml(launch.opened)}</span><span data-step-label="match">${escapeHtml(launch.same)}</span><span data-step-label="trust">${escapeHtml(launch.yes)}</span><span data-step-label="0 1 2 3">${escapeHtml(launch.next)} ${icon("forward")}</span><span data-step-label="4 stop">${escapeHtml(launch.finish)}</span></button>
+      </div>
+    </div>
+  </dialog>`;
+}
+
+function renderAI(language: SiteLanguage) {
+  const copy = siteCopy[language].ai;
+  const text = escapeHtml;
+  return `<dialog class="launch request" id="request" aria-labelledby="request-title">
+   <div class="requestSheet">
+    <div class="launchHeading">
+      <span class="wordmark" aria-hidden="true"></span>
+      <span role="status" data-status>
+        <span data-in="paste">✓ ${text(copy.copied)}</span>
+        <span data-in="manual">${text(copy.manual)}</span>
+        <span data-in="read">${text(copy.request)}</span>
+      </span>
+      <form method="dialog"><button type="submit" aria-label="${text(siteCopy[language].launch.close)}">${icon("close")}</button></form>
+    </div>
+    <div class="requestBody">
+      <div data-in="start">
+        <div class="inspection" aria-hidden="true"><img width="78" height="78" alt="" src="/cc/cc-icon.webp">${icon("inspect")}</div>
+        <h2 id="request-title">${text(copy.title)}</h2>
+        <p>${text(copy.subtitle)}</p>
+      </div>
+      <div class="reader" data-in="read manual">
+        <div><b>hayashiii-ghub/cc</b><span>${text(installRelease.tag)}</span></div>
+        <textarea aria-label="${text(copy.request)}" readonly spellcheck="false">${text(copy.prompt)}</textarea>
+      </div>
+      <div data-in="paste">
+        <div class="pasteKeys" aria-hidden="true"><kbd>⌘</kbd><kbd>V</kbd></div>
+        <h2>${text(copy.paste)}</h2>
+      </div>
+    </div>
+    <div class="guideActions">
+      <button type="button" data-request="read"><span data-in="start paste">${icon("document")}${text(copy.view)}</span><span data-in="read manual">${icon("back")}${text(siteCopy[language].launch.back)}</span></button>
+      <button type="button" data-request="copy">${icon("duplicate")}<span data-in="start read">${text(copy.copy)}</span><span data-in="manual">${text(copy.select)}</span><span data-in="paste">${text(copy.again)}</span></button>
+    </div>
+   </div>
+  </dialog>`;
+}
+
+function renderHeader(language: SiteLanguage) {
+  const copy = siteCopy[language];
+  return `<header class="masthead">
+    <a class="brand" href="#top">
+      <img src="/cc/cc-favicon.svg" alt="${escapeHtml(copy.home)}" width="32" height="32">
+    </a>
+    <a class="button small" href="${downloadUrl}" data-launch="download" aria-haspopup="dialog">${icon("download")}${escapeHtml(copy.download)}</a>
+    <div class="languageSwitch" role="group" aria-label="${escapeHtml(copy.languageLabel)}">
+      <button type="button" lang="ja" aria-label="日本語" aria-pressed="${language === "ja"}" data-action="language" data-language="ja">JA</button>
+      <button type="button" lang="en" aria-label="English" aria-pressed="${language === "en"}" data-action="language" data-language="en">EN</button>
+    </div>
+  </header>`;
+}
+
+function renderHero(language: SiteLanguage) {
+  const copy = siteCopy[language];
+  return `<section class="hero" id="top" aria-labelledby="cc-title">
+    <p class="heroLead">${prose(copy.heroLead)}</p>
+    <h1 id="cc-title">${renderTitle(language)}</h1>
+    <div class="installActions">
+      <a class="button" href="${downloadUrl}" data-launch="download" aria-haspopup="dialog">${escapeHtml(copy.download)}</a>
+      <a class="button plain" href="${repositoryUrl}" data-launch="ai" aria-haspopup="dialog">${escapeHtml(copy.ai.action)}</a>
+    </div>
+    <p class="requirement">${escapeHtml(copy.requirement)}</p>
+  </section>`;
+}
+
+function renderRelated(language: SiteLanguage, preview: boolean) {
+  const text = siteCopy[language].related;
+  const apps = [
+    ["cc", "cc:"],
+    ["ato", "ato?"],
+    ["nee", "nee."],
+  ] as const;
+  const suffix = preview ? "-site-preview.hayashigoto.workers.dev" : ".shigoto.dev";
+  return `<nav class="related" aria-label="${escapeHtml(text.label)}"${preview ? " data-preview" : ""}>
+    ${apps
+      .map(([id, name]) => {
+        const current = id === "cc";
+        const href = current ? "#top" : `https://${id}${suffix}/?lang=${language}`;
+        return `<a href="${href}"${current ? ' aria-current="page"' : ""}>
+      <picture>
+        <source srcset="/cc/${id}-icon-dark.webp" media="(prefers-color-scheme: dark)">
+        <img src="/cc/${id}-icon.webp" alt="" loading="lazy" width="26" height="26">
+      </picture>
+      <span>${name}<span class="sr"> ${escapeHtml(text[id])}</span></span>
+    </a>`;
+      })
+      .join("")}
+  </nav>`;
+}
+
+export function renderPage(language: SiteLanguage, preview = false): string {
+  const copy = siteCopy[language];
+  return [
+    `<div class="page" lang="${escapeHtml(language)}" data-page>`,
+    `<a class="skipLink" href="#content">${escapeHtml(copy.skip)}</a>`,
+    renderHeader(language),
+    '<main id="content">',
+    renderHero(language),
+    renderTour(language),
+    renderFeatures(language),
+    renderCloud(language),
+    renderLibrary(language),
+    renderSafety(language),
+    "</main>",
+    `<footer class="footer">
+      ${renderRelated(language, preview)}
+      <div class="footerLinks">
+        <a href="${repositoryUrl}#finderで受け渡す">${escapeHtml(copy.guide)}</a>
+        <a href="${repositoryUrl}">GitHub</a>
+        <a href="${repositoryUrl}/blob/main/THIRD_PARTY_NOTICES.md">${escapeHtml(copy.licenses)}</a>
+      </div>
+    </footer>`,
+    renderLaunchGuide(language),
+    renderAI(language),
+    "</div>",
+  ].join("");
+}
