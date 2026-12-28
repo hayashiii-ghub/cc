@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=1200, initial-scale=1" />
     <title>cc: social image</title>
     <link rel="stylesheet" href="../src/styles/global.css" />
-    <link rel="stylesheet" href="../src/styles/preview.css" />
+
     <link rel="icon" href="/cc/cc-favicon.svg" />
     <script type="module" src="./render-og.ts"></script>
     <style>
@@ -13,226 +13,81 @@
         color-scheme: light;
       }
       .page {
-        --h: 218;
-        --shadow:
-          0 34px 62px -22px hsl(var(--h) 74% 18% / 0.34),
-          0 6px 14px -6px hsl(var(--h) 85% 18% / 0.13), 0 0 0 1px #0000000d;
+        display: grid;
+        place-items: center;
+        align-content: center;
+        gap: 54px;
         width: 100vw;
         height: 100vh;
         overflow: hidden;
-        position: relative;
-        isolation: isolate;
-        display: grid;
-        grid-template-columns: 47% 53%;
-        align-items: center;
-        color: #112b56;
-        background:
-          radial-gradient(ellipse at 0 0, white, transparent 68%),
-          linear-gradient(
-            125deg,
-            hsl(var(--h) 100% 97%) 20%,
-            hsl(var(--h) 91% 87%) 65%,
-            hsl(calc(var(--h) - 15) 95% 75%)
-          );
-      }
-      .page::before,
-      .page::after {
-        position: absolute;
-        content: "";
-        z-index: -1;
-        width: 1100px;
-        height: 690px;
-        left: 43%;
-        top: 17%;
-        border-radius: 48%;
-        transform: rotate(-39deg);
-        background: linear-gradient(
-          178deg,
-          hsl(calc(var(--h) - 12) 100% 87%),
-          hsl(var(--h) 90% 61%) 54%,
-          hsl(calc(var(--h) + 18) 76% 46%)
-        );
-        box-shadow:
-          inset 1px 3px 7px #fff7,
-          0 -22px 70px hsl(var(--h) 85% 45%/0.12);
-      }
-      .page::after {
-        left: 49%;
-        top: 54%;
-        transform: rotate(-23deg);
-        background: linear-gradient(
-          170deg,
-          hsl(var(--h) 92% 73%),
-          hsl(calc(var(--h) + 15) 86% 46%) 40%
-        );
-      }
-      .copy {
-        padding-left: 6vw;
-        display: grid;
-        gap: 42px;
-        align-content: center;
-        justify-items: start;
+        background: #f5f5f7;
+        color: #1d1d1f;
       }
       .brand {
         display: flex;
         align-items: center;
-        gap: 15px;
-        font-size: 58px;
-        font-weight: 740;
-        letter-spacing: -3px;
+        gap: 18px;
         line-height: 1;
+        font-size: 70px;
+        letter-spacing: -0.055em;
+        font-weight: 730;
       }
       .brand img {
-        margin-left: -8px;
-        width: 102px;
-        height: 102px;
+        width: 122px;
+        height: 122px;
       }
       .page h1 {
-        font-size: 73px;
-        line-height: 1.065;
-        letter-spacing: -0.045em;
-        font-weight: 760;
+        font-size: 82px;
+        letter-spacing: -0.048em;
+        font-weight: 740;
+        line-height: 1.18;
         white-space: nowrap;
       }
       .page h1:lang(ja) {
-        font-size: 74px;
-        line-height: 1.22;
-        font-weight: 800;
+        font-size: 76px;
         letter-spacing: -0.034em;
+        font-weight: 800;
+        font-feature-settings: "palt";
       }
-      h1 span {
-        display: block;
-        color: #065fd8;
-      }
-      .shortcut {
+      .example {
+        height: 128px;
         display: flex;
         align-items: center;
-        gap: 12px;
-        font-size: 27px;
-        font-weight: 480;
+        gap: 27px;
       }
-      .page kbd {
-        display: grid;
-        place-items: center;
-        padding: 0 15px;
-        min-width: 59px;
-        height: 54px;
-        background: linear-gradient(#fff, #fafbfe);
-        border: 1px solid #fff;
-        border-radius: 13px;
-        box-shadow:
-          0 2px 0 #ffffff,
-          0 5px 0 hsl(var(--h) 32% 80%),
-          0 10px 14px -6px #101a3844;
-        font: 600 25px/1 var(--system);
+      .folder {
+        width: 128px;
       }
-      .action {
-        font-size: 22px;
-        font-weight: 600;
-        margin-left: 6px;
+      .page .example svg {
+        width: 66px;
+        height: 50px;
+        color: #909096;
+        stroke-width: 5;
+        margin: 0 18px;
       }
-      .art {
-        display: grid;
-        place-items: center;
-        color: #212125;
-        margin-right: 3vw;
+      .example i {
+        width: 90px;
+        height: 90px;
+        background: #1d1d1f;
+        mask: center/contain no-repeat url("/cc/agent-codex.svg");
       }
-      .lights {
-        display: block;
-        width: 18px;
-        height: 18px;
-        background: #ff6057;
-        border-radius: 50%;
-        margin-right: 56px;
-        box-shadow:
-          28px 0 #ffbd30,
-          56px 0 #28c840;
+      .example .claude {
+        background: #cf6948;
+        mask-image: url("/cc/agent-claude.svg");
       }
-      .art section {
-        background: white;
-        border-radius: 34px;
-        box-shadow: var(--shadow);
-        border: 1px solid #fff;
-      }
-      .files {
-        overflow: hidden;
-      }
-      .files {
-        width: 532px;
-        position: relative;
-      }
-      .bar {
-        background: linear-gradient(120deg, #f5faff, #f2f5fa);
-        height: 84px;
-        display: flex;
-        align-items: center;
-        gap: 38px;
-        padding: 0 28px;
-        font-weight: 650;
-        font-size: 29px;
-        letter-spacing: -1px;
-      }
-      .pair {
-        display: flex;
-        justify-content: center;
-        gap: 42px;
-        padding: 40px 0 34px;
-        font-size: 23px;
-        font-weight: 500;
-      }
-      .pair > div {
-        text-align: center;
-      }
-      .page .pair .shot {
-        width: 183px;
-        border-radius: 7px;
-        margin: 0 auto 18px;
-        box-shadow:
-          0 3px 7px #19264e24,
-          inset 0 0 0 1px #17325214;
-      }
-      .pair b {
-        background: #0769ec;
-        color: white;
-        padding: 3px 12px;
-        border-radius: 9px;
-        font-weight: 500;
-      }
-      .page .pointer {
-        position: absolute;
-        width: 60px;
-        height: 78px;
-        right: 38px;
-        bottom: -6px;
-        stroke: white;
-        stroke-width: 2.5;
-        fill: #121316;
-        filter: drop-shadow(0 3px 4px #00123844);
-      }
-      .action:lang(en) {
-        order: -1;
-        margin: 0 4px 0 0;
+      .page h1:lang(ja) {
+        font-size: 64px;
       }
     </style>
   </head>
   <body>
     <main class="page">
-      <div class="copy">
-        <div class="brand"><img src="/cc/cc-icon.webp" alt="" />cc:</div>
-        <h1></h1>
-        <div class="shortcut"><kbd>⌥ Option</kbd> + <kbd>C</kbd><span class="action"></span></div>
-      </div>
-      <div class="art">
-        <section class="files">
-          <div class="bar"><span class="lights"></span>Inbox</div>
-          <div class="pair">
-            <div><i class="shot original"></i>cat.png</div>
-            <div><i class="shot cutout"></i><b>cutout.png</b></div>
-          </div>
-          <svg class="pointer" viewBox="0 0 40 52">
-            <path d="M4 4v38l10-10 8 17 7-3-8-17 14-1Z" />
-          </svg>
-        </section>
+      <div class="brand"><img src="/cc/cc-icon.webp" alt="" />cc:</div>
+      <h1></h1>
+      <div class="example">
+        <img class="folder" src="/cc/cc-folder.svg" alt="" />
+        <svg viewBox="0 0 64 48"><path d="M4 24H58M39 5l19 19-19 19" /></svg>
+        <i class="codex"></i><i class="claude"></i>
       </div>
     </main>
   </body>
