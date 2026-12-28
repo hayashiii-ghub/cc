@@ -16,58 +16,46 @@
         display: grid;
         place-items: center;
         align-content: center;
-        gap: 54px;
+        gap: 66px;
         width: 100vw;
         height: 100vh;
         overflow: hidden;
         background: #f5f5f7;
         color: #1d1d1f;
       }
-      .brand {
-        display: flex;
-        align-items: center;
-        gap: 18px;
-        line-height: 1;
-        font-size: 70px;
-        letter-spacing: -0.055em;
-        font-weight: 730;
-      }
-      .brand img {
-        width: 122px;
-        height: 122px;
+      .app {
+        width: 172px;
+        height: 172px;
+        filter: drop-shadow(0 6px 10px #1519221c) drop-shadow(0 1px 2px #15192212);
       }
       .page h1 {
-        font-size: 82px;
+        font-size: 86px;
         letter-spacing: -0.048em;
         font-weight: 740;
         line-height: 1.18;
         white-space: nowrap;
       }
       .page h1:lang(ja) {
-        font-size: 76px;
+        font-size: 82px;
         letter-spacing: -0.034em;
-        font-weight: 800;
+        font-weight: 750;
         font-feature-settings: "palt";
       }
       .example {
-        height: 128px;
         display: flex;
         align-items: center;
-        gap: 27px;
-      }
-      .folder {
-        width: 128px;
+        gap: 36px;
       }
       .page .example svg {
-        width: 66px;
-        height: 50px;
+        width: 80px;
+        height: 60px;
         color: #909096;
         stroke-width: 5;
-        margin: 0 18px;
+        margin: 0 20px;
       }
       .example i {
-        width: 90px;
-        height: 90px;
+        width: 118px;
+        height: 118px;
         background: #1d1d1f;
         mask: center/contain no-repeat url("/cc/agent-codex.svg");
       }
@@ -76,16 +64,15 @@
         mask-image: url("/cc/agent-claude.svg");
       }
       .page h1:lang(ja) {
-        font-size: 64px;
+        font-size: 71px;
       }
     </style>
   </head>
   <body>
     <main class="page">
-      <div class="brand"><img src="/cc/cc-icon.webp" alt="" />cc:</div>
       <h1></h1>
       <div class="example">
-        <img class="folder" src="/cc/cc-folder.svg" alt="" />
+        <img class="app" src="/cc/cc-icon.webp" alt="" />
         <svg viewBox="0 0 64 48"><path d="M4 24H58M39 5l19 19-19 19" /></svg>
         <i class="codex"></i><i class="claude"></i>
       </div>
