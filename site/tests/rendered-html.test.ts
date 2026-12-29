@@ -155,7 +155,7 @@ for (const language of ["en", "ja"] as const) {
       assert.equal(action, "language");
     assert.doesNotMatch(
       html,
-      /<button\b(?![^>]*(?:data-action="language"|type="submit"|data-guide-(?:back|next|stop)|data-request=))/,
+      /<button\b(?![^>]*(?:data-action="language"|type="submit"|data-guide-(?:back|next|stop)|data-request=|data-minimize-short\b))/,
     );
     assert.doesNotMatch(
       html,
@@ -182,7 +182,7 @@ for (const language of ["en", "ja"] as const) {
 
   test(`limits the ${language} step-by-step guide to the first verification alert`, () => {
     const html = renderPage(language);
-    const guide = html.match(/<dialog\b[^>]*>[\s\S]*?<\/dialog>/g);
+    const guide = html.match(/<dialog class="launch\b[^>]*>[\s\S]*?<\/dialog>/g);
     assert.equal(guide?.length, 2);
     const dialog = guide![0]!;
     const copy = siteCopy[language].launch;
@@ -215,6 +215,20 @@ for (const language of ["en", "ja"] as const) {
     const library = html.split('data-demo="library"')[1]!.split("</section>")[0]!;
     assert.match(library, />AI<[\s\S]*Instructions[\s\S]*Global[\s\S]*CLAUDE\.md/);
     assert.ok(library.includes(escapeHtml(siteCopy[language].library.example)));
+  });
+
+  test(`offers the ${language} Short without loading a player before a click`, () => {
+    const html = renderPage(language);
+    const url = "https://www.youtube.com/shorts/HZBuSKkSeMM";
+    assert.ok(
+      html.includes(
+        `class="shortLink" href="${url}" aria-haspopup="dialog" aria-controls="shortPlayer"`,
+      ),
+    );
+    assert.ok(html.includes(`<dialog id="shortPlayer"`));
+    assert.ok(html.includes(`href="${url}" target="_blank" rel="noopener noreferrer"`));
+    assert.doesNotMatch(html, /<iframe\b|src="https:\/\/(?:i\.ytimg|www\.youtube)/);
+    assert.equal(html.match(/data-minimize-short/g)?.length, 1);
   });
 
   test(`tells one ${language} task on a Mac screen that plays by itself`, () => {

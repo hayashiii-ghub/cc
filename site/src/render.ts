@@ -1,4 +1,4 @@
-import { installRelease, repositoryUrl, siteCopy, type SiteLanguage } from "./copy";
+import { installRelease, repositoryUrl, shortId, siteCopy, type SiteLanguage } from "./copy";
 
 const downloadUrl = `${repositoryUrl}/releases/latest/download/${installRelease.asset}`;
 // What you pass on, and what comes back.
@@ -65,6 +65,7 @@ function icon(name: Icon) {
 }
 // Filled, the way System Settings and the app draw the symbols on their tiles and folders.
 const symbols = {
+  play: "M7 4.2c0-1.1 1.2-1.8 2.1-1.2l11.3 7.3c.9.6.9 1.9 0 2.4L9.1 20c-.9.6-2.1-.1-2.1-1.2Z",
   help: "M12 2.5a9.5 9.5 0 1 1 0 19 9.5 9.5 0 0 1 0-19ZM8.45 9.1h2c.1-.93.66-1.53 1.6-1.53.96 0 1.54.56 1.54 1.4 0 .7-.4 1.12-1.27 1.72-1.14.8-1.42 1.53-1.36 2.95v.45h1.95v-.36c0-.9.23-1.28 1.24-1.99 1.1-.77 1.64-1.57 1.64-2.86 0-1.88-1.43-3.1-3.68-3.1-2.13 0-3.55 1.3-3.66 3.32ZM12 15.5a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6Z",
   copy: "M5 2h8a2 2 0 0 1 2 2v1.5h-5a3.5 3.5 0 0 0-3.5 3.5v7H5a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2ZM10 7h8a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Z",
   block: "M12 2.5a9.5 9.5 0 1 1 0 19 9.5 9.5 0 0 1 0-19ZM7.5 11a1 1 0 0 0 0 2h9a1 1 0 0 0 0-2Z",
@@ -549,6 +550,36 @@ function renderHeader(language: SiteLanguage) {
   </header>`;
 }
 
+const shortUrl = `https://www.youtube.com/shorts/${shortId}`;
+
+function renderShort(language: SiteLanguage) {
+  const text = siteCopy[language].short;
+  return `<div class="shortOffer">
+    <a class="shortLink" href="${shortUrl}" aria-haspopup="dialog" aria-controls="shortPlayer">
+      <span class="shortPhoto" aria-hidden="true"></span>
+      <span class="shortText">
+        <strong>${prose(text.title)}</strong>
+        <span class="shortDetail">${symbol("play")}${escapeHtml(text.detail)}</span>
+      </span>
+      <span class="shortPlay">${symbol("play")}<span class="sr">${escapeHtml(text.play)}</span></span>
+    </a>
+    <button type="button" data-minimize-short aria-label="${escapeHtml(text.minimize)}">${icon("close")}</button>
+  </div>`;
+}
+
+function renderShortPlayer(language: SiteLanguage) {
+  const text = siteCopy[language].short;
+  return `<dialog id="shortPlayer" aria-label="${escapeHtml(text.title.replaceAll("|", ""))}">
+    <div class="shortSheet">
+      <div class="shortBar">
+        <a href="${shortUrl}" target="_blank" rel="noopener noreferrer">${escapeHtml(text.open)}${icon("external")}</a>
+        <form method="dialog"><button type="submit" aria-label="${escapeHtml(text.close)}">${icon("close")}</button></form>
+      </div>
+      <div class="shortVideo"></div>
+    </div>
+  </dialog>`;
+}
+
 function renderHero(language: SiteLanguage) {
   const copy = siteCopy[language];
   return `<section class="hero" id="top" aria-labelledby="cc-title">
@@ -559,6 +590,7 @@ function renderHero(language: SiteLanguage) {
       <a class="button plain" href="${repositoryUrl}" data-launch="ai" aria-haspopup="dialog">${escapeHtml(copy.ai.action)}</a>
     </div>
     <p class="requirement">${escapeHtml(copy.requirement)}</p>
+    ${renderShort(language)}
   </section>`;
 }
 
@@ -611,6 +643,7 @@ export function renderPage(language: SiteLanguage, preview = false): string {
     </footer>`,
     renderLaunchGuide(language),
     renderAI(language),
+    renderShortPlayer(language),
     "</div>",
   ].join("");
 }
