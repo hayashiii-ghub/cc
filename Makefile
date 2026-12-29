@@ -1,4 +1,4 @@
-SHELL_SCRIPTS := script/app_bundle.sh script/build_and_run.sh script/package.sh script/install_latest.sh script/install_agent_tools.sh script/sparkle.sh script/test.sh script/test_app_bundle.sh script/test_install_latest.sh script/test_install_agent_tools.sh script/version.sh
+SHELL_SCRIPTS := script/app_bundle.sh script/build_and_run.sh script/package.sh script/layout_dmg.sh script/install_latest.sh script/install_agent_tools.sh script/sparkle.sh script/test.sh script/test_app_bundle.sh script/test_install_latest.sh script/test_install_agent_tools.sh script/version.sh
 
 .PHONY: build check run package install-latest install-agent-tools release status
 

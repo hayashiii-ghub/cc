@@ -17,8 +17,6 @@ PACKAGE_DIR="$STAGING_DIR/package"
 DMG_STAGING_DIR="$STAGING_DIR/dmg"
 DMG_MOUNT_DIR="$STAGING_DIR/dmg-mount"
 DMG_RW_PATH="$STAGING_DIR/$APP_BUNDLE_NAME-rw.dmg"
-DMG_BACKGROUND_DIR="$DMG_STAGING_DIR/.background"
-DMG_BACKGROUND_PATH="$DMG_BACKGROUND_DIR/background.png"
 APP_BUNDLE="$PACKAGE_DIR/$APP_BUNDLE_NAME.app"
 APP_CONTENTS="$APP_BUNDLE/Contents"
 APP_MACOS="$APP_CONTENTS/MacOS"
@@ -205,43 +203,6 @@ COPYFILE_DISABLE=1 ditto --norsrc --noextattr --noqtn --noacl \
   "$DIST_PACKAGE_DIR/$APP_BUNDLE_NAME.app" "$DMG_STAGING_DIR/$APP_BUNDLE_NAME.app"
 cc_verify_bundle "$DMG_STAGING_DIR/$APP_BUNDLE_NAME.app"
 ln -s /Applications "$DMG_STAGING_DIR/Applications"
-mkdir -p "$DMG_BACKGROUND_DIR"
-swift - "$DMG_BACKGROUND_PATH" <<'SWIFT'
-import AppKit
-
-let outputURL = URL(fileURLWithPath: CommandLine.arguments[1])
-let canvasSize = NSSize(width: 580, height: 320)
-let image = NSImage(size: canvasSize)
-
-image.lockFocus()
-NSColor.clear.setFill()
-NSRect(origin: .zero, size: canvasSize).fill()
-
-let paragraph = NSMutableParagraphStyle()
-paragraph.alignment = .center
-
-let attributes: [NSAttributedString.Key: Any] = [
-    .font: NSFont.systemFont(ofSize: 54, weight: .semibold),
-    .foregroundColor: NSColor.tertiaryLabelColor,
-    .paragraphStyle: paragraph
-]
-
-NSAttributedString(string: ">", attributes: attributes)
-    .draw(in: NSRect(x: 0, y: 126, width: canvasSize.width, height: 72))
-
-image.unlockFocus()
-
-guard
-    let tiffData = image.tiffRepresentation,
-    let bitmap = NSBitmapImageRep(data: tiffData),
-    let pngData = bitmap.representation(using: .png, properties: [:])
-else {
-    exit(1)
-}
-
-try pngData.write(to: outputURL)
-SWIFT
-
 hdiutil create \
   -volname "$APP_BUNDLE_NAME" \
   -srcfolder "$DMG_STAGING_DIR" \
@@ -255,26 +216,7 @@ mkdir -p "$DMG_MOUNT_DIR"
 DMG_MOUNTED=1
 hdiutil attach -readwrite -noverify -noautoopen -mountpoint "$DMG_MOUNT_DIR" "$DMG_RW_PATH" >/dev/null
 
-osascript <<APPLESCRIPT
-tell application "Finder"
-  set dmgFolderAlias to POSIX file "$DMG_MOUNT_DIR" as alias
-  set backgroundImageAlias to POSIX file "$DMG_MOUNT_DIR/.background/background.png" as alias
-  tell folder dmgFolderAlias
-    open
-    set current view of container window to icon view
-    set toolbar visible of container window to false
-    set statusbar visible of container window to false
-    set bounds of container window to {120, 120, 700, 440}
-    set icon size of icon view options of container window to 96
-    set text size of icon view options of container window to 16
-    set background picture of icon view options of container window to backgroundImageAlias
-    set position of item "$APP_BUNDLE_NAME.app" to {180, 150}
-    set position of item "Applications" to {420, 150}
-    update without registering applications
-    close container window
-  end tell
-end tell
-APPLESCRIPT
+bash "$ROOT_DIR/script/layout_dmg.sh" "$DMG_MOUNT_DIR" "$APP_BUNDLE_NAME.app"
 
 sync
 detach_dmg
@@ -292,7 +234,9 @@ hdiutil verify "$DMG_PATH"
 DMG_MOUNTED=1
 hdiutil attach -nobrowse -readonly -mountpoint "$DMG_MOUNT_DIR" "$DMG_PATH" >/dev/null
 test -d "$DMG_MOUNT_DIR/$APP_BUNDLE_NAME.app"
-test -L "$DMG_MOUNT_DIR/Applications"
+test "$(readlink "$DMG_MOUNT_DIR/Applications")" = /Applications
+test -s "$DMG_MOUNT_DIR/.background/background.png"
+LC_ALL=C grep -aFq 'background.png' "$DMG_MOUNT_DIR/.DS_Store"
 cc_verify_bundle "$DMG_MOUNT_DIR/$APP_BUNDLE_NAME.app"
 if [[ "$CC_NOTARIZE" == "1" || "$CC_NOTARIZE" == "true" ]]; then
   xcrun stapler validate "$DMG_MOUNT_DIR/$APP_BUNDLE_NAME.app"
