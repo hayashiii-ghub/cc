@@ -70,9 +70,9 @@ const aiCopy = {
 export const siteCopy = {
   en: {
     meta: {
-      title: "cc:",
+      title: "cc: – Send files from Finder to Claude Code and Codex",
       description:
-        "Hold Option + C on a file in Finder to hand a copy to Claude Code, Codex, Grok Build or Antigravity. What your AI makes comes back to the same folder.",
+        "Select a file in Finder and hold Option + C to send a copy to Claude Code, Codex, Grok Build or Antigravity. Get results in the same folder with this free Mac app.",
       cardTitle: "Send files to AI from Finder.",
       imageAlt:
         "cc: — Send files to AI from Finder. Two arrows show a file traveling back and forth between the cc: folder and Codex or Claude Code.",
@@ -83,7 +83,7 @@ export const siteCopy = {
     heroLead: "Send a file. Get the result back.",
     heroTitle: ["Cc your AI ", "from Finder."],
     download: "Download cc:",
-    requirement: "macOS 26+ · Apple Silicon · Intel",
+    requirement: "Free · macOS 26+ · Apple Silicon · Intel",
     short: {
       title: "Hayayuki features cc:",
       detail: "48 sec · In Japanese",
@@ -219,9 +219,9 @@ export const siteCopy = {
   },
   ja: {
     meta: {
-      title: "cc:",
+      title: "cc:｜FinderからClaude CodeやCodexにファイルを渡せるMacアプリ",
       description:
-        "Finderで選んだファイルを、⌥Cの長押しでClaude CodeやCodexに渡せます。AIが作ったファイルも同じフォルダに届きます。Grok BuildとAntigravityでも使えます。",
+        "cc: はFinderで選んだファイルのコピーを、Option + C の長押しでClaude CodeやCodexに渡せる無料のMacアプリです。作業結果は元のフォルダに届きます。Grok BuildとAntigravityにも対応。",
       cardTitle: "FinderからAIにファイルを渡す。",
       imageAlt:
         "cc:「FinderからAIにファイルを渡す。」青いcc:のフォルダとCodex・Claude Codeの間をファイルが行き来する様子。",
@@ -232,7 +232,7 @@ export const siteCopy = {
     heroLead: "メールのCcみたいに、Finderで",
     heroTitle: ["AIとファイルを", "受け渡せるアプリ"],
     download: "cc:をダウンロード",
-    requirement: "macOS 26以降 · Apple Silicon · Intel",
+    requirement: "無料 · macOS 26以降 · Apple Silicon · Intel",
     short: {
       title: "はやゆきさんに|紹介されました！",
       detail: "YouTube ショート · 48秒",
