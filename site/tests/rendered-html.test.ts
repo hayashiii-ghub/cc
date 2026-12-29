@@ -193,10 +193,10 @@ for (const language of ["en", "ja"] as const) {
         `<form method="dialog"><button type="submit" aria-label="${escapeHtml(copy.close)}"`,
       ),
     );
-    assert.equal(dialog.match(/class="launchStep"/g)?.length, 5);
-    assert.equal(dialog.match(/class="launchStep" hidden/g)?.length, 4);
-    assert.equal(dialog.match(/class="launchArt" aria-hidden="true"/g)?.length, 5);
-    assert.match(dialog, /<progress aria-hidden="true" max="5" value="1">/);
+    assert.equal(dialog.match(/class="launchStep"/g)?.length, 6);
+    assert.equal(dialog.match(/class="launchStep" hidden/g)?.length, 5);
+    assert.equal(dialog.match(/class="launchArt" aria-hidden="true"/g)?.length, 6);
+    assert.match(dialog, /<progress aria-hidden="true" max="6" value="1">/);
     assert.match(dialog, /data-guide-back hidden/);
     assert.match(dialog, /data-guide-next/);
     assert.doesNotMatch(dialog, /<input|dragApp/);
