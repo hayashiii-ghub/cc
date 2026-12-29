@@ -1,6 +1,7 @@
 export type SiteLanguage = "en" | "ja";
 export const siteLanguageStorageKey = "cc-language";
 export const repositoryUrl = "https://github.com/hayashiii-ghub/cc";
+export const shortId = "HZBuSKkSeMM";
 
 // Refresh the pin after publishing a release. A mismatch must stop the AI before installation.
 export const installRelease = {
@@ -83,6 +84,14 @@ export const siteCopy = {
     heroTitle: ["Cc your AI ", "from Finder."],
     download: "Download cc:",
     requirement: "macOS 26+ · Apple Silicon · Intel",
+    short: {
+      title: "Hayayuki features cc:",
+      detail: "48 sec · In Japanese",
+      play: "Play video",
+      minimize: "Minimize video card",
+      close: "Close video",
+      open: "Watch on YouTube",
+    },
     ai: aiCopy.en,
     launch: {
       downloadTitle: "After downloading",
@@ -224,6 +233,14 @@ export const siteCopy = {
     heroTitle: ["AIとファイルを", "受け渡せるアプリ"],
     download: "cc:をダウンロード",
     requirement: "macOS 26以降 · Apple Silicon · Intel",
+    short: {
+      title: "はやゆきさんに|紹介されました！",
+      detail: "YouTube ショート · 48秒",
+      play: "動画を再生",
+      minimize: "動画カードを小さくする",
+      close: "動画を閉じる",
+      open: "YouTubeで見る",
+    },
     ai: aiCopy.ja,
     launch: {
       downloadTitle: "ダウンロードが終わったら",
