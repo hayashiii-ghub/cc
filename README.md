@@ -17,7 +17,7 @@ macOS 26以降 · Apple Silicon / Intel
 
 ## セットアップ
 
-1. DMGを開き、`cc.app` で「Install & Open」を選びます。
+1. DMGを開き、「cc:」を「Applications」にドラッグします。コピーした「cc:」をアプリケーションフォルダから開きます。
 2. 保存先を選びます。迷ったら「On This Mac」で始められます。
 3. 「Integrations」で使うAIの「Connect」を押し、そのAIで新しい会話を開きます。
 
@@ -37,7 +37,9 @@ Appleの公証は受けていません。開けないときは配布元を確認
 
 > ccに入れた画像を幅800pxに縮めて、別名でccに戻して。
 
-ファイルはFinderの `~/cc` からも開けます。初回はFinderの操作許可が必要です。普通にドラッグすると原本が移動することがあります。
+初回設定の「Show cc in Finder」で選択された `cc` フォルダを、Finderのサイドバーの「よく使う項目」にドラッグすると、いつでも開けます。後から追加する場合はホームフォルダの `~/cc` を使います。
+
+初回はFinderの操作許可が必要です。普通にドラッグすると原本が移動することがあります。
 
 <details>
 <summary>保存先とiCloud Drive</summary>
