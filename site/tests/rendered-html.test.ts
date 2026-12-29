@@ -75,7 +75,7 @@ test("renders the standalone cc: site at the root", async () => {
   assert.ok(html.includes('<meta name="color-scheme" content="light dark">'));
   for (const mode of ["light", "dark"])
     assert.ok(html.includes(`name="theme-color" media="(prefers-color-scheme: ${mode})"`));
-  assert.match(html, /<title>cc:<\/title>/);
+  assert.ok(html.includes(`<title>${escapeHtml(siteCopy.en.meta.title)}</title>`));
   // The space stays between the two parts, so a narrow screen can break the title there.
   assert.ok(
     html.includes('<h1 id="cc-title"><span>Cc your AI</span> <span>from Finder.</span></h1>'),
@@ -441,6 +441,41 @@ test("serves the Japanese description and card without running client scripts", 
     );
     assert.ok(
       html.includes(`${key}:image:alt" content="${escapeHtml(siteCopy.ja.meta.imageAlt)}"`),
+    );
+  }
+});
+
+test("connects both published languages and identifies the app in search results", () => {
+  const home = "https://cc.shigoto.dev/";
+  const links = { en: home, ja: home + "?lang=ja", "x-default": home };
+  const sitemap = readFileSync(join(distRoot, "sitemap.xml"), "utf8");
+  assert.deepEqual(
+    [...sitemap.matchAll(/<loc>(.*?)<\/loc>/g)].map((m) => m[1]),
+    [home, links.ja],
+  );
+  for (const lang of ["en", "ja"] as const) {
+    const html = readFileSync(
+      join(distRoot, lang === "en" ? "index.html" : "ja/index.html"),
+      "utf8",
+    );
+    const copy = siteCopy[lang];
+    assert.ok(html.includes(`<title>${escapeHtml(copy.meta.title)}</title>`));
+    assert.ok(copy.meta.title.includes("Mac") || copy.meta.title.includes("Finder"));
+    assert.ok(copy.meta.title.startsWith("cc:"));
+    assert.ok(html.includes(`<link rel="canonical" href="${links[lang]}">`));
+    for (const [locale, href] of Object.entries(links)) {
+      assert.ok(html.includes(`<link rel="alternate" hreflang="${locale}" href="${href}">`));
+    }
+    const schema = html.match(/<script type="application\/ld\+json">(.+?)<\/script>/s);
+    assert.ok(schema);
+    assert.deepEqual(JSON.parse(schema[1]!), {
+      "@context": "https://schema.org",
+      "@type": "WebSite",
+      name: "cc:",
+      url: home,
+    });
+    assert.ok(
+      copy.requirement.startsWith(lang === "ja" ? "無料 · macOS 26以降" : "Free · macOS 26+"),
     );
   }
 });
