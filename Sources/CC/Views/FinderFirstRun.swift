@@ -10,13 +10,12 @@ struct FinderFirstRun: View {
     let changeStep: (Int?) -> Void
     @State private var selected: URL?
     @State private var clients: Set<String> = []
-    @State private var showingFavorites = false
 
     private var selection: URL { selected ?? folder.box.root }
 
     var body: some View {
         FirstRunPanel(step: step, accent: .ccAccent, skip: { changeStep(nil) },
-                      back: step > 0 ? { showingFavorites = false; changeStep(step - 1) } : nil,
+                      back: step > 0 ? { changeStep(step - 1) } : nil,
                       actionTitle: step == 2 ? (clients.isEmpty ? "Connect" : "Connect \(clients.count)") : "Continue",
                       enabled: step != 2 || (!clients.isEmpty && !tools.isWorking),
                       busy: folder.isCopying || tools.isInstalling, next: advance) {
@@ -33,7 +32,7 @@ struct FinderFirstRun: View {
     private func advance() {
         switch step {
         case 0: folder.select(selection) { changeStep(1) }
-        case 1: showingFavorites = false; changeStep(2)
+        case 1: changeStep(2)
         default: tools.change(clients.sorted()) { changeStep(nil) }
         }
     }
@@ -55,15 +54,14 @@ struct FinderFirstRun: View {
 
     @ViewBuilder private var shortcuts: some View {
         let copy = copyShortcut.map { "Press \($0)" } ?? "Hold \(shortcut)"
-        FirstRunTitle(title: showingFavorites ? "Add cc to Favorites" : "Open Inbox with \(shortcut)")
-        FinderExample(favorites: showingFavorites, showsAI: folder.layout.ai, showsPinned: folder.layout.pinned)
-        Text(showingFavorites ? "Drag the cc folder to Favorites\nin the Finder sidebar."
-             : "\(copy) to copy files to Inbox.")
+        FirstRunTitle(title: "Open Inbox with \(shortcut)",
+                      detail: "\(copy) to copy files to Inbox.")
+        FinderExample(showsAI: folder.layout.ai, showsPinned: folder.layout.pinned)
+        Text("For quick access, drag the cc folder to Favorites in the Finder sidebar.")
             .font(SettingsStyle.body).foregroundStyle(.secondary).multilineTextAlignment(.center)
-        Button(showingFavorites ? "Back to shortcuts" : "Show cc in Finder ↗") {
-            showingFavorites.toggle()
-            if showingFavorites { folder.revealEntry() }
-        }.buttonStyle(SettingsLinkStyle())
+            .fixedSize(horizontal: false, vertical: true)
+        Button("Show cc in Finder ↗") { folder.revealEntry() }
+            .buttonStyle(SettingsLinkStyle())
     }
 
     @ViewBuilder private var integrations: some View {
@@ -94,7 +92,6 @@ struct FinderFirstRun: View {
 }
 
 private struct FinderExample: View {
-    let favorites: Bool
     let showsAI: Bool
     let showsPinned: Bool
 
@@ -104,33 +101,23 @@ private struct FinderExample: View {
                 ForEach([Color.red, .yellow, .green], id: \.self) { color in
                     Circle().fill(color).frame(width: 8, height: 8)
                 }
-                Text(favorites ? "Finder" : "Inbox").font(SettingsStyle.heading).padding(.leading, 8)
+                Text("Finder").font(SettingsStyle.heading).padding(.leading, 8)
                 Spacer()
             }.padding(.horizontal, 12).frame(height: 28)
             Divider()
             HStack(alignment: .top, spacing: 0) {
                 VStack(spacing: 0) {
-                    if favorites {
-                        Text("Favorites").font(SettingsStyle.caption).foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 6).frame(height: 22)
-                        row("Desktop", "desktopcomputer")
-                        row("Downloads", "arrow.down.circle")
-                        row("cc").overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Color.ccAccent,
-                            style: StrokeStyle(lineWidth: 1, dash: [3])))
-                    } else {
-                        if showsAI { row("AI") }
-                        row("Inbox", selected: true)
-                        if showsPinned { row("Pinned") }
-                    }
+                    Text("Favorites").font(SettingsStyle.caption).foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 6).frame(height: 22)
+                    row("Desktop", "desktopcomputer")
+                    row("Downloads", "arrow.down.circle")
+                    row("cc", selected: true)
                 }.padding(6).frame(width: 122)
                 Divider()
                 VStack(spacing: 0) {
-                    if favorites {
-                        row("cc", selected: true)
-                    } else {
-                        row("Cover.png", "photo")
-                        row("Notes.txt", "doc.text")
-                    }
+                    if showsAI { row("AI") }
+                    row("Inbox")
+                    if showsPinned { row("Pinned") }
                 }.padding(6)
             }.frame(height: 100, alignment: .top)
         }

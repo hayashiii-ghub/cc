@@ -236,7 +236,7 @@ test "$(wc -l <"$CC_TEST_APPCAST_LOG")" -eq 3
 
 # Exercise the build/run script with isolated process and build tools.
 mkdir -p "$FAKE_ROOT/script" "$FAKE_ROOT/Assets" "$FAKE_ROOT/skills" "$TMP_ROOT/build-bin"
-for script in app_bundle.sh sparkle.sh version.sh build_and_run.sh install_agent_tools.sh; do
+for script in app_bundle.sh layout_dmg.sh sparkle.sh version.sh build_and_run.sh install_agent_tools.sh; do
   cp "$ROOT_DIR/script/$script" "$FAKE_ROOT/script/$script"
 done
 cp "$ROOT_DIR/Assets/"{MenuBarTemplate,SettingsWordmark,FinderFolder}.svg "$FAKE_ROOT/Assets/"
@@ -372,6 +372,9 @@ cat >"$FAKE_BIN/osascript" <<'OSASCRIPT'
 #!/bin/bash
 cat >/dev/null
 if [[ "$CC_TEST_DMG_MODE" == cleanup ]]; then exit 73; fi
+test -s "$2/.background/background.png" || exit 1
+if [[ "$CC_TEST_DMG_MODE" == missing-layout ]]; then exit 0; fi
+printf 'background.png' >"$2/.DS_Store"
 OSASCRIPT
 cat >"$FAKE_BIN/sleep" <<'SLEEP'
 #!/bin/bash
@@ -380,7 +383,7 @@ SLEEP
 printf '#!/bin/bash\nexit 0\n' >"$FAKE_BIN/sync"
 chmod +x "$FAKE_BIN/mktemp" "$FAKE_BIN/hdiutil" "$FAKE_BIN/osascript" "$FAKE_BIN/sleep" "$FAKE_BIN/sync"
 
-for mode in transient persistent cleanup; do
+for mode in transient persistent cleanup missing-layout; do
   export CC_TEST_DMG_STATE="$TMP_ROOT/dmg-$mode" CC_TEST_DMG_MODE="$mode"
   mkdir "$CC_TEST_DMG_STATE"
   package_status=0
@@ -411,6 +414,14 @@ for mode in transient persistent cleanup; do
       test "$(wc -l <"$CC_TEST_DMG_STATE/sleeps")" -eq 2
       test "$(cat "$CC_TEST_DMG_STATE/mounted")" = 0
       test ! -e "$staging"
+      ;;
+    missing-layout)
+      test "$package_status" -eq 1
+      grep -Fq 'Finder did not save' "$CC_TEST_DMG_STATE/package.log"
+      test "$(grep -c '^convert ' "$CC_TEST_DMG_STATE/commands")" -eq 0
+      test "$(cat "$CC_TEST_DMG_STATE/mounted")" = 0
+      test ! -e "$staging"
+      continue
       ;;
   esac
   test -z "$(grep -v '^2$' "$CC_TEST_DMG_STATE/sleeps")"
