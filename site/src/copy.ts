@@ -1,7 +1,23 @@
 export type SiteLanguage = "en" | "ja";
 export const siteLanguageStorageKey = "cc-language";
 export const repositoryUrl = "https://github.com/hayashiii-ghub/cc";
-export const shortId = "HZBuSKkSeMM";
+export const shorts = [
+  {
+    id: "bbBLks5mn98",
+    poster: "/cc/hayayuki-finder.jpg",
+    seconds: 44,
+    en: "Share files in Finder",
+    ja: "FinderでAIに渡す",
+  },
+  {
+    id: "HZBuSKkSeMM",
+    poster: "/cc/hayayuki.jpg",
+    portrait: true,
+    seconds: 48,
+    en: "Get files on your phone",
+    ja: "スマホで受け取る",
+  },
+] as const;
 
 // Refresh the pin after publishing a release. A mismatch must stop the AI before installation.
 export const installRelease = {
@@ -86,7 +102,9 @@ export const siteCopy = {
     requirement: "Free · macOS 26+ · Apple Silicon · Intel",
     short: {
       title: "Hayayuki features cc:",
-      detail: "48 sec · In Japanese",
+      previous: "Previous video",
+      next: "Next video",
+      detail: "sec · In Japanese",
       play: "Play video",
       dismiss: "Close video card",
       close: "Close video",
@@ -235,7 +253,9 @@ export const siteCopy = {
     requirement: "無料 · macOS 26以降 · Apple Silicon · Intel",
     short: {
       title: "はやゆきさんに|紹介されました！",
-      detail: "YouTube ショート · 48秒",
+      previous: "前の動画",
+      next: "次の動画",
+      detail: "YouTube ショート",
       play: "動画を再生",
       dismiss: "動画カードを閉じる",
       close: "動画を閉じる",
