@@ -115,6 +115,32 @@ struct FinderLibraryTests {
         }
     }
 
+    @Test func onlyAIConflictsCanBeReportedWithoutFailingFinderAccess() throws {
+        try fixture { library, box in
+            let link = library.entry.appendingPathComponent("AI")
+            try Data("personal".utf8).write(to: link)
+            for visible in [false, true] {
+                let layout = FolderLayout(ai: visible)
+                var warning: CCBoxError?
+                try library.apply(layout, storage: box, onAIConflict: { warning = $0 })
+                #expect(warning?.code == "alias_conflict")
+                #expect(library.pointsToFolder("Inbox", target: box.inbox))
+                #expect(throws: CCBoxError.self) { try library.apply(layout, storage: box) }
+                #expect(throws: CCBoxError.self) {
+                    try library.apply(layout, storage: box, replacing: FolderLayout(ai: !visible))
+                }
+                #expect(try Data(contentsOf: link) == Data("personal".utf8))
+            }
+            let inbox = library.entry.appendingPathComponent("Inbox")
+            try FileManager.default.removeItem(at: inbox)
+            try Data("preserve".utf8).write(to: inbox)
+            #expect(throws: CCBoxError.self) {
+                try library.apply(FolderLayout(), storage: box, onAIConflict: { _ in Issue.record("Wrong conflict") })
+            }
+            #expect(try Data(contentsOf: inbox) == Data("preserve".utf8))
+        }
+    }
+
     @Test func sameNameIsRejectedBeforePublishingEvenDisjointInstructions() throws {
         try fixture { library, box in
             let first = try project(library.home, "first/Demo", ["CLAUDE.md"])

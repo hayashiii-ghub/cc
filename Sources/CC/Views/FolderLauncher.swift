@@ -168,7 +168,7 @@ struct FolderSettings: View {
                 Text("\((link.url.path as NSString).abbreviatingWithTildeInPath) and its files stay in place.")
             }
         }
-        if let error = folder.layoutError { SettingsNote(error, isWarning: true) }
+        if let error = folder.layoutError ?? folder.aiConflict?.message { SettingsNote(error, isWarning: true) }
     }
 
     private var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }

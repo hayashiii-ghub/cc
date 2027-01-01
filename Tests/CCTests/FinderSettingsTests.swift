@@ -242,6 +242,68 @@ final class FinderSettingsTests {
             .map { $0.resolvingSymlinksInPath().path })
     }
 
+    @Test func movedAIAliasCannotBlockTheShortcutOrInboxCount() async throws {
+        let suite = "cc.finder.\(UUID())"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let box = CCBox(root: library.entry.appendingPathComponent(".local"))
+        let files = FileManager.default
+        try box.prepare()
+        try library.prepareEntry(storage: box, showAI: true)
+        let link = library.entry.appendingPathComponent("AI")
+        let original = try Data(contentsOf: link)
+        let retired = library.home.appendingPathComponent("Retired")
+        try files.moveItem(at: library.ai, to: retired)
+        let finder = FinderWindows(library.entry)
+        var opened: [URL] = []
+        let folder = BoxController(box: box, defaults: defaults, library: library,
+                                   inboxWindow: finder.controller(defaults), showInFinder: { opened.append($0) })
+        try folder.toggleInbox()
+        try await waitForCount(0, in: folder)
+        for _ in 0..<100 where !finder.scripts.contains(where: { $0.contains("set entryItem") }) {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(finder.scripts.contains { $0.contains("set entryItem to item \"Inbox\"") })
+        #expect(folder.aiConflict?.code == "alias_conflict")
+        #expect(folder.locationError == nil)
+        #expect(try Data(contentsOf: link) == original)
+        #expect(try URL(resolvingAliasFileAt: link, options: [.withoutUI, .withoutMounting])
+            .resolvingSymlinksInPath().path == retired.resolvingSymlinksInPath().path)
+        _ = try box.addText("test", title: "New")
+        try await waitForCount(1, in: folder)
+        try files.moveItem(at: link, to: library.home.appendingPathComponent("Saved alias"))
+        folder.open()
+        for _ in 0..<100 where opened.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(opened == [library.entry])
+        #expect(folder.aiConflict == nil)
+    }
+
+    @Test func shortcutDoesNotResumeAConflictingAIItemOnAnotherDesktop() async throws {
+        let suite = "cc.finder.\(UUID())"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let box = CCBox(root: library.entry.appendingPathComponent(".local"))
+        try box.prepare()
+        let layout = FolderLayout(ai: true)
+        defaults.set(try JSONEncoder().encode(layout), forKey: "cc.folderLayout")
+        let finder = FinderWindows(library.ai)
+        let window = finder.controller(defaults)
+        try window.open(entry: library.entry, box: box, ai: library.ai, layout: layout)
+        finder.visible = []
+        finder.scripts = []
+        let link = library.entry.appendingPathComponent("AI")
+        try Data("other".utf8).write(to: link)
+        let folder = BoxController(box: box, defaults: defaults, library: library, inboxWindow: window)
+        try folder.toggleInbox()
+        for _ in 0..<100 where !finder.scripts.contains(where: { $0.contains("set entryItem") }) {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(finder.scripts.contains { $0.contains("set entryItem to item \"Inbox\"") })
+        #expect(!finder.scripts.contains { $0.contains("set entryItem to item \"AI\"") })
+        #expect(folder.layout.ai)
+        #expect(try Data(contentsOf: link) == Data("other".utf8))
+    }
+
     @Test func inboxRowStillOpensTheRealFolderWhenPinnedLinkConflicts() async throws {
         let box = CCBox(root: library.entry.appendingPathComponent(".local"))
         try box.prepare()
