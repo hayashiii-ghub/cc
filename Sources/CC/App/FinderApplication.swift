@@ -236,6 +236,7 @@ final class BoxController: ObservableObject {
     @Published private(set) var projects: [URL]
     @Published private(set) var layout: FolderLayout
     @Published private(set) var layoutError: String?
+    @Published private(set) var aiConflict: CCBoxError?
     private static let layoutKey = "cc.folderLayout"
     // A successful read of the current folder cannot clear a failed switch to another folder.
     @Published private var actionFailure: (message: String, cloudSelection: Bool)?
@@ -326,15 +327,16 @@ final class BoxController: ObservableObject {
     @concurrent private static func prepareEntry(
         box: CCBox, library: FinderLibrary, layout: FolderLayout, createIfMissing: Bool,
         openMonitor: (@Sendable (URL) throws -> FileHandle?)? = nil
-    ) async throws -> [FileHandle] {
+    ) async throws -> (handles: [FileHandle], aiConflict: CCBoxError?) {
         try box.prepare(createIfMissing: createIfMissing)
-        try library.apply(layout, storage: box)
-        guard let openMonitor, let root = try openMonitor(box.root) else { return [] }
-        return [root, try openMonitor(box.inbox)].compactMap { $0 }
+        var conflict: CCBoxError?
+        try library.apply(layout, storage: box, onAIConflict: { conflict = $0 })
+        guard let openMonitor, let root = try openMonitor(box.root) else { return ([], conflict) }
+        return ([root, try openMonitor(box.inbox)].compactMap { $0 }, conflict)
     }
 
     func observeExistingFolder() {
-        if !monitors.isEmpty {
+        if !monitors.isEmpty && aiConflict == nil {
             refreshCount()
             return
         }
@@ -347,12 +349,13 @@ final class BoxController: ObservableObject {
         preparation = Task { [weak self, box, openMonitor, library, layout] in
             // Access to Documents or a remote folder can wait for macOS while Settings is opening.
             do {
-                let handles = try await Self.prepareEntry(box: box, library: library, layout: layout,
-                                                         createIfMissing: false, openMonitor: openMonitor)
+                let prepared = try await Self.prepareEntry(box: box, library: library, layout: layout,
+                                                          createIfMissing: false, openMonitor: openMonitor)
                 guard !Task.isCancelled, let self else { return }
                 self.preparation = nil
                 self.accessError = nil
-                self.observePreparedFolder(handles)
+                self.aiConflict = prepared.aiConflict
+                self.observePreparedFolder(prepared.handles)
             } catch {
                 guard !Task.isCancelled, let self else { return }
                 self.preparation = nil
@@ -377,21 +380,24 @@ final class BoxController: ObservableObject {
         openEntry { entry, _, _ in NSWorkspace.shared.activateFileViewerSelecting([entry]) }
     }
 
-    func openEntry(storageRole: BoxFolderIcon.Role? = nil, _ show: @escaping @MainActor (URL, CCBox, URL) async throws -> Void) {
+    func openEntry(role: BoxFolderIcon.Role? = nil, _ show: @escaping @MainActor (URL, CCBox, URL) async throws -> Void) {
         guard opening == nil, !isCopying else { return }
         opening = Task { [weak self, box, library, layout] in
             defer { if !Task.isCancelled { self?.opening = nil } }
             do {
                 // Asking Finder to open the folder must not wait for a monitoring descriptor.
                 let target: URL
-                if let role = storageRole {
+                if let role, role != .ai {
                     // An unrelated alias conflict must not prevent direct access to storage.
                     target = try await Task.detached(priority: .userInitiated) {
                         try box.prepare()
                         return try box.directory(CCBox.Folder(rawValue: role.rawValue))
                     }.value
                 } else {
-                    _ = try await Self.prepareEntry(box: box, library: library, layout: layout, createIfMissing: true)
+                    let prepared = try await Self.prepareEntry(box: box, library: library, layout: layout, createIfMissing: true)
+                    try Task.checkCancellation()
+                    self?.aiConflict = prepared.aiConflict
+                    if role == .ai, let conflict = prepared.aiConflict { throw conflict }
                     target = library.entry
                 }
                 guard !Task.isCancelled, let self else { return }
@@ -437,7 +443,7 @@ final class BoxController: ObservableObject {
             let icon = await Task.detached(priority: .utility) { loadIcon(entry) }.value
             guard !Task.isCancelled else { return }
             self?.icon = icon
-            for role in layout.roles {
+            for role in layout.roles where role != .ai || self?.aiConflict == nil {
                 guard !Task.isCancelled else { return }
                 let path = role == .ai ? library.ai : box.root.appendingPathComponent(role.rawValue)
                 await Task.detached(priority: .utility) {
@@ -545,6 +551,7 @@ final class BoxController: ObservableObject {
 
     private func saveLayout(_ changed: FolderLayout) {
         layout = changed
+        aiConflict = nil
         defaults.set(try? JSONEncoder().encode(changed), forKey: Self.layoutKey)
         layoutError = nil
     }
@@ -583,8 +590,11 @@ final class BoxController: ObservableObject {
 
     func toggleInbox() throws {
         guard try !inboxWindow.toggleExisting(for: box) else { return }
-        openEntry { [inboxWindow, layout] entry, box, ai in
-            try inboxWindow.open(entry: entry, box: box, ai: ai, layout: layout)
+        openEntry { [weak self] entry, box, ai in
+            guard let self else { return }
+            // Resuming another desktop must never select a redirected AI alias.
+            let destination: InboxWindow.Destination? = aiConflict == nil ? nil : .item(CCBox.inboxName)
+            try inboxWindow.open(entry: entry, box: box, ai: ai, layout: layout, destination: destination)
         }
     }
 
@@ -604,7 +614,7 @@ final class BoxController: ObservableObject {
     func openFolder(_ role: BoxFolderIcon.Role, in mode: OpenMode = .dedicated) {
         opening?.cancel()
         opening = nil
-        openEntry(storageRole: role == .ai ? nil : role) { [weak self] url, _, ai in
+        openEntry(role: role) { [weak self] url, _, ai in
             try await self?.showFolder(role == .ai ? ai : url, named: role.rawValue, in: mode)
         }
     }

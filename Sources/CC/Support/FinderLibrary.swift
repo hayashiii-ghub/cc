@@ -89,12 +89,19 @@ struct FinderLibrary: Sendable {
         try apply(FolderLayout(ai: showAI), storage: storage)
     }
 
-    func apply(_ layout: FolderLayout, storage: CCBox, replacing previous: FolderLayout? = nil) throws {
+    func apply(_ layout: FolderLayout, storage: CCBox, replacing previous: FolderLayout? = nil,
+               onAIConflict: ((CCBoxError) -> Void)? = nil) throws {
         try layout.validate()
         try previous?.validate()
         try edit { edits in
             try prepareEntry(storage: storage, pinned: layout.pinned, edits: edits)
-            try setAIVisible(layout.ai, edits: edits)
+            do {
+                try setAIVisible(layout.ai, edits: edits)
+            } catch let error as CCBoxError where error.code == "alias_conflict" {
+                // Only ordinary Finder access can proceed without the optional AI shortcut.
+                guard previous == nil, let onAIConflict else { throw error }
+                onAIConflict(error)
+            }
             try updateLinks(layout, previous: previous, edits: edits)
         }
     }
