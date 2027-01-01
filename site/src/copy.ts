@@ -21,10 +21,10 @@ export const shorts = [
 
 // Refresh the pin after publishing a release. A mismatch must stop the AI before installation.
 export const installRelease = {
-  tag: "v1.0.2",
+  tag: "v1.0.3",
   asset: "cc-macos.dmg",
-  hash: "58890b536d825aee00ae203e3af89275922aa282b58e5e94002ec52fee1e64aa",
-  commit: "53aad723b5f0b5687960a48babffb4b8c6ecffa2",
+  hash: "08a9d65dcaaa8fc5e33951b209acb6f79eb68d62ce96f9781fb23f65e0b4334b",
+  commit: "168996169537ce36c0bed06e42d1333514dfa30d",
 } as const;
 
 const releaseLinks = [
